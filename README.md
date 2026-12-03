@@ -1,21 +1,54 @@
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+# Encholocar
 
-# Run and deploy your AI Studio app
+Juego de encholocamiento basado en físicas e IA. App Android nativa (Kotlin + Jetpack Compose).
 
-This contains everything you need to run your app locally.
+## Requisitos
 
-View your app in AI Studio: https://ai.studio/apps/4fb3e4c0-867c-4cee-b55e-da072a527b92
+- **JDK 17 o superior** (probado con Temurin 21)
+- **Android SDK** en `%LOCALAPPDATA%\Android\Sdk` con:
+  - `platforms;android-36`, `build-tools`, `platform-tools`, `emulator`
+  - `cmdline-tools;latest` (incluye `sdkmanager` y `avdmanager`)
+- Aceleración de hardware para el emulador (WHPX / Windows Hypervisor Platform)
 
-## Run Locally
+No hace falta Android Studio: el proyecto se compila con el Gradle Wrapper incluido (`gradlew.bat`) y se edita con cualquier editor.
 
-**Prerequisites:**  [Android Studio](https://developer.android.com/studio)
+## Configuración inicial (una sola vez)
 
+1. `local.properties` debe apuntar al SDK (no se sube al repositorio). Usa barras `/`:
 
-1. Open Android Studio
-2. Select **Open** and choose the directory containing this project
-3. Allow Android Studio to fix any incompatibilities as it imports the project.
-4. Create a file named `.env` in the project directory and set `GEMINI_API_KEY` in that file to your Gemini API key (see `.env.example` for an example)
-5. Remove this line from the app's `build.gradle.kts` file: `signingConfig = signingConfigs.getByName("debugConfig")`
-6. Run the app on an emulator or physical device
+   ```properties
+   sdk.dir=C:/Users/<usuario>/AppData/Local/Android/Sdk
+   ```
+
+2. Copia `.env.example` a `.env` y rellena `GEMINI_API_KEY`.
+3. Acepta las licencias, instala la imagen del emulador y crea el AVD:
+
+   ```powershell
+   .\dev.ps1 setup
+   ```
+
+## Ciclo de desarrollo
+
+```powershell
+.\dev.ps1 emu     # arranca el emulador (déjalo abierto)
+.\dev.ps1 run     # compila, instala y abre la app
+.\dev.ps1 logs    # logcat de la app
+```
+
+Otros comandos:
+
+| Comando           | Qué hace                                               |
+|-------------------|--------------------------------------------------------|
+| `.\dev.ps1 build` | Genera el APK debug en `app/build/outputs/apk/debug/`  |
+| `.\dev.ps1 test`  | Tests unitarios con Robolectric (sin emulador)         |
+| `.\dev.ps1 shots` | Capturas de pantallas Compose con Roborazzi            |
+
+También puedes usar Gradle directamente: `.\gradlew.bat installDebug`, `.\gradlew.bat assembleRelease`, etc.
+
+## Build de release
+
+La firma de release lee estas variables de entorno: `KEYSTORE_PATH` (por defecto `my-upload-key.jks` en la raíz), `STORE_PASSWORD` y `KEY_PASSWORD`, con el alias `upload`.
+
+## Backend
+
+`FirebaseCloudManager.js` es una Cloud Function de Firebase (`onStageCompleted`). No forma parte de la compilación Android: se despliega aparte con Firebase CLI.
