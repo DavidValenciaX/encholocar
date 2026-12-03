@@ -26,17 +26,28 @@ $Package = "com.example"
 switch ($Cmd) {
   "setup" {
     & $SdkMgr --licenses
-    & $SdkMgr $Image "platform-tools" "emulator"
+    # El sdkmanager nuevo (envoltorio de la Android CLI) parte los argumentos en ';',
+    # así que los paquetes se pasan con '/'.
+    & $SdkMgr ($Image -replace ';', '/') "platform-tools" "emulator"
+    if (-not (Test-Path (Join-Path $Sdk ($Image -replace ';', '\')))) {
+      throw "No se instaló la imagen del sistema $Image. Revisa la salida de sdkmanager."
+    }
     $existing = & $Emu -list-avds
     if ($existing -notcontains $Avd) {
       "no" | & $AvdMgr create avd -n $Avd -k $Image -d pixel_7
+      if ($LASTEXITCODE -ne 0) { throw "avdmanager no pudo crear el AVD '$Avd'." }
     }
     Write-Host "AVD '$Avd' listo. Arráncalo con: .\dev.ps1 emu"
   }
   "emu" {
+    if ((& $Emu -list-avds) -notcontains $Avd) {
+      throw "No existe el AVD '$Avd'. Ejecuta primero: .\dev.ps1 setup"
+    }
     Start-Process -FilePath $Emu -ArgumentList "-avd", $Avd, "-netdelay", "none", "-netspeed", "full"
+    Write-Host "Esperando a que Android termine de arrancar (1-2 min la primera vez)..."
     & $Adb wait-for-device
-    Write-Host "Emulador conectado."
+    while ("$(& $Adb shell getprop sys.boot_completed 2>$null)".Trim() -ne "1") { Start-Sleep -Seconds 2 }
+    Write-Host "Emulador listo. Ahora: .\dev.ps1 run"
   }
   "run" {
     .\gradlew.bat installDebug
