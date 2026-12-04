@@ -1,6 +1,7 @@
 package com.example
 
 import android.os.Bundle
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -17,15 +18,20 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.MyApplicationTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlin.math.hypot
 
@@ -85,6 +91,8 @@ fun EncholocarApp() {
     var dragStart by remember { mutableStateOf(Offset.Zero) }
     var dragEnd by remember { mutableStateOf(Offset.Zero) }
     var attemptsLeft by remember { mutableIntStateOf(3) }
+    var background by remember { mutableStateOf<ImageBitmap?>(null) }
+    var bgStatus by remember { mutableStateOf<String?>(null) }
 
     val ballRadius = 35f
     val holeRadius = 55f
@@ -103,6 +111,27 @@ fun EncholocarApp() {
             } else {
                 Toast.makeText(context, "Nivel $stage (Ya descubierto)", Toast.LENGTH_SHORT).show()
             }
+        }
+    }
+
+    // Fondo IA: caché si existe; si el nivel es virgen y no hay caché, se genera con Gemini
+    LaunchedEffect(stage) {
+        background = null
+        bgStatus = null
+        background = AiBackground.loadCached(context, stage)
+        if (background != null) return@LaunchedEffect
+        // Esperar a que el nivel del stage actual esté generado
+        snapshotFlow { level }.first { it?.stageNumber == stage }
+        if (level?.isVirginStage != true) return@LaunchedEffect
+        bgStatus = "🌟 Nivel Virgen - Fondo IA Generándose..."
+        try {
+            background = AiBackground.generate(context, stage)
+            bgStatus = "🌟 Fondo IA generado"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e("Encholocar", "Error generando el fondo del stage $stage", e)
+            bgStatus = "⚠️ Error al generar fondo: ${e.message}"
         }
     }
 
@@ -196,6 +225,19 @@ fun EncholocarApp() {
         ) {
             screenW = size.width
             screenH = size.height
+
+            // Fondo IA, recortado para cubrir la pantalla (tipo "center crop")
+            background?.let { img ->
+                val scale = maxOf(size.width / img.width, size.height / img.height)
+                val srcW = (size.width / scale).toInt()
+                val srcH = (size.height / scale).toInt()
+                drawImage(
+                    image = img,
+                    srcOffset = IntOffset((img.width - srcW) / 2, (img.height - srcH) / 2),
+                    srcSize = IntSize(srcW, srcH),
+                    dstSize = IntSize(size.width.toInt(), size.height.toInt())
+                )
+            }
             
             // Dibujar Agujero
             level?.holePos?.let {
@@ -230,8 +272,9 @@ fun EncholocarApp() {
         ) {
             Text("Stage: $stage", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Text("Intentos: $attemptsLeft", color = Color.LightGray, fontSize = 18.sp)
-            if (level?.isVirginStage == true) {
-                Text("🌟 Nivel Virgen - Fondo IA Generándose", color = Color(0xFF2ECC71), fontSize = 14.sp)
+            bgStatus?.let {
+                val isError = it.startsWith("⚠️")
+                Text(it, color = if (isError) Color(0xFFE74C3C) else Color(0xFF2ECC71), fontSize = 14.sp)
             }
         }
         
