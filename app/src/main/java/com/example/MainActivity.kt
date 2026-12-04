@@ -64,6 +64,11 @@ object LevelManager {
     }
 }
 
+const val CHECKPOINT_INTERVAL = 5
+
+/** Stage de checkpoint al que se vuelve tras un game over: 1, 6, 11, ... */
+fun checkpointFor(stage: Int) = ((stage - 1) / CHECKPOINT_INTERVAL) * CHECKPOINT_INTERVAL + 1
+
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -83,6 +88,10 @@ fun EncholocarApp() {
     var screenH by remember { mutableFloatStateOf(2000f) }
     
     var stage by remember { mutableIntStateOf(1) }
+    // Se incrementa en cada reinicio para regenerar el nivel aunque el stage no cambie
+    var runId by remember { mutableIntStateOf(0) }
+    // Mayor checkpoint ya anunciado, para no repetir el aviso al reiniciar en él
+    var lastCheckpointToast by remember { mutableIntStateOf(1) }
     var level by remember { mutableStateOf<Level?>(null) }
     var gameState by remember { mutableStateOf(GameState.WAITING) }
     
@@ -99,14 +108,17 @@ fun EncholocarApp() {
     val startPos = Offset(screenW / 2f, screenH - 200f)
 
     // Inicializar nivel
-    LaunchedEffect(stage, screenW, screenH) {
+    LaunchedEffect(stage, runId, screenW, screenH) {
         if (screenW > 0) {
             level = LevelManager.generateLevel(stage, screenW, screenH)
             ballPos = startPos
             ballVel = Offset.Zero
             gameState = GameState.WAITING
             attemptsLeft = 3
-            if (level?.isVirginStage == true) {
+            if (stage == checkpointFor(stage) && stage > lastCheckpointToast) {
+                lastCheckpointToast = stage
+                Toast.makeText(context, "🚩 ¡Checkpoint alcanzado! Stage $stage", Toast.LENGTH_LONG).show()
+            } else if (level?.isVirginStage == true) {
                 Toast.makeText(context, "🌟 Nivel $stage VIRGEN! Generando fondo con IA...", Toast.LENGTH_LONG).show()
             } else {
                 Toast.makeText(context, "Nivel $stage (Ya descubierto)", Toast.LENGTH_SHORT).show()
@@ -272,6 +284,7 @@ fun EncholocarApp() {
         ) {
             Text("Stage: $stage", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Text("Intentos: $attemptsLeft", color = Color.LightGray, fontSize = 18.sp)
+            Text("Checkpoint: Stage ${checkpointFor(stage)}", color = Color.LightGray, fontSize = 14.sp)
             bgStatus?.let {
                 val isError = it.startsWith("⚠️")
                 Text(it, color = if (isError) Color(0xFFE74C3C) else Color(0xFF2ECC71), fontSize = 14.sp)
@@ -294,9 +307,15 @@ fun EncholocarApp() {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.8f)), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("FIN DEL JUEGO", color = Color.Red, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                    val checkpoint = checkpointFor(stage)
+                    Spacer(Modifier.height(8.dp))
+                    Text("Volverás al checkpoint: Stage $checkpoint", color = Color.White, fontSize = 16.sp)
                     Spacer(Modifier.height(16.dp))
-                    Button(onClick = { stage = 1 }) {
-                        Text("Reiniciar")
+                    Button(onClick = {
+                        stage = checkpoint
+                        runId++
+                    }) {
+                        Text("Reiniciar desde Stage $checkpoint")
                     }
                 }
             }
