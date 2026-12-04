@@ -25,6 +25,8 @@ import java.util.concurrent.TimeUnit
  */
 object AiBackground {
     private const val TAG = "Encholocar"
+    // Cambiar la versión invalida los fondos ya guardados (p. ej. al cambiar el prompt)
+    private const val CACHE_DIR = "backgrounds_v2"
     private const val MODEL = "gemini-2.5-flash-image"
     private const val URL =
         "https://generativelanguage.googleapis.com/v1beta/models/$MODEL:generateContent"
@@ -35,7 +37,7 @@ object AiBackground {
         .build()
 
     private fun cacheFile(context: Context, stage: Int) =
-        File(context.filesDir, "backgrounds/stage_$stage.png")
+        File(context.filesDir, "$CACHE_DIR/stage_$stage.png")
 
     /** Devuelve el fondo guardado para este stage, o null si aún no existe. */
     suspend fun loadCached(context: Context, stage: Int): ImageBitmap? = withContext(Dispatchers.IO) {
@@ -52,9 +54,13 @@ object AiBackground {
             "GEMINI_API_KEY no configurada en .env"
         }
 
-        val prompt = "Vertical mobile game background for level $stage of a minigolf-like " +
-            "slingshot game. Atmospheric, colorful, slightly dark so a yellow ball and a black " +
-            "hole stand out. Theme varies with the level number. No text, no UI, no characters."
+        // Los objetos del juego (bola, agujero, obstáculos) se dibujan encima: el fondo debe ser
+        // solo escenario. No nombrarlos en el prompt, o el modelo tiende a pintarlos.
+        val prompt = "Empty scenery only: a vertical mobile game backdrop, theme #$stage " +
+            "(pick a different landscape or setting for each number). Atmospheric, colorful, " +
+            "slightly dark and low-contrast, evenly detailed with no central focal point. " +
+            "Strictly no objects in the foreground: no balls, spheres, orbs, glowing lights, " +
+            "holes, portals, vortexes, targets, characters, text or UI."
 
         val body = JSONObject()
             .put("contents", JSONArray().put(JSONObject().put("parts",
