@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlin.math.hypot
 
@@ -40,8 +39,7 @@ enum class GameState { WAITING, AIMING, MOVING, LEVEL_CLEARED, GAME_OVER }
 data class Level(
     val stageNumber: Int,
     var holePos: Offset = Offset.Zero,
-    var obstacles: List<Rect> = emptyList(),
-    var isVirginStage: Boolean = false
+    var obstacles: List<Rect> = emptyList()
 )
 
 object LevelManager {
@@ -58,9 +56,7 @@ object LevelManager {
              val ox2 = (Math.random() * (w - 200f) + 50f).toFloat()
              obstacles.add(Rect(Offset(ox2, h * 0.7f), Size(150f, 40f)))
         }
-        // Simulated AI probability logic
-        val isVirgin = Math.random() < 0.3f || stage == 1
-        return Level(stage, Offset(rx, ry), obstacles, isVirgin)
+        return Level(stage, Offset(rx, ry), obstacles)
     }
 }
 
@@ -102,6 +98,8 @@ fun EncholocarApp() {
     var attemptsLeft by remember { mutableIntStateOf(3) }
     var background by remember { mutableStateOf<ImageBitmap?>(null) }
     var bgStatus by remember { mutableStateOf<String?>(null) }
+    // Un stage es "virgen" si nadie le ha generado fondo todavía
+    var isVirginStage by remember { mutableStateOf(false) }
 
     val ballRadius = 35f
     val holeRadius = 55f
@@ -118,23 +116,22 @@ fun EncholocarApp() {
             if (stage == checkpointFor(stage) && stage > lastCheckpointToast) {
                 lastCheckpointToast = stage
                 Toast.makeText(context, "🚩 ¡Checkpoint alcanzado! Stage $stage", Toast.LENGTH_LONG).show()
-            } else if (level?.isVirginStage == true) {
-                Toast.makeText(context, "🌟 Nivel $stage VIRGEN! Generando fondo con IA...", Toast.LENGTH_LONG).show()
-            } else {
-                Toast.makeText(context, "Nivel $stage (Ya descubierto)", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
-    // Fondo IA: caché si existe; si el nivel es virgen y no hay caché, se genera con Gemini
+    // Fondo IA: si ya existe se reutiliza (stage descubierto); si no, el stage es virgen y se
+    // genera con Gemini una sola vez. Solo depende del stage: reiniciar el mismo stage no lo repite.
     LaunchedEffect(stage) {
         background = null
         bgStatus = null
         background = AiBackground.loadCached(context, stage)
-        if (background != null) return@LaunchedEffect
-        // Esperar a que el nivel del stage actual esté generado
-        snapshotFlow { level }.first { it?.stageNumber == stage }
-        if (level?.isVirginStage != true) return@LaunchedEffect
+        isVirginStage = background == null
+        if (!isVirginStage) {
+            Toast.makeText(context, "Nivel $stage (ya descubierto)", Toast.LENGTH_SHORT).show()
+            return@LaunchedEffect
+        }
+        Toast.makeText(context, "🌟 ¡Nivel $stage VIRGEN! Generando fondo con IA...", Toast.LENGTH_LONG).show()
         bgStatus = "🌟 Nivel Virgen - Fondo IA Generándose..."
         try {
             background = AiBackground.generate(context, stage)
@@ -202,7 +199,7 @@ fun EncholocarApp() {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(if (level?.isVirginStage == true) Color(0xFF1E2838) else Color(0xFF2C3E50))
+            .background(if (isVirginStage) Color(0xFF1E2838) else Color(0xFF2C3E50))
     ) {
         Canvas(modifier = Modifier
             .fillMaxSize()
