@@ -131,3 +131,41 @@ class HoleCheckTest {
         assertTrue("score $score", score < HoleCheck.MIN_DARK_FRACTION)
     }
 }
+
+class BackgroundPromptsTest {
+    @Test
+    fun `las cajas del prompt coinciden con el nivel`() {
+        for (stage in listOf(1, 2, 4, 9, 30)) {
+            val level = LevelManager.levelFor(stage)
+            val elements = BackgroundPrompts.elementsFor(level)
+            assertEquals(1, elements.count { it.id == "hole_1" })
+            assertEquals(level.obstacles.size, elements.count { it.id.startsWith("plank_") })
+
+            // Caja [arriba, izquierda, abajo, derecha] en 0..1000: centrada en el agujero y
+            // cuadrada en píxeles (en un marco 9:16 el alto en rejilla es 9/16 del ancho)
+            val (top, left, bottom, right) = elements.first { it.id == "hole_1" }.box
+            assertEquals(level.holeU * 1000, (left + right) / 2f, 1f)
+            assertEquals(level.holeV * 1000, (top + bottom) / 2f, 1f)
+            assertEquals(level.holeR * 2000, (right - left).toFloat(), 2f)
+            assertEquals((right - left) * 9f / 16f, (bottom - top).toFloat(), 2f)
+
+            elements.forEach { e ->
+                assertTrue("${e.id}: caja fuera de 0..1000", e.box.all { it in 0..1000 })
+                assertTrue("${e.id}: caja vacía", e.box[0] < e.box[2] && e.box[1] < e.box[3])
+                assertTrue("${e.id}: comillas en la descripción romperían el JSON", '"' !in e.desc)
+            }
+        }
+    }
+
+    @Test
+    fun `el prompt de FLUX nombra cada elemento y lleva sus cajas`() {
+        val level = LevelManager.levelFor(4)
+        val prompt = BackgroundPrompts.flux(level)
+        BackgroundPrompts.elementsFor(level).forEach {
+            assertTrue("falta <${it.id}> en el texto", "<${it.id}>" in prompt)
+            assertTrue("falta la fila de ${it.id}", "\"id\": \"${it.id}\", \"from\": \"ref_image_0\", \"src_bbox\": ${it.box}" in prompt)
+        }
+        assertTrue(BackgroundPrompts.themeFor(4) in prompt)
+        assertTrue(prompt.trimEnd().endsWith("]"))
+    }
+}
