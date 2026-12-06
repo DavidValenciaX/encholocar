@@ -35,7 +35,7 @@ object AiBackground {
     private const val TAG = "Encholocar"
     // Cambiar PROMPT_VERSION invalida los fondos guardados (p. ej. al cambiar prompts o modelos).
     // También se invalidan al cambiar LevelManager.LAYOUT_VERSION: el agujero estaría en otro sitio.
-    private const val PROMPT_VERSION = 6
+    private const val PROMPT_VERSION = 7
     private const val CACHE_DIR = "backgrounds_l${LevelManager.LAYOUT_VERSION}_p$PROMPT_VERSION"
     private const val GEMINI_MODEL = "gemini-3.1-flash-image"
     private val JSON = "application/json".toMediaType()

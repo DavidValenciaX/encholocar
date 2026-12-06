@@ -10,18 +10,38 @@ import kotlin.math.roundToInt
  * (ver AiBackground.sketchFor) y, en FLUX, de cajas con la posición de cada elemento.
  */
 object BackgroundPrompts {
-    /** Ambientaciones del puesto de feria; cada stage usa una (se repiten de forma cíclica). */
+    /**
+     * Ambientación de un stage: cómo es el puesto ([booth]) y qué hay pintado en la pared ([mural]).
+     *
+     * El mural es UN motivo concreto y sin personas ni animales. Pedir "figuras y animales" para
+     * llenar toda la pared hacía que el modelo rellenara con copias (dos vaqueros iguales, tres
+     * gitanas iguales...). Un sujeto en singular no deja hueco que rellenar, y funciona mejor
+     * decir qué pintar que prohibir lo que no se quiere.
+     */
+    data class Theme(val booth: String, val mural: String)
+
+    /** Cada stage usa una ambientación (se repiten de forma cíclica). */
     private val THEMES = listOf(
-        "a classic red-and-white striped booth at dusk, warm bulb lights, plush prizes hanging",
-        "a rustic weathered wooden booth with hand-painted cartoon faces, golden hour sunlight",
-        "a neon-lit night arcade booth with glowing tubes in pink and cyan, rainy reflections",
-        "a seaside boardwalk booth, pastel colors, ocean and pier lights in the background",
-        "a spooky Halloween fair booth with carved pumpkins, purple lights and fog",
-        "a snowy winter-market booth with garlands, fairy lights and falling snow",
-        "a pirate-themed booth made of ship planks, ropes, barrels and treasure prizes",
-        "a retro space-age booth with chrome, rockets and starry night sky",
-        "a tropical tiki booth with bamboo, palm leaves and torches at sunset",
-        "a Wild West fair booth with wanted-poster style decorations and dusty light",
+        Theme("a classic red-and-white striped booth at dusk, warm bulb lights",
+            "one vintage circus big-top tent under a starry dusk sky with a crescent moon"),
+        Theme("a rustic weathered wooden booth in golden hour sunlight",
+            "a sunny countryside of rolling hills with one red barn and one big sunflower"),
+        Theme("a neon-lit night arcade booth with glowing tubes in pink and cyan, rainy reflections",
+            "a retro-futuristic city skyline at night with one glowing comet crossing the sky"),
+        Theme("a seaside boardwalk booth, pastel colors, ocean and pier lights in the background",
+            "a calm sea with one lighthouse on a cliff and one sailboat"),
+        Theme("a spooky Halloween fair booth with carved pumpkins, purple lights and fog",
+            "a moonlit forest of twisted bare trees with one haunted house on a hill under a full moon"),
+        Theme("a snowy winter-market booth with garlands, fairy lights and falling snow",
+            "a snowy mountain valley with one wooden cabin under green northern lights"),
+        Theme("a booth built like an old sailing ship, with ship planks, ropes, barrels and treasure chests",
+            "one galleon sailing a stormy sea toward a small treasure island"),
+        Theme("a retro space-age booth with chrome trim under a starry night sky",
+            "one ringed planet and one rocket among stars and a colorful nebula"),
+        Theme("a tropical tiki booth with bamboo, palm leaves and torches at sunset",
+            "a tropical beach at sunset with palm trees and one volcano on the horizon"),
+        Theme("a Wild West fair booth of sun-bleached wood in dusty light",
+            "a desert canyon at sunset with tall cacti and one steam train on a trestle bridge"),
     )
 
     fun themeFor(stage: Int) = THEMES[(stage - 1).mod(THEMES.size)]
@@ -40,10 +60,11 @@ object BackgroundPrompts {
         val rv = level.holeR * World.FRAME_ASPECT
         val elements = mutableListOf(
             Element("wall_1", box(0.06f, 0.12f, 0.94f, LevelManager.COUNTER_V),
-                "back wall of the booth, covered edge to edge with vivid, detailed hand-painted " +
-                    "artwork in the style of the theme (figures, animals, scenery and ornamental " +
-                    "patterns in several bright colors); never bare or plain boards; no lettering; " +
-                    "no holes in it other than hole_1"),
+                "back wall of the booth, entirely covered by one continuous hand-painted mural in " +
+                    "vivid colors: ${themeFor(level.stage).mural}, inside an ornamental painted " +
+                    "border; a single scene in which each object appears only once; no people, " +
+                    "faces, characters or animals; no lettering; never bare boards; no holes in it " +
+                    "other than hole_1"),
             Element("hole_1",
                 box(level.holeU - level.holeR, level.holeV - rv, level.holeU + level.holeR, level.holeV + rv),
                 "the single target: a perfectly round, pitch-black hole cut through the wall, " +
@@ -72,12 +93,14 @@ object BackgroundPrompts {
                 " and no other planks or shelves crossing the wall. "
         val caption = "In <ref_image_0>, turn this rough color sketch into a finished image keeping " +
             "every element exactly where it is: photorealistic, highly detailed first-person POV " +
-            "of a carnival \"ball toss\" game, ${themeFor(level.stage)}. " +
+            "of a carnival \"ball toss\" game, ${themeFor(level.stage).booth}. " +
             "The player stands at the counter <counter_1> looking at the back wall <wall_1>. " +
             "The wall has exactly one target, the round black hole <hole_1>; there are no other " +
             "holes, openings or targets anywhere. " + planks +
-            "The whole wall is a colorful painted mural that matches the theme. Prizes and lights " +
-            "only at the sides. No people in front of the booth, no balls anywhere, no hands. " +
+            "The whole wall is one painted mural: ${themeFor(level.stage).mural}. It is a landscape " +
+            "without any people, faces, characters or animals, and nothing in it is repeated. " +
+            "Prizes and lights only at the sides. No people in front of the booth, no balls " +
+            "anywhere, no hands. " +
             "Absolutely no text, letters, words, signs or numbers anywhere in the image."
         // JSON a mano (sin org.json) para que funcione en tests JVM; las descripciones no llevan comillas
         val rows = elementsFor(level).joinToString(", ") {
@@ -100,16 +123,16 @@ object BackgroundPrompts {
         return "Turn this rough color sketch into a finished, photorealistic, highly detailed " +
             "image while keeping its composition EXACTLY: every element must stay in the same " +
             "place and size as in the sketch. " +
-            "Scene: first-person POV of a carnival \"ball toss\" game, ${themeFor(level.stage)}. " +
+            "Scene: first-person POV of a carnival \"ball toss\" game, ${themeFor(level.stage).booth}. " +
             "The player stands at the counter (the bottom band of the sketch) looking at the back wall. " +
-            "The back wall must be richly decorated: painted artwork and patterns, colorful trim, " +
-            "prizes on the side shelves; never a plain empty wall. " +
+            "The back wall is entirely covered by one hand-painted mural: " +
+            "${themeFor(level.stage).mural}; a landscape without people, faces, characters or " +
+            "animals, with nothing repeated; never a plain empty wall. " +
             "The black disk with the red ring is the one and only target: render it as a dark round " +
-            "hole or opening (for example a hole cut through the painted board, the open mouth of a " +
-            "bucket or of a funny painted face) at EXACTLY that position and size. Do not move it, " +
+            "hole cut through the painted board at EXACTLY that position and size. Do not move it, " +
             "do not add other holes or targets. " +
             obstacles +
-            "Add booth details around it (prizes, lights, decorations, a crowd far behind) without " +
+            "Add booth details at the sides (prizes, lights, decorations) without " +
             "covering the target. No balls anywhere, no hands, no readable text or numbers. " +
             "Exact layout, as boxes [ymin, xmin, ymax, xmax] on a 0-1000 grid of the image: " +
             elementsFor(level).joinToString("; ") { "${it.id} ${it.box}: ${it.desc}" } + ". " +

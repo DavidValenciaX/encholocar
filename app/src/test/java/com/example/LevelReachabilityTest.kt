@@ -165,7 +165,28 @@ class BackgroundPromptsTest {
             assertTrue("falta <${it.id}> en el texto", "<${it.id}>" in prompt)
             assertTrue("falta la fila de ${it.id}", "\"id\": \"${it.id}\", \"from\": \"ref_image_0\", \"src_bbox\": ${it.box}" in prompt)
         }
-        assertTrue(BackgroundPrompts.themeFor(4) in prompt)
+        assertTrue(BackgroundPrompts.themeFor(4).booth in prompt)
+        assertTrue(BackgroundPrompts.themeFor(4).mural in prompt)
         assertTrue(prompt.trimEnd().endsWith("]"))
+    }
+
+    @Test
+    fun `los murales no piden personas ni animales, que el modelo repite para llenar la pared`() {
+        val banned = Regex("\\b(figures?|people|faces?|characters?|animals?|crowd|cowboys?|clowns?|pirates?)\\b")
+        for (stage in 1..10) {
+            val theme = BackgroundPrompts.themeFor(stage)
+            listOf(theme.booth, theme.mural).forEach {
+                assertTrue("stage $stage pide '${banned.find(it)?.value}': $it", banned.find(it) == null)
+            }
+            // Las únicas menciones en el prompt completo son para prohibirlos
+            val level = LevelManager.levelFor(stage)
+            for (prompt in listOf(BackgroundPrompts.flux(level), BackgroundPrompts.gemini(level))) {
+                banned.findAll(prompt).forEach { m ->
+                    val before = prompt.substring(maxOf(0, m.range.first - 45), m.range.first)
+                    assertTrue("stage $stage: '${m.value}' sin negación delante: ...$before",
+                        Regex("\\b(no|without|No)\\b").containsMatchIn(before))
+                }
+            }
+        }
     }
 }
