@@ -58,22 +58,67 @@ class LevelManagerTest {
         }
     }
 
+    /** Los stages en los que el primer intento del generador daba tablones encimados o pegados. */
+    private val regenerated = listOf(
+        147, 157, 229, 246, 256, 281, 301, 317, 379, 414, 423, 484, 580, 665, 743, 803, 895, 950,
+    )
+
+    @Test
+    fun `ningun nivel tiene tablones encimados ni pegados`() {
+        for (stage in 1..3000) {
+            val planks = LevelManager.levelFor(stage).obstacles.sortedBy { it.v }
+            if (stage >= 4) assertEquals("stage $stage: se quedó sin su segundo tablón", 2, planks.size)
+            planks.zipWithNext { a, b ->
+                val horizontal = a.u < b.u + b.w && b.u < a.u + a.w
+                val gap = b.v - (a.v + a.h)
+                assertTrue("stage $stage: tablones a $gap", !horizontal || gap >= LevelManager.MIN_PLANK_GAP)
+            }
+        }
+    }
+
+    @Test
+    fun `los stages que salian con tablones fundidos ahora estan bien`() {
+        // Regresión: en estos ocho los dos tablones se pisaban y se veían como uno solo
+        for (stage in listOf(147, 246, 317, 414, 423, 803, 895, 950)) {
+            assertTrue("stage $stage", !LevelManager.hasOverlaps(LevelManager.levelFor(stage)))
+        }
+    }
+
+    @Test
+    fun `detecta tablones encimados o casi pegados, y solo esos`() {
+        fun level(vararg planks: NRect) = LevelSpec(9, 0.5f, 0.3f, 0.07f, planks.toList())
+        val top = NRect(0.30f, 0.50f, 0.25f, 0.022f) // ocupa u 0.30..0.55, v 0.50..0.522
+
+        assertTrue("uno encima del otro", LevelManager.hasOverlaps(level(top, NRect(0.40f, 0.51f, 0.2f, 0.022f))))
+        assertTrue("pegados: 0.002 de hueco", LevelManager.hasOverlaps(level(top, NRect(0.40f, 0.524f, 0.2f, 0.022f))))
+        assertTrue("da igual el orden", LevelManager.hasOverlaps(level(NRect(0.40f, 0.524f, 0.2f, 0.022f), top)))
+
+        assertTrue("separados en vertical", !LevelManager.hasOverlaps(level(top, NRect(0.40f, 0.60f, 0.2f, 0.022f))))
+        assertTrue("a la misma altura pero lado a lado", !LevelManager.hasOverlaps(level(top, NRect(0.60f, 0.51f, 0.2f, 0.022f))))
+        assertTrue("un solo tablón", !LevelManager.hasOverlaps(level(top)))
+        assertTrue("sin tablones", !LevelManager.hasOverlaps(level()))
+    }
+
     /**
-     * DEFECTO CONOCIDO: los dos tablones se generan en franjas verticales que casi se tocan
-     * (el primero puede acabar en v = 0.572 y el segundo empezar en 0.56), así que en unos pocos
-     * niveles se solapan y se ven como un solo tablón. No afecta a que el nivel sea alcanzable.
-     * Este test fija el alcance actual para que no empeore. Al arreglar levelFor (separando las
-     * franjas), sube LAYOUT_VERSION y deja la lista vacía.
+     * Regenerar solo toca a los niveles defectuosos: el primer intento usa la semilla de siempre,
+     * así los fondos ya generados de los demás stages siguen valiendo sin subir LAYOUT_VERSION.
+     * Si esta lista cambia, es que ha cambiado la disposición de algún stage.
      */
     @Test
-    fun `los tablones solo se funden en los niveles ya conocidos`() {
-        val merged = (4..1000).filter { stage ->
-            val (a, b) = LevelManager.levelFor(stage).obstacles.sortedBy { it.v }
-            val vertical = a.v + a.h >= b.v
-            val horizontal = a.u < b.u + b.w && b.u < a.u + a.w
-            vertical && horizontal
+    fun `regenerar solo cambia los niveles que salian mal`() {
+        val firstTry = { stage: Int ->
+            // El generador original, tal cual estaba antes de regenerar
+            val rnd = kotlin.random.Random(stage * 7919 + LevelManager.LAYOUT_VERSION)
+            fun range(a: Float, b: Float) = a + rnd.nextFloat() * (b - a)
+            val holeU = range(0.25f, 0.75f)
+            val holeV = range(0.22f, 0.42f)
+            val planks = mutableListOf<NRect>()
+            if (stage >= 2) { val w = range(0.22f, 0.32f); planks += NRect(range(0.12f, 0.88f - w), range(holeV + 0.12f, 0.55f), w, 0.022f) }
+            if (stage >= 4) { val w = range(0.18f, 0.26f); planks += NRect(range(0.12f, 0.88f - w), range(0.56f, 0.64f), w, 0.022f) }
+            LevelSpec(stage, holeU, holeV, (0.085f - 0.002f * (stage - 1)).coerceAtLeast(0.06f), planks)
         }
-        assertEquals(listOf(147, 246, 317, 414, 423, 803, 895, 950), merged)
+        val changed = (1..1000).filter { LevelManager.levelFor(it) != firstTry(it) }
+        assertEquals(regenerated, changed)
     }
 
     @Test

@@ -15,7 +15,8 @@ import kotlin.math.sin
 class LevelReachabilityTest {
 
     // Comprobado a mano hasta el stage 400 sin fallos; 200 mantiene el test en menos de un minuto
-    private val stages = 1..200
+    // Los 200 primeros y, además, los que el generador tuvo que regenerar por tablones solapados
+    private val stages = (1..200) + listOf(229, 246, 256, 281, 301, 317, 379, 414, 423, 484, 580, 665, 743, 803, 895, 950)
 
     // Pantallas de distintas proporciones: móviles altos (recortan lados) y tablets (recortan arriba/abajo)
     private val screens = listOf(

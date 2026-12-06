@@ -38,9 +38,37 @@ object LevelManager {
     const val START_U = 0.5f
     const val START_V = 0.86f
 
-    /** Siempre devuelve el mismo nivel para el mismo stage (semilla = stage). */
+    /** Separación vertical mínima (v) entre dos tablones que coinciden en horizontal. */
+    const val MIN_PLANK_GAP = 0.005f
+    private const val MAX_LAYOUT_TRIES = 50
+
+    /**
+     * Siempre devuelve el mismo nivel para el mismo stage (semilla = stage).
+     * Si la disposición que sale tiene elementos solapados se descarta y se genera otra, también
+     * de forma determinista. El primer intento usa la semilla de siempre, así que los niveles
+     * que ya eran válidos no cambian.
+     */
     fun levelFor(stage: Int): LevelSpec {
-        val rnd = Random(stage * 7919 + LAYOUT_VERSION)
+        var level = generate(stage, 0)
+        var tries = 1
+        while (hasOverlaps(level) && tries < MAX_LAYOUT_TRIES) level = generate(stage, tries++)
+        // Prácticamente imposible (cada intento falla ~2 % de las veces); por si acaso, sin el 2.º tablón
+        return if (hasOverlaps(level)) level.copy(obstacles = level.obstacles.take(1)) else level
+    }
+
+    /** ¿Hay tablones encimados o casi pegados (se verían como uno solo)? */
+    fun hasOverlaps(level: LevelSpec): Boolean {
+        val planks = level.obstacles
+        for (i in planks.indices) for (j in i + 1 until planks.size) {
+            val (a, b) = if (planks[i].v <= planks[j].v) planks[i] to planks[j] else planks[j] to planks[i]
+            val horizontal = a.u < b.u + b.w && b.u < a.u + a.w
+            if (horizontal && b.v - (a.v + a.h) < MIN_PLANK_GAP) return true
+        }
+        return false
+    }
+
+    private fun generate(stage: Int, attempt: Int): LevelSpec {
+        val rnd = Random(stage * 7919 + LAYOUT_VERSION + attempt * 1_000_003)
         fun range(a: Float, b: Float) = a + rnd.nextFloat() * (b - a)
 
         // u en 0.25..0.75 para que se vea también en pantallas estrechas (que recortan los lados)

@@ -77,10 +77,14 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
 
 ## Reglas del proyecto que los tests vigilan
 
-- **`LevelManager.LAYOUT_VERSION`**: súbelo siempre que cambie la disposición de algún nivel
-  (`levelFor`). Los fondos en caché están pintados para una disposición concreta. Actualiza los
-  valores fijados en `LevelManagerTest`. Subirlo descarta todos los fondos ya generados (y
-  pagados): consúltalo antes con el dueño del proyecto.
+- **`LevelManager.LAYOUT_VERSION`**: súbelo siempre que cambie la disposición de niveles que ya
+  pueden tener fondo generado. Los fondos en caché están pintados para una disposición concreta.
+  Actualiza los valores fijados en `LevelManagerTest`. Subirlo descarta todos los fondos ya
+  generados (y pagados): consúltalo antes con el dueño del proyecto.
+- **Niveles sin solapes.** `levelFor` descarta y regenera la disposición si `hasOverlaps` detecta
+  elementos encimados. Si añades un tipo de elemento nuevo, inclúyelo en esa comprobación. El
+  primer intento usa la semilla original, de modo que una regla nueva solo cambia los stages que
+  la incumplen (`regenerar solo cambia los niveles que salian mal` vigila cuáles).
 - **`AiBackground.PROMPT_VERSION`**: súbelo siempre que cambien los prompts o el boceto, para que
   los fondos viejos no se reutilicen.
 - **Listas de temas** (`BOOTHS`, `MURALS`, `LIGHTS`): sus tamaños deben ser coprimos entre sí para
