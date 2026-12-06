@@ -60,7 +60,7 @@ object BackgroundPrompts {
     }
 
     /**
-     * Prompt para FLUX 3 Image / Klein en modo edición: el boceto va como imagen de referencia
+     * Prompt para FLUX 3 Image en modo edición: el boceto va como imagen de referencia
      * y cada elemento lleva su caja ("src_bbox" = "tgt_bbox": se queda donde está).
      * En pruebas, boceto + cajas dio el agujero exacto y ningún hueco o tablón de más.
      */
@@ -87,7 +87,11 @@ object BackgroundPrompts {
         return "$caption [$rows]"
     }
 
-    /** Prompt para Gemini: solo boceto + texto (no admite cajas). */
+    /**
+     * Prompt para Gemini: boceto + texto. No tiene un parámetro de cajas como FLUX, pero entiende
+     * coordenadas [ymin, xmin, ymax, xmax] en 0..1000 (el mismo orden que usa FLUX), así que se
+     * añaden al texto: en pruebas redujo los huecos y repisas de más.
+     */
     fun gemini(level: LevelSpec): String {
         val obstacles = if (level.obstacles.isEmpty()) "" else
             "Each light-tan horizontal bar is a short, separate wooden plank floating in front of " +
@@ -106,6 +110,11 @@ object BackgroundPrompts {
             "do not add other holes or targets. " +
             obstacles +
             "Add booth details around it (prizes, lights, decorations, a crowd far behind) without " +
-            "covering the target. No balls anywhere, no hands, no readable text or numbers."
+            "covering the target. No balls anywhere, no hands, no readable text or numbers. " +
+            "Exact layout, as boxes [ymin, xmin, ymax, xmax] on a 0-1000 grid of the image: " +
+            elementsFor(level).joinToString("; ") { "${it.id} ${it.box}: ${it.desc}" } + ". " +
+            "These boxes are only instructions: never draw boxes, outlines, labels or coordinates. " +
+            "Besides hole_1 there must be no other hole or opening, and besides the listed planks " +
+            "no other plank or shelf may cross the wall."
     }
 }

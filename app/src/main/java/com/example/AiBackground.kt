@@ -9,7 +9,6 @@ import android.util.Base64
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -26,8 +25,8 @@ import java.util.concurrent.TimeUnit
 /**
  * Genera el fondo de cada nivel con IA y lo guarda en caché por stage.
  *
- * Se prueban varios modelos en orden (ver [providers]): si uno falla o su imagen no deja el
- * agujero en su sitio, se pasa al siguiente.
+ * Se prueban dos modelos en orden (ver [providers]): si el principal falla o su imagen no deja
+ * el agujero en su sitio, se pasa al de reserva. La lógica de la cadena está en [GenerationChain].
  *
  * PROTOTIPO: las API keys van dentro del APK (BuildConfig) y se pueden extraer.
  * Antes de publicar, mover estas llamadas a un backend (p. ej. una Cloud Function).
@@ -36,50 +35,54 @@ object AiBackground {
     private const val TAG = "Encholocar"
     // Cambiar PROMPT_VERSION invalida los fondos guardados (p. ej. al cambiar prompts o modelos).
     // También se invalidan al cambiar LevelManager.LAYOUT_VERSION: el agujero estaría en otro sitio.
-    private const val PROMPT_VERSION = 5
+    private const val PROMPT_VERSION = 6
     private const val CACHE_DIR = "backgrounds_l${LevelManager.LAYOUT_VERSION}_p$PROMPT_VERSION"
-    private const val BFL_URL = "https://api.bfl.ai/v1"
     private const val GEMINI_MODEL = "gemini-3.1-flash-image"
-    private const val GEMINI_URL =
-        "https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL:generateContent"
-    private const val KEY_PLACEHOLDER = "PON_AQUI_TU_CLAVE"
     private val JSON = "application/json".toMediaType()
+
+    /** Direcciones y claves de las APIs. Los tests lo sustituyen para apuntar a un servidor falso. */
+    data class Config(
+        val bflUrl: String = "https://api.bfl.ai/v1",
+        val geminiUrl: String =
+            "https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL:generateContent",
+        val bflKey: String = BuildConfig.BFL_API_KEY,
+        val geminiKey: String = BuildConfig.GEMINI_API_KEY,
+        /** Cada cuánto se consulta si FLUX ha terminado. */
+        val pollIntervalMs: Long = 1500,
+        val pollTimeoutMs: Long = 120_000,
+    )
+
+    @Volatile
+    internal var config = Config()
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(90, TimeUnit.SECONDS)
         .build()
 
-    /** Un modelo de la cadena: [attempts] intentos si el agujero no cae en su sitio. */
-    private class Provider(
-        val name: String,
-        val keyName: String,
-        val key: String,
-        val attempts: Int,
-        val request: suspend (key: String, level: LevelSpec, sketch: String) -> ByteArray,
-    )
-
     /**
      * Orden de preferencia, según una comparación con 6 niveles (dic. 2026):
-     *  1. FLUX 3 Image Klein, boceto + cajas: agujero y tablones exactos, sin añadidos, ~10 s, ~$0.009.
-     *  2. FLUX 3 Image, boceto + cajas: igual de preciso pero ~35 s y ~$0.048; a veces inventa texto.
-     *  3. Gemini 3.1 Flash Image, solo boceto: ~10 s, ~$0.067; a veces añade huecos o repisas.
+     *  1. FLUX 3 Image, boceto + cajas: agujero y tablones exactos, sin huecos ni tablones de más;
+     *     ~35 s y ~$0.048 por imagen.
+     *  2. Gemini 3.1 Flash Image, boceto + cajas en el texto: ~10 s y ~$0.067; menos fiel al nivel.
+     * FLUX 3 Image Klein se descartó: es rápido y barato, pero al jugar se ven artefactos, líneas
+     * irregulares y personajes deformes.
      */
-    private val providers = listOf(
-        Provider("FLUX 3 Klein", "BFL_API_KEY", BuildConfig.BFL_API_KEY, attempts = 2) { key, level, sketch ->
-            requestBfl("flux-3-image-klein", key, level, sketch)
-        },
-        Provider("FLUX 3", "BFL_API_KEY", BuildConfig.BFL_API_KEY, attempts = 1) { key, level, sketch ->
-            requestBfl("flux-3-image", key, level, sketch)
-        },
-        Provider("Gemini 3.1 Flash", "GEMINI_API_KEY", BuildConfig.GEMINI_API_KEY, attempts = 1) { key, level, sketch ->
-            requestGemini(key, level, sketch)
-        },
-    )
+    private fun providers(level: LevelSpec, sketch: String): List<GenerationChain.Provider> {
+        val cfg = config
+        return listOf(
+            GenerationChain.Provider("FLUX 3", "BFL_API_KEY", cfg.bflKey, attempts = 2) { key ->
+                requestBfl(cfg, "flux-3-image", key, level, sketch)
+            },
+            GenerationChain.Provider("Gemini 3.1 Flash", "GEMINI_API_KEY", cfg.geminiKey, attempts = 1) { key ->
+                requestGemini(cfg, key, level, sketch)
+            },
+        )
+    }
 
     /**
      * Solo para pruebas (MainActivity lo fija en builds debug): salta los N primeros modelos de
-     * la cadena para ejercitar los de reserva.
+     * la cadena para ejercitar el de reserva.
      */
     var debugSkipProviders = 0
 
@@ -121,71 +124,38 @@ object AiBackground {
             .also { bmp.recycle() }
     }
 
+    /** Puntuación de [HoleCheck] para una imagen codificada, o null si no se puede decodificar. */
+    private fun holeScore(bytes: ByteArray, level: LevelSpec): Float? {
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
+        val pixels = IntArray(bitmap.width * bitmap.height)
+        bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+        return HoleCheck.darkFraction(pixels, bitmap.width, bitmap.height, level).also { bitmap.recycle() }
+    }
+
     /**
-     * Genera el fondo del nivel a partir de su boceto, probando los [providers] en orden hasta
-     * que una imagen tenga el agujero en su sitio ([HoleCheck]). Si ninguna lo consigue se usa la
-     * mejor; si ningún modelo devuelve imagen, lanza la última excepción.
+     * Genera el fondo del nivel a partir de su boceto, probando los modelos en orden hasta que
+     * una imagen tenga el agujero en su sitio ([HoleCheck]); la guarda en caché y la devuelve.
+     * Si ninguna lo consigue se usa la mejor; si ningún modelo devuelve imagen, lanza el último error.
      */
     suspend fun generate(context: Context, level: LevelSpec): ImageBitmap = withContext(Dispatchers.IO) {
         val stage = level.stage
         val started = System.currentTimeMillis()
         val sketch = Base64.encodeToString(sketchFor(level), Base64.NO_WRAP)
 
-        var best: Pair<ByteArray, Bitmap>? = null
-        var bestScore = -1f
-        var bestProvider = ""
-        var lastError: Exception? = null
-
-        chain@ for (provider in providers.drop(debugSkipProviders)) {
-            if (provider.key.isBlank() || provider.key == KEY_PLACEHOLDER) {
-                Log.w(TAG, "${provider.name}: ${provider.keyName} no configurada en .env; se omite")
-                continue
-            }
-            for (attempt in 1..provider.attempts) {
-                Log.d(TAG, "Generando fondo del stage $stage con ${provider.name} (intento $attempt)...")
-                val bytes = try {
-                    provider.request(provider.key, level, sketch)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    // Fallo de la API (sin saldo, límite, red...): reintentar el mismo no suele ayudar
-                    Log.e(TAG, "${provider.name} falló: ${e.message}; paso al siguiente modelo")
-                    lastError = e
-                    continue@chain
-                }
-                val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-                if (bitmap == null) {
-                    Log.e(TAG, "${provider.name}: no se pudo decodificar la imagen")
-                    lastError = IllegalStateException("${provider.name}: imagen no decodificable")
-                    continue@chain
-                }
-                val pixels = IntArray(bitmap.width * bitmap.height)
-                bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
-                val score = HoleCheck.darkFraction(pixels, bitmap.width, bitmap.height, level)
-                Log.d(TAG, "Stage $stage, ${provider.name} intento $attempt: " +
-                    "${"%.0f".format(score * 100)} % oscuro en el objetivo")
-                if (score > bestScore) {
-                    best?.second?.recycle()
-                    best = bytes to bitmap
-                    bestScore = score
-                    bestProvider = provider.name
-                } else {
-                    bitmap.recycle()
-                }
-                if (score >= HoleCheck.MIN_DARK_FRACTION) break@chain
-            }
-        }
-
-        val (bytes, bitmap) = best
-            ?: throw (lastError ?: IllegalStateException("No hay ninguna API key configurada en .env"))
-        if (bestScore < HoleCheck.MIN_DARK_FRACTION) {
+        val result = GenerationChain.run(
+            providers = providers(level, sketch).drop(debugSkipProviders),
+            minScore = HoleCheck.MIN_DARK_FRACTION,
+            log = { Log.d(TAG, "Stage $stage: $it") },
+            score = { holeScore(it, level) },
+        )
+        if (!result.accepted) {
             Log.w(TAG, "Stage $stage: ningún modelo dejó el agujero en su sitio; uso el mejor " +
-                "($bestProvider, ${"%.0f".format(bestScore * 100)} %)")
+                "(${result.provider}, ${"%.0f".format(result.score * 100)} %)")
         }
-        cacheFile(context, stage).apply { parentFile?.mkdirs() }.writeBytes(bytes)
-        Log.d(TAG, "Fondo del stage $stage listo con $bestProvider (${bytes.size / 1024} KB, " +
-            "${System.currentTimeMillis() - started} ms)")
-        bitmap.asImageBitmap()
+        cacheFile(context, stage).apply { parentFile?.mkdirs() }.writeBytes(result.bytes)
+        Log.d(TAG, "Fondo del stage $stage listo con ${result.provider} " +
+            "(${result.bytes.size / 1024} KB, ${System.currentTimeMillis() - started} ms)")
+        BitmapFactory.decodeByteArray(result.bytes, 0, result.bytes.size).asImageBitmap()
     }
 
     /** Ejecuta la petición y devuelve el cuerpo; lanza excepción con el error de la API si falla. */
@@ -201,10 +171,10 @@ object AiBackground {
         }
 
     /**
-     * FLUX 3 Image / Klein (Black Forest Labs): boceto como imagen de referencia + cajas en el
+     * FLUX 3 Image (Black Forest Labs): boceto como imagen de referencia + cajas en el
      * prompt. La API es asíncrona: se envía la tarea y se consulta polling_url hasta "Ready".
      */
-    private suspend fun requestBfl(endpoint: String, apiKey: String, level: LevelSpec, sketch: String): ByteArray {
+    private suspend fun requestBfl(cfg: Config, endpoint: String, apiKey: String, level: LevelSpec, sketch: String): ByteArray {
         val body = JSONObject()
             .put("prompt", BackgroundPrompts.flux(level))
             .put("images", JSONArray().put(sketch))
@@ -213,13 +183,13 @@ object AiBackground {
             .toString()
         val bflError = { json: JSONObject -> json.opt("detail")?.toString() }
         val submitted = JSONObject(call(
-            Request.Builder().url("$BFL_URL/$endpoint").header("x-key", apiKey)
+            Request.Builder().url("${cfg.bflUrl}/$endpoint").header("x-key", apiKey)
                 .post(body.toRequestBody(JSON)).build(), bflError))
         val pollingUrl = submitted.getString("polling_url")
 
-        val deadline = System.currentTimeMillis() + 120_000
+        val deadline = System.currentTimeMillis() + cfg.pollTimeoutMs
         while (true) {
-            delay(1500)
+            delay(cfg.pollIntervalMs)
             val result = JSONObject(call(
                 Request.Builder().url(pollingUrl).header("x-key", apiKey).build(), bflError))
             when (val status = result.optString("status")) {
@@ -238,8 +208,8 @@ object AiBackground {
         }
     }
 
-    /** Gemini: boceto + prompt en una sola llamada; la imagen llega en base64. */
-    private fun requestGemini(apiKey: String, level: LevelSpec, sketch: String): ByteArray {
+    /** Gemini: boceto + prompt (con las cajas en el texto) en una sola llamada; la imagen llega en base64. */
+    private fun requestGemini(cfg: Config, apiKey: String, level: LevelSpec, sketch: String): ByteArray {
         val body = JSONObject()
             .put("contents", JSONArray().put(JSONObject().put("parts", JSONArray()
                 .put(JSONObject().put("inlineData",
@@ -250,7 +220,7 @@ object AiBackground {
                 .put("imageConfig", JSONObject().put("aspectRatio", "9:16")))
             .toString()
         val text = call(
-            Request.Builder().url(GEMINI_URL).header("x-goog-api-key", apiKey)
+            Request.Builder().url(cfg.geminiUrl).header("x-goog-api-key", apiKey)
                 .post(body.toRequestBody(JSON)).build()
         ) { it.getJSONObject("error").getString("message") }
 

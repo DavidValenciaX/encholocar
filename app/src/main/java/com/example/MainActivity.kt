@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
-    // Solo en debug: empezar en otro stage y/o saltar modelos de IA para probar los de reserva, p. ej.
+    // Solo en debug: empezar en otro stage y/o saltar FLUX 3 para probar Gemini (el de reserva), p. ej.
     //   adb shell am start -n com.example/.MainActivity --ei stage 4 --ei skipModels 1
     val startStage = if (BuildConfig.DEBUG) intent.getIntExtra("stage", 1).coerceAtLeast(1) else 1
     if (BuildConfig.DEBUG) AiBackground.debugSkipProviders = intent.getIntExtra("skipModels", 0)
