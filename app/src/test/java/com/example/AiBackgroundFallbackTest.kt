@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -12,6 +13,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -49,6 +51,7 @@ class AiBackgroundFallbackTest {
     private val fluxPolls = ArrayDeque<String>()
     private val fluxImages = ArrayDeque<ByteArray>()
     private var gemini: () -> MockResponse = { geminiImage(goodImage()) }
+    private var sample: () -> MockResponse = { MockResponse().setBody(Buffer().write(fluxImages.removeFirst())) }
 
     private fun json(body: String, code: Int = 200) =
         MockResponse().setResponseCode(code).setHeader("Content-Type", "application/json").setBody(body)
@@ -81,8 +84,8 @@ class AiBackgroundFallbackTest {
                 requests += request
                 return when (request.path) {
                     "/v1/flux-3-image" -> fluxSubmit()
-                    "/poll" -> json(fluxPolls.removeFirst())
-                    "/sample" -> MockResponse().setBody(Buffer().write(fluxImages.removeFirst()))
+                    "/poll" -> json(fluxPolls.removeFirstOrNull() ?: """{"status": "Pending"}""")
+                    "/sample" -> sample()
                     "/gemini" -> gemini()
                     else -> MockResponse().setResponseCode(404)
                 }
@@ -102,6 +105,7 @@ class AiBackgroundFallbackTest {
     @After
     fun tearDown() {
         AiBackground.config = AiBackground.Config()
+        AiBackground.debugSkipProviders = 0
         server.shutdown()
     }
 
@@ -212,4 +216,194 @@ class AiBackgroundFallbackTest {
         assertEquals(0, count("/v1/flux-3-image"))
         assertEquals(1, count("/gemini"))
     }
+
+    @Test
+    fun `si FLUX 3 no termina a tiempo se usa Gemini`() {
+        // El servidor responde "Pending" indefinidamente
+        AiBackground.config = AiBackground.config.copy(pollIntervalMs = 5, pollTimeoutMs = 60)
+
+        assertNotNull(generate())
+
+        assertTrue("debe haber sondeado varias veces antes de rendirse", count("/poll") > 1)
+        assertEquals(1, count("/v1/flux-3-image"))
+        assertEquals(1, count("/gemini"))
+    }
+
+    @Test
+    fun `si FLUX 3 devuelve una imagen corrupta se usa Gemini`() {
+        fluxPolls += ready()
+        fluxImages += "esto no es una imagen".toByteArray()
+
+        assertNotNull(generate())
+
+        assertEquals("una imagen ilegible no se reintenta", 1, count("/v1/flux-3-image"))
+        assertEquals(1, count("/gemini"))
+    }
+
+    @Test
+    fun `si la descarga de la imagen de FLUX 3 falla se usa Gemini`() {
+        fluxPolls += ready()
+        sample = { MockResponse().setResponseCode(500) }
+
+        assertNotNull(generate())
+
+        assertEquals(1, count("/sample"))
+        assertEquals(1, count("/gemini"))
+    }
+
+    @Test
+    fun `si el servidor de FLUX 3 es inalcanzable se usa Gemini`() {
+        // Puerto cerrado: la conexión se rechaza
+        AiBackground.config = AiBackground.config.copy(bflUrl = "http://127.0.0.1:1/v1")
+
+        assertNotNull(generate())
+
+        assertEquals(1, count("/gemini"))
+    }
+
+    @Test
+    fun `si Gemini responde sin imagen el error lo explica`() {
+        fluxSubmit = { json("""{"detail": "down"}""", code = 500) }
+        gemini = { json("""{"candidates": [{"content": {"parts": [{"text": "No puedo generar esa imagen"}]}}]}""") }
+
+        try {
+            generate()
+            fail("debía lanzar excepción")
+        } catch (e: IllegalStateException) {
+            assertTrue(e.message, e.message!!.contains("no trae imagen"))
+        }
+        assertNull(cached())
+    }
+
+    @Test
+    fun `si Gemini es el unico modelo y pone el agujero fuera de sitio se usa igualmente su imagen`() {
+        fluxSubmit = { json("""{"detail": "down"}""", code = 500) }
+        gemini = { geminiImage(misplacedImage()) }
+
+        assertNotNull("mejor un fondo imperfecto que ninguno", generate())
+
+        assertEquals(1, count("/gemini"))
+        assertNotNull(cached())
+    }
+
+    @Test
+    fun `entre dos imagenes imperfectas se guarda la que mas se acerca`() {
+        // FLUX: agujero muy desplazado dos veces. Gemini: desplazado solo un poco (parcialmente oscuro)
+        fluxPolls += listOf(ready(), ready())
+        fluxImages += listOf(image(-0.3f), image(-0.3f))
+        val nearMiss = image(level.holeR * 0.9f)
+        gemini = { geminiImage(nearMiss) }
+
+        generate()
+
+        val saved = java.io.File(context.filesDir, "").walkTopDown().first { it.name == "stage_${level.stage}.img" }
+        assertTrue("debe guardarse la imagen de Gemini", saved.readBytes().contentEquals(nearMiss))
+    }
+
+    @Test
+    fun `el atajo de depuracion salta FLUX 3`() {
+        AiBackground.debugSkipProviders = 1
+
+        assertNotNull(generate())
+
+        assertEquals(0, count("/v1/flux-3-image"))
+        assertEquals(1, count("/gemini"))
+    }
+
+    @Test
+    fun `Gemini recibe su clave y el formato vertical`() {
+        AiBackground.debugSkipProviders = 1
+
+        generate()
+
+        val request = requests.first { it.path == "/gemini" }
+        assertEquals("gemini_test", request.getHeader("x-goog-api-key"))
+        val config = JSONObject(request.body.readUtf8()).getJSONObject("generationConfig")
+        assertEquals("9:16", config.getJSONObject("imageConfig").getString("aspectRatio"))
+        assertEquals("IMAGE", config.getJSONArray("responseModalities").getString(0))
+    }
+
+    @Test
+    fun `el boceto enviado es un PNG 9 a 16 con el agujero y los tablones del nivel`() {
+        fluxPolls += ready()
+        fluxImages += goodImage()
+
+        generate()
+
+        val body = JSONObject(requests.first { it.path == "/v1/flux-3-image" }.body.readUtf8())
+        val png = Base64.getDecoder().decode(body.getJSONArray("images").getString(0))
+        val sketch = BitmapFactory.decodeByteArray(png, 0, png.size)
+        assertNotNull(sketch)
+        assertEquals(World.FRAME_ASPECT, sketch.width.toFloat() / sketch.height, 0.001f)
+
+        fun pixel(u: Float, v: Float) = sketch.getPixel((u * sketch.width).toInt(), (v * sketch.height).toInt())
+        fun luma(c: Int) = 0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)
+
+        assertTrue("el centro del agujero es negro", luma(pixel(level.holeU, level.holeV)) < 20f)
+        // Justo fuera del agujero está el aro rojo
+        val ring = pixel(level.holeU + level.holeR * 1.25f, level.holeV)
+        assertTrue("aro rojo alrededor", Color.red(ring) > 150 && Color.green(ring) < 100)
+        // El propio boceto pasa la comprobación del agujero
+        val pixels = IntArray(sketch.width * sketch.height)
+        sketch.getPixels(pixels, 0, sketch.width, 0, 0, sketch.width, sketch.height)
+        assertEquals(1f, HoleCheck.darkFraction(pixels, sketch.width, sketch.height, level), 0f)
+
+        // Cada tablón está pintado en claro, y la pared de al lado es más oscura
+        assertEquals(2, level.obstacles.size)
+        level.obstacles.forEach { o ->
+            val plank = pixel(o.u + o.w / 2, o.v + o.h / 2)
+            assertTrue("tablón claro", luma(plank) > 150f)
+        }
+        assertTrue("pared", luma(pixel(0.10f, 0.20f)) < 120f)
+        assertTrue("mostrador", luma(pixel(0.5f, 0.9f)) < 100f)
+    }
+
+    @Test
+    fun `las filas de cajas del prompt de FLUX son JSON valido`() {
+        for (stage in listOf(1, 4, 30)) {
+            val spec = LevelManager.levelFor(stage)
+            val prompt = BackgroundPrompts.flux(spec)
+            val rows = JSONArray(prompt.substring(prompt.indexOf(" [{") + 1))
+            val elements = BackgroundPrompts.elementsFor(spec)
+            assertEquals(elements.size, rows.length())
+            for (i in elements.indices) {
+                val row = rows.getJSONObject(i)
+                assertEquals(elements[i].id, row.getString("id"))
+                assertEquals("ref_image_0", row.getString("from"))
+                assertEquals(elements[i].desc, row.getString("desc"))
+                for (key in listOf("src_bbox", "tgt_bbox")) {
+                    val box = row.getJSONArray(key)
+                    assertEquals(elements[i].box, (0 until box.length()).map { box.getInt(it) })
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `no hay fondo en cache hasta que se genera, y cada stage tiene el suyo`() {
+        assertNull(cached())
+        fluxPolls += ready()
+        fluxImages += goodImage()
+
+        generate()
+
+        assertNotNull(cached())
+        assertNull("otro stage sigue sin fondo", runBlocking { AiBackground.loadCached(context, level.stage + 1) })
+    }
+
+    @Test
+    fun `el fondo en cache se devuelve sin llamar a ninguna API`() {
+        fluxPolls += ready()
+        fluxImages += goodImage()
+        generate()
+        val before = requests.size
+
+        val bitmap = cached()
+
+        assertNotNull(bitmap)
+        assertEquals(180, bitmap!!.width)
+        assertEquals(320, bitmap.height)
+        assertEquals("leer la caché no hace peticiones", before, requests.size)
+    }
 }
+

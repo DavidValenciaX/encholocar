@@ -1,0 +1,139 @@
+package com.example
+
+import androidx.compose.ui.geometry.Offset
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Colocación del nivel en una pantalla concreta ([World.of]): el marco 9:16 del nivel (y de la
+ * imagen de fondo) debe cubrir la pantalla, y la física debe escalar con él.
+ */
+class WorldTest {
+    private val level = LevelSpec(
+        stage = 1, holeU = 0.25f, holeV = 0.4f, holeR = 0.08f,
+        obstacles = listOf(NRect(u = 0.5f, v = 0.6f, w = 0.2f, h = 0.02f)),
+    )
+
+    @Test
+    fun `en una pantalla 9 a 16 el marco coincide con la pantalla`() {
+        val world = World.of(level, 900f, 1600f)
+
+        assertEquals(0f, world.frame.left, 0.01f)
+        assertEquals(0f, world.frame.top, 0.01f)
+        assertEquals(900f, world.frame.width, 0.01f)
+        assertEquals(1600f, world.frame.height, 0.01f)
+    }
+
+    @Test
+    fun `en una pantalla mas alta el marco ocupa el alto y recorta los lados`() {
+        val world = World.of(level, 1080f, 2400f) // 20:9
+
+        assertEquals(2400f, world.frame.height, 0.01f)
+        assertEquals(1350f, world.frame.width, 0.01f) // 2400 * 9/16
+        assertEquals(-135f, world.frame.left, 0.01f)  // centrado: sobran 270
+        assertEquals(0f, world.frame.top, 0.01f)
+    }
+
+    @Test
+    fun `en una pantalla mas ancha el marco ocupa el ancho y recorta arriba y abajo`() {
+        val world = World.of(level, 1536f, 2048f) // 4:3
+
+        assertEquals(1536f, world.frame.width, 0.01f)
+        assertEquals(1536f * 16 / 9, world.frame.height, 0.01f)
+        assertEquals(0f, world.frame.left, 0.01f)
+        assertEquals((2048f - 1536f * 16 / 9) / 2, world.frame.top, 0.01f)
+        assertTrue(world.frame.top < 0f)
+    }
+
+    @Test
+    fun `el marco siempre es 9 a 16 y cubre toda la pantalla`() {
+        for ((w, h) in listOf(1080f to 2400f, 720f to 1600f, 1440f to 3120f, 1080f to 1920f, 1200f to 1920f, 1536f to 2048f, 2000f to 1000f)) {
+            val frame = World.of(level, w, h).frame
+            assertEquals("${w}x$h", World.FRAME_ASPECT, frame.width / frame.height, 0.0001f)
+            assertTrue("${w}x$h: no cubre", frame.left <= 0.01f && frame.top <= 0.01f &&
+                frame.right >= w - 0.01f && frame.bottom >= h - 0.01f)
+            // Centrado: sobra lo mismo por cada lado
+            assertEquals(-frame.left, frame.right - w, 0.01f)
+            assertEquals(-frame.top, frame.bottom - h, 0.01f)
+        }
+    }
+
+    @Test
+    fun `agujero, salida y obstaculos se colocan con las coordenadas del marco`() {
+        val world = World.of(level, 1080f, 2400f) // marco 1350x2400 desde x = -135
+
+        assertEquals(Offset(-135f + 0.25f * 1350f, 0.4f * 2400f), world.hole)
+        assertEquals("radio = fracción del ANCHO del marco", 0.08f * 1350f, world.holeRadius, 0.01f)
+        assertEquals(Offset(-135f + LevelManager.START_U * 1350f, LevelManager.START_V * 2400f), world.start)
+
+        val plank = world.obstacles.single()
+        assertEquals(-135f + 0.5f * 1350f, plank.left, 0.01f)
+        assertEquals(0.6f * 2400f, plank.top, 0.01f)
+        assertEquals(0.2f * 1350f, plank.width, 0.01f)
+        assertEquals(0.02f * 2400f, plank.height, 0.01f)
+    }
+
+    @Test
+    fun `la bola sale centrada y por debajo del borde del mostrador`() {
+        for ((w, h) in listOf(1080f to 2400f, 1536f to 2048f)) {
+            val world = World.of(level, w, h)
+            assertEquals(w / 2, world.start.x, 0.01f)
+            val counterY = world.frame.top + LevelManager.COUNTER_V * world.frame.height
+            assertTrue(world.start.y > counterY)
+            assertTrue("la salida debe verse en pantalla", world.start.y + world.ballRadius < h)
+        }
+    }
+
+    @Test
+    fun `las constantes fisicas valen lo previsto en un marco de 2400 de alto`() {
+        val world = World.of(level, 1080f, 2400f)
+
+        assertEquals(35f, world.ballRadius, 0.001f)
+        assertEquals(0.4f, world.gravity, 0.001f)
+        assertEquals(55f, world.maxLaunchSpeed, 0.001f)
+        assertEquals(1080f, world.screenW, 0f)
+        assertEquals(2400f, world.screenH, 0f)
+    }
+
+    @Test
+    fun `la fisica escala con el tamano del marco`() {
+        val big = World.of(level, 1080f, 2400f)
+        val small = World.of(level, 540f, 1200f)
+
+        assertEquals(big.ballRadius / 2, small.ballRadius, 0.001f)
+        assertEquals(big.gravity / 2, small.gravity, 0.001f)
+        assertEquals(big.maxLaunchSpeed / 2, small.maxLaunchSpeed, 0.001f)
+        assertEquals(big.holeRadius / 2, small.holeRadius, 0.001f)
+        assertEquals(big.hole.x / 2, small.hole.x, 0.01f)
+    }
+
+    @Test
+    fun `el mismo tiro da el mismo resultado en dos resoluciones de la misma proporcion`() {
+        // Si la física escala bien, la dificultad no depende de la densidad de la pantalla
+        var compared = 0
+        var holed = 0
+        for (stage in listOf(1, 2, 4, 9)) {
+            val spec = LevelManager.levelFor(stage)
+            val big = World.of(spec, 1440f, 3200f)
+            val small = World.of(spec, 720f, 1600f)
+            for (angle in 20..160 step 4) for (power in 4..20) {
+                val rad = angle * PI / 180
+                val frac = power / 20f
+                fun shot(w: World) = Offset(
+                    (cos(rad) * w.maxLaunchSpeed * frac).toFloat(),
+                    (-sin(rad) * w.maxLaunchSpeed * frac).toFloat(),
+                )
+                val a = Physics.simulate(big, shot(big))
+                val b = Physics.simulate(small, shot(small))
+                assertEquals("stage $stage, $angle°, fuerza $frac", a, b)
+                compared++
+                if (a == ShotResult.HOLED) holed++
+            }
+        }
+        assertTrue("la comparación debe incluir tiros que entran ($holed de $compared)", holed > 0)
+    }
+}

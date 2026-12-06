@@ -1,0 +1,96 @@
+# AGENTS.md
+
+Instrucciones para cualquier agente (o persona) que modifique Encholocar, un juego Android
+nativo en Kotlin + Jetpack Compose.
+
+## Regla principal: todo cambio lleva su test
+
+Cada **feature**, **fix** o **refactor** se entrega con su test en el mismo cambio. Sin test, el
+trabajo no está terminado.
+
+| Tipo de cambio | Qué test se exige |
+| --- | --- |
+| Feature | Tests del comportamiento nuevo: el caso normal, los límites y los fallos esperables. |
+| Fix | Primero un test que reproduzca el bug y falle; después el arreglo que lo pone en verde. |
+| Refactor | Los tests existentes deben cubrir lo que se toca. Si no lo cubren, se añaden **antes** de refactorizar, y pasan igual antes y después. |
+
+Además:
+
+- La suite completa pasa antes de dar el cambio por terminado. No se entrega con tests en rojo,
+  desactivados (`@Ignore`) ni borrados para que pase.
+- Un test que nunca puede fallar no cuenta. Si hay duda, rompe el código a propósito y comprueba
+  que el test lo detecta.
+- Si algo no se puede probar con tests automáticos (por ejemplo, la calidad visual de una imagen
+  generada), dilo expresamente al entregar el cambio, junto con lo que se comprobó a mano.
+- Si encuentras un defecto que no vas a arreglar en ese cambio, déjalo fijado con un test que
+  documente el comportamiento actual (ejemplo: `los tablones solo se funden en los niveles ya
+  conocidos` en `LevelManagerTest`).
+
+## Cómo ejecutar los tests
+
+```powershell
+.\dev.ps1 test                      # toda la suite
+.\gradlew.bat testDebugUnitTest     # lo mismo, directamente con Gradle
+.\gradlew.bat testDebugUnitTest --tests "com.example.PhysicsTest"   # una sola clase
+```
+
+Los resultados quedan en `app/build/test-results/testDebugUnitTest/` (XML) y en
+`app/build/reports/tests/testDebugUnitTest/index.html`. No hace falta emulador ni dispositivo:
+todos son tests locales de JVM.
+
+## Dónde va cada test
+
+Todos viven en `app/src/test/java/com/example/`, un archivo por pieza de la aplicación:
+
+| Código | Tests | Qué cubren |
+| --- | --- | --- |
+| `Game.kt` → `LevelManager`, checkpoints | `LevelManagerTest` | Rangos del agujero y los tablones, progresión, disposición fija de cada stage. |
+| `Game.kt` → `World` | `WorldTest` | Colocación del marco 9:16 en cada pantalla y escala de la física. |
+| `Game.kt` → `Physics` | `PhysicsTest` | Gravedad, rebotes, agujero, tirachinas, simulación. |
+| `Game.kt` → `HoleCheck` | `HoleCheckTest` | Comprobación de que el agujero de la imagen está donde debe. |
+| Niveles completos | `LevelReachabilityTest` | Que todos los stages se pueden ganar en varias pantallas. |
+| `BackgroundPrompts.kt` | `BackgroundPromptsTest` | Prompts, cajas, temas sin personas ni animales, combinaciones sin repetir. |
+| `GenerationChain.kt` | `GenerationChainTest` | Orden de proveedores, reintentos y fallback, con proveedores falsos. |
+| `AiBackground.kt` | `AiBackgroundFallbackTest` | Peticiones HTTP reales contra un servidor falso, errores de las APIs, caché. |
+| `MainActivity.kt` | `EncholocarAppTest` (incluye `EncholocarAppBackgroundTest` y `MainActivityTest`) | Interfaz: HUD, intentos, game over, checkpoints, pasar de nivel, estado del fondo. |
+
+Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `Test`.
+
+## Convenciones
+
+- **Lógica sin Android.** Las reglas del juego (`Game.kt`, `BackgroundPrompts.kt`,
+  `GenerationChain.kt`) no dependen de Android y se prueban con JUnit puro, que es rápido. La
+  lógica nueva va ahí siempre que se pueda; los composables solo pintan y recogen gestos.
+- **Nunca se llama a las APIs reales en un test.** Cuestan dinero y hacen el test inestable. La red
+  se simula con `MockWebServer`, apuntando `AiBackground.config` a su URL, y se restaura
+  `AiBackground.config = AiBackground.Config()` en el `@After`.
+- **Tests con Android**: Robolectric con `@RunWith(RobolectricTestRunner::class)`,
+  `@Config(sdk = [36])` y `@GraphicsMode(GraphicsMode.Mode.NATIVE)`. La interfaz se prueba con
+  `createComposeRule()`.
+- **Gestos en tests de interfaz**: usa los ayudantes `shoot`, `weakShot` y `robustWinningShot` de
+  `EncholocarAppTest.kt`. El arrastre debe empezar en pasos cortos: si el primer movimiento salta
+  lejos de la bola, la app ignora el gesto.
+- **Nombres de test** en español, entre comillas invertidas, describiendo el comportamiento:
+  ``fun `rebota en la pared izquierda perdiendo velocidad`()``.
+- **Deterministas**: sin esperas de reloj real (`Thread.sleep`), sin aleatoriedad sin semilla y
+  sin depender del orden de ejecución.
+
+## Reglas del proyecto que los tests vigilan
+
+- **`LevelManager.LAYOUT_VERSION`**: súbelo siempre que cambie la disposición de algún nivel
+  (`levelFor`). Los fondos en caché están pintados para una disposición concreta. Actualiza los
+  valores fijados en `LevelManagerTest`. Subirlo descarta todos los fondos ya generados (y
+  pagados): consúltalo antes con el dueño del proyecto.
+- **`AiBackground.PROMPT_VERSION`**: súbelo siempre que cambien los prompts o el boceto, para que
+  los fondos viejos no se reutilicen.
+- **Listas de temas** (`BOOTHS`, `MURALS`, `LIGHTS`): sus tamaños deben ser coprimos entre sí para
+  que las combinaciones no se repitan pronto. Los murales tienen un único motivo y no incluyen
+  personas ni animales.
+- **Todo stage debe poder ganarse.** Cualquier cambio en niveles o física tiene que seguir pasando
+  `LevelReachabilityTest`.
+
+## Secretos
+
+- Las claves están en `.env` (ignorado por git). No las imprimas, no las copies a tests, logs ni
+  mensajes de commit, y no subas `.env`. `.env.example` solo lleva marcadores.
+- Los tests usan claves falsas (`"bfl_test"`, `"gemini_test"`) o vacías.

@@ -1,5 +1,6 @@
 package com.example
 
+import android.content.Context
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
@@ -20,6 +21,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -28,8 +30,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -39,6 +43,10 @@ const val CHECKPOINT_INTERVAL = 5
 
 /** Stage de checkpoint al que se vuelve tras un game over: 1, 6, 11, ... */
 fun checkpointFor(stage: Int) = ((stage - 1) / CHECKPOINT_INTERVAL) * CHECKPOINT_INTERVAL + 1
+
+/** Los avisos siempre en el hilo principal, se llame desde donde se llame (un Toast lo exige). */
+private suspend fun toast(context: Context, text: String, duration: Int = Toast.LENGTH_LONG) =
+    withContext(Dispatchers.Main.immediate) { Toast.makeText(context, text, duration).show() }
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -93,7 +101,7 @@ fun EncholocarApp(startStage: Int = 1) {
             attemptsLeft = 3
             if (stage == checkpointFor(stage) && stage > lastCheckpointToast) {
                 lastCheckpointToast = stage
-                Toast.makeText(context, "🚩 ¡Checkpoint alcanzado! Stage $stage", Toast.LENGTH_LONG).show()
+                toast(context, "🚩 ¡Checkpoint alcanzado! Stage $stage")
             }
         }
     }
@@ -106,10 +114,10 @@ fun EncholocarApp(startStage: Int = 1) {
         background = AiBackground.loadCached(context, stage)
         isVirginStage = background == null
         if (!isVirginStage) {
-            Toast.makeText(context, "Nivel $stage (ya descubierto)", Toast.LENGTH_SHORT).show()
+            toast(context, "Nivel $stage (ya descubierto)", Toast.LENGTH_SHORT)
             return@LaunchedEffect
         }
-        Toast.makeText(context, "🌟 ¡Nivel $stage VIRGEN! Generando fondo con IA...", Toast.LENGTH_LONG).show()
+        toast(context, "🌟 ¡Nivel $stage VIRGEN! Generando fondo con IA...")
         bgStatus = "🌟 Nivel Virgen - Fondo IA Generándose..."
         try {
             background = AiBackground.generate(context, LevelManager.levelFor(stage))
@@ -156,6 +164,11 @@ fun EncholocarApp(startStage: Int = 1) {
     ) {
         Canvas(modifier = Modifier
             .fillMaxSize()
+            // El tamaño se toma al colocar el lienzo, no al dibujarlo: no depende de que se pinte
+            .onSizeChanged {
+                screenW = it.width.toFloat()
+                screenH = it.height.toFloat()
+            }
             .pointerInput(world) {
                 detectDragGestures(
                     onDragStart = { offset ->
@@ -183,9 +196,6 @@ fun EncholocarApp(startStage: Int = 1) {
                 )
             }
         ) {
-            screenW = size.width
-            screenH = size.height
-
             // Fondo IA en el marco 9:16 del nivel (cubre la pantalla, recortando lo que sobre):
             // así el agujero pintado en la imagen coincide con world.hole
             val frame = world.frame
