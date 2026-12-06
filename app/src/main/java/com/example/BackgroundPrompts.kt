@@ -11,40 +11,94 @@ import kotlin.math.roundToInt
  */
 object BackgroundPrompts {
     /**
-     * Ambientación de un stage: cómo es el puesto ([booth]) y qué hay pintado en la pared ([mural]).
-     *
-     * El mural es UN motivo concreto y sin personas ni animales. Pedir "figuras y animales" para
-     * llenar toda la pared hacía que el modelo rellenara con copias (dos vaqueros iguales, tres
-     * gitanas iguales...). Un sujeto en singular no deja hueco que rellenar, y funciona mejor
-     * decir qué pintar que prohibir lo que no se quiere.
+     * Ambientación de un stage: cómo es el puesto ([booth], con su iluminación) y qué hay pintado
+     * en la pared ([mural]).
      */
     data class Theme(val booth: String, val mural: String)
 
-    /** Cada stage usa una ambientación (se repiten de forma cíclica). */
-    private val THEMES = listOf(
-        Theme("a classic red-and-white striped booth at dusk, warm bulb lights",
-            "one vintage circus big-top tent under a starry dusk sky with a crescent moon"),
-        Theme("a rustic weathered wooden booth in golden hour sunlight",
-            "a sunny countryside of rolling hills with one red barn and one big sunflower"),
-        Theme("a neon-lit night arcade booth with glowing tubes in pink and cyan, rainy reflections",
-            "a retro-futuristic city skyline at night with one glowing comet crossing the sky"),
-        Theme("a seaside boardwalk booth, pastel colors, ocean and pier lights in the background",
-            "a calm sea with one lighthouse on a cliff and one sailboat"),
-        Theme("a spooky Halloween fair booth with carved pumpkins, purple lights and fog",
-            "a moonlit forest of twisted bare trees with one haunted house on a hill under a full moon"),
-        Theme("a snowy winter-market booth with garlands, fairy lights and falling snow",
-            "a snowy mountain valley with one wooden cabin under green northern lights"),
-        Theme("a booth built like an old sailing ship, with ship planks, ropes, barrels and treasure chests",
-            "one galleon sailing a stormy sea toward a small treasure island"),
-        Theme("a retro space-age booth with chrome trim under a starry night sky",
-            "one ringed planet and one rocket among stars and a colorful nebula"),
-        Theme("a tropical tiki booth with bamboo, palm leaves and torches at sunset",
-            "a tropical beach at sunset with palm trees and one volcano on the horizon"),
-        Theme("a Wild West fair booth of sun-bleached wood in dusty light",
-            "a desert canyon at sunset with tall cacti and one steam train on a trestle bridge"),
+    /*
+     * La ambientación se compone de tres piezas independientes que se recorren en ciclo. Los
+     * tamaños de las listas (10, 31 y 7) no comparten divisores, así que la combinación completa
+     * no se repite hasta el stage 10 * 31 * 7 + 1 = 2171, y un mismo mural tarda 31 stages en volver.
+     * AL AÑADIR PIEZAS hay que mantener tamaños sin divisores comunes (lo comprueba un test).
+     */
+
+    /** Tipos de puesto, sin hora del día (la pone [LIGHTS]). */
+    private val BOOTHS = listOf(
+        "a classic red-and-white striped booth",
+        "a rustic weathered wooden booth",
+        "an arcade booth trimmed with glowing neon tubes in pink and cyan",
+        "a pastel-colored seaside boardwalk booth, with the ocean and a pier in the background",
+        "a spooky Halloween fair booth with carved pumpkins and purple lanterns",
+        "a winter-market booth with garlands, fairy lights and snow on its roof",
+        "a booth built like an old sailing ship, with ship planks, ropes, barrels and treasure chests",
+        "a retro space-age booth with chrome trim and rocket-shaped ornaments",
+        "a tropical tiki booth with bamboo, palm leaves and torches",
+        "a Wild West fair booth of sun-bleached wood",
     )
 
-    fun themeFor(stage: Int) = THEMES[(stage - 1).mod(THEMES.size)]
+    /**
+     * Motivos del mural. Cada uno es UN motivo concreto y sin personas ni animales. Pedir "figuras
+     * y animales" para llenar toda la pared hacía que el modelo rellenara con copias (dos vaqueros
+     * iguales, tres gitanas iguales...). Un sujeto en singular no deja hueco que rellenar, y
+     * funciona mejor decir qué pintar que prohibir lo que no se quiere.
+     */
+    private val MURALS = listOf(
+        "one vintage circus big-top tent under a starry dusk sky with a crescent moon",
+        "a sunny countryside of rolling hills with one red barn and one big sunflower",
+        "a retro-futuristic city skyline at night with one glowing comet crossing the sky",
+        "a calm sea with one lighthouse on a cliff and one sailboat",
+        "a moonlit forest of twisted bare trees with one haunted house on a hill under a full moon",
+        "a snowy mountain valley with one wooden cabin under green northern lights",
+        "one galleon sailing a stormy sea toward a small treasure island",
+        "one ringed planet and one rocket among stars and a colorful nebula",
+        "a tropical beach at sunset with palm trees and one volcano on the horizon",
+        "a desert canyon at sunset with tall cacti and one steam train on a trestle bridge",
+        "a green jungle gorge with one waterfall and one rope bridge",
+        "one hot-air balloon floating over patchwork fields",
+        "one medieval castle on a hill above a winding river",
+        "one windmill among tulip fields under a blue sky",
+        "an autumn forest with one old stone bridge over a mountain stream",
+        "a field of lavender with one lone tree at sunset",
+        "one Ferris wheel lit up against a deep blue night sky",
+        "an arctic sea with one iceberg under a pale sun",
+        "a garden with one red arched bridge over a pond and one cherry tree in bloom",
+        "a mountain lake reflecting one snowy peak",
+        "a harbor town of colorful houses with one fishing boat at the dock",
+        "a vineyard on a hillside with one stone farmhouse",
+        "an enchanted forest at night with one giant glowing mushroom",
+        "a desert oasis with one pool and palm trees under a starry sky",
+        "one pagoda on a misty mountain at dawn",
+        "a savanna at sunset with one acacia tree",
+        "one observatory dome on a hilltop under the Milky Way",
+        "a valley of rice terraces with one small hut",
+        "one paddle steamer on a wide river at sunset",
+        "a pumpkin field at harvest time with one old wooden cart",
+        "one airship floating above a city of domes and towers",
+    )
+
+    /** Hora del día y luz del puesto. */
+    private val LIGHTS = listOf(
+        "at dusk, with warm bulb lights",
+        "in golden hour sunlight",
+        "at night, with colorful string lights",
+        "on a bright, clear afternoon",
+        "on a foggy evening, with softly glowing lights",
+        "at sunrise, in soft pink light",
+        "under an overcast sky after rain, with wet reflections",
+    )
+
+    /** Tamaños de las listas, para que un test vigile que siguen sin divisores comunes. */
+    val pieceCounts get() = listOf(BOOTHS.size, MURALS.size, LIGHTS.size)
+
+    /** Siempre devuelve la misma ambientación para el mismo stage. */
+    fun themeFor(stage: Int): Theme {
+        val i = stage - 1
+        return Theme(
+            booth = BOOTHS[i.mod(BOOTHS.size)] + " " + LIGHTS[i.mod(LIGHTS.size)],
+            mural = MURALS[i.mod(MURALS.size)],
+        )
+    }
 
     /** Elemento de la escena con su caja [arriba, izquierda, abajo, derecha] en una rejilla 0..1000. */
     data class Element(val id: String, val box: List<Int>, val desc: String)

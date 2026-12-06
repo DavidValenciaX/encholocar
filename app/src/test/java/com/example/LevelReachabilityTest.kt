@@ -173,7 +173,8 @@ class BackgroundPromptsTest {
     @Test
     fun `los murales no piden personas ni animales, que el modelo repite para llenar la pared`() {
         val banned = Regex("\\b(figures?|people|faces?|characters?|animals?|crowd|cowboys?|clowns?|pirates?)\\b")
-        for (stage in 1..10) {
+        // 70 stages recorren todas las piezas de las tres listas (10 puestos, 31 murales, 7 luces)
+        for (stage in 1..70) {
             val theme = BackgroundPrompts.themeFor(stage)
             listOf(theme.booth, theme.mural).forEach {
                 assertTrue("stage $stage pide '${banned.find(it)?.value}': $it", banned.find(it) == null)
@@ -187,6 +188,26 @@ class BackgroundPromptsTest {
                         Regex("\\b(no|without|No)\\b").containsMatchIn(before))
                 }
             }
+        }
+    }
+
+    @Test
+    fun `la ambientacion de cada stage es fija y no se repite en miles de stages`() {
+        val (booths, murals, lights) = BackgroundPrompts.pieceCounts
+        fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)
+        assertEquals("puestos y murales comparten divisor: la combinación se repetiría antes", 1, gcd(booths, murals))
+        assertEquals("puestos y luces comparten divisor", 1, gcd(booths, lights))
+        assertEquals("murales y luces comparten divisor", 1, gcd(murals, lights))
+
+        val period = booths * murals * lights
+        val themes = (1..period).map { BackgroundPrompts.themeFor(it) }
+        assertEquals("todas las combinaciones del ciclo son distintas", period, themes.toSet().size)
+        assertEquals(themes[0], BackgroundPrompts.themeFor(period + 1))
+        assertEquals("mismo stage, misma ambientación", BackgroundPrompts.themeFor(57), BackgroundPrompts.themeFor(57))
+
+        // Un mural no vuelve a salir hasta haber pasado por todos los demás
+        for (start in 0 until period - murals) {
+            assertEquals(murals, themes.subList(start, start + murals).map { it.mural }.toSet().size)
         }
     }
 }
