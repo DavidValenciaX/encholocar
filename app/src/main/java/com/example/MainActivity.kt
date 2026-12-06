@@ -15,8 +15,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
@@ -33,32 +31,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 enum class GameState { WAITING, AIMING, MOVING, LEVEL_CLEARED, GAME_OVER }
-
-data class Level(
-    val stageNumber: Int,
-    var holePos: Offset = Offset.Zero,
-    var obstacles: List<Rect> = emptyList()
-)
-
-object LevelManager {
-    fun generateLevel(stage: Int, w: Float, h: Float): Level {
-        val rx = (Math.random() * (w - 200f) + 100f).toFloat()
-        val ry = (Math.random() * (h * 0.3f) + 150f).toFloat()
-        
-        val obstacles = mutableListOf<Rect>()
-        if (stage >= 2) {
-            val ox = (Math.random() * (w - 300f) + 50f).toFloat()
-            obstacles.add(Rect(Offset(ox, h * 0.5f), Size(200f, 40f)))
-        }
-        if (stage >= 4) {
-             val ox2 = (Math.random() * (w - 200f) + 50f).toFloat()
-             obstacles.add(Rect(Offset(ox2, h * 0.7f), Size(150f, 40f)))
-        }
-        return Level(stage, Offset(rx, ry), obstacles)
-    }
-}
 
 const val CHECKPOINT_INTERVAL = 5
 
@@ -69,26 +44,32 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
+    // Solo en debug: empezar en otro stage para probar, p. ej.
+    //   adb shell am start -n com.example/.MainActivity --ei stage 4
+    val startStage = if (BuildConfig.DEBUG) intent.getIntExtra("stage", 1).coerceAtLeast(1) else 1
     setContent {
       MyApplicationTheme {
-        EncholocarApp()
+        EncholocarApp(startStage)
       }
     }
   }
 }
 
 @Composable
-fun EncholocarApp() {
+fun EncholocarApp(startStage: Int = 1) {
     val context = LocalContext.current
     var screenW by remember { mutableFloatStateOf(1000f) }
     var screenH by remember { mutableFloatStateOf(2000f) }
     
-    var stage by remember { mutableIntStateOf(1) }
+    var stage by remember { mutableIntStateOf(startStage) }
     // Se incrementa en cada reinicio para regenerar el nivel aunque el stage no cambie
     var runId by remember { mutableIntStateOf(0) }
     // Mayor checkpoint ya anunciado, para no repetir el aviso al reiniciar en él
     var lastCheckpointToast by remember { mutableIntStateOf(1) }
-    var level by remember { mutableStateOf<Level?>(null) }
+    // Nivel fijo del stage, colocado en la pantalla actual
+    val world = remember(stage, screenW, screenH) {
+        World.of(LevelManager.levelFor(stage), screenW, screenH)
+    }
     var gameState by remember { mutableStateOf(GameState.WAITING) }
     
     var ballPos by remember { mutableStateOf(Offset(500f, 1800f)) }
@@ -101,15 +82,11 @@ fun EncholocarApp() {
     // Un stage es "virgen" si nadie le ha generado fondo todavía
     var isVirginStage by remember { mutableStateOf(false) }
 
-    val ballRadius = 35f
-    val holeRadius = 55f
-    val startPos = Offset(screenW / 2f, screenH - 200f)
 
     // Inicializar nivel
     LaunchedEffect(stage, runId, screenW, screenH) {
         if (screenW > 0) {
-            level = LevelManager.generateLevel(stage, screenW, screenH)
-            ballPos = startPos
+            ballPos = world.start
             ballVel = Offset.Zero
             gameState = GameState.WAITING
             attemptsLeft = 3
@@ -134,7 +111,7 @@ fun EncholocarApp() {
         Toast.makeText(context, "🌟 ¡Nivel $stage VIRGEN! Generando fondo con IA...", Toast.LENGTH_LONG).show()
         bgStatus = "🌟 Nivel Virgen - Fondo IA Generándose..."
         try {
-            background = AiBackground.generate(context, stage)
+            background = AiBackground.generate(context, LevelManager.levelFor(stage))
             bgStatus = "🌟 Fondo IA generado"
         } catch (e: CancellationException) {
             throw e
@@ -150,47 +127,22 @@ fun EncholocarApp() {
             while (isActive && gameState == GameState.MOVING) {
                 delay(16L) // ~60fps
                 
-                // Actualizar posiciones (Integramos físicas de Euler)
-                ballPos += ballVel
-                // Gravedad
-                ballVel += Offset(0f, 0.4f)
-                
-                // Colisión paredes
-                if (ballPos.x - ballRadius < 0) {
-                    ballPos = ballPos.copy(x = ballRadius)
-                    ballVel = ballVel.copy(x = -ballVel.x * 0.7f)
-                } else if (ballPos.x + ballRadius > screenW) {
-                    ballPos = ballPos.copy(x = screenW - ballRadius)
-                    ballVel = ballVel.copy(x = -ballVel.x * 0.7f)
-                }
-                
-                // Perder si cae al fondo
-                if (ballPos.y > screenH) {
-                    attemptsLeft--
-                    if (attemptsLeft <= 0) {
-                        gameState = GameState.GAME_OVER
-                    } else {
-                        ballPos = startPos
-                        ballVel = Offset.Zero
-                        gameState = GameState.WAITING
+                val (ball, result) = Physics.step(world, Ball(ballPos, ballVel))
+                ballPos = ball.pos
+                ballVel = ball.vel
+                when (result) {
+                    ShotResult.HOLED -> gameState = GameState.LEVEL_CLEARED
+                    ShotResult.FELL -> {
+                        attemptsLeft--
+                        if (attemptsLeft <= 0) {
+                            gameState = GameState.GAME_OVER
+                        } else {
+                            ballPos = world.start
+                            ballVel = Offset.Zero
+                            gameState = GameState.WAITING
+                        }
                     }
-                }
-                
-                // Colisión agujero (Encholocada)
-                level?.holePos?.let { hole ->
-                    val dist = hypot(ballPos.x - hole.x, ballPos.y - hole.y)
-                    if (dist < holeRadius) {
-                        gameState = GameState.LEVEL_CLEARED
-                    }
-                }
-                
-                // Colisión Obstáculos (Simplificado: rebote vertical)
-                level?.obstacles?.forEach { obs ->
-                    if (ballPos.x > obs.left && ballPos.x < obs.right && 
-                        ballPos.y + ballRadius > obs.top && ballPos.y - ballRadius < obs.bottom) {
-                        ballVel = ballVel.copy(y = -ballVel.y * 0.8f)
-                        ballPos = ballPos.copy(y = if (ballVel.y < 0) obs.top - ballRadius else obs.bottom + ballRadius)
-                    }
+                    ShotResult.FLYING -> Unit
                 }
             }
         }
@@ -203,12 +155,12 @@ fun EncholocarApp() {
     ) {
         Canvas(modifier = Modifier
             .fillMaxSize()
-            .pointerInput(Unit) {
+            .pointerInput(world) {
                 detectDragGestures(
                     onDragStart = { offset ->
                         if (gameState == GameState.WAITING) {
                             val distToBall = hypot(offset.x - ballPos.x, offset.y - ballPos.y)
-                            if (distToBall < ballRadius * 3) {
+                            if (distToBall < world.ballRadius * 3) {
                                 gameState = GameState.AIMING
                                 dragStart = ballPos
                                 dragEnd = offset
@@ -223,9 +175,7 @@ fun EncholocarApp() {
                     onDragEnd = {
                         if (gameState == GameState.AIMING) {
                             // Sling-shot (tirachinas)
-                            val dx = dragStart.x - dragEnd.x
-                            val dy = dragStart.y - dragEnd.y
-                            ballVel = Offset(dx * 0.15f, dy * 0.15f)
+                            ballVel = Physics.launchVelocity(world, dragStart, dragEnd)
                             gameState = GameState.MOVING
                         }
                     }
@@ -235,30 +185,35 @@ fun EncholocarApp() {
             screenW = size.width
             screenH = size.height
 
-            // Fondo IA, recortado para cubrir la pantalla (tipo "center crop")
+            // Fondo IA en el marco 9:16 del nivel (cubre la pantalla, recortando lo que sobre):
+            // así el agujero pintado en la imagen coincide con world.hole
+            val frame = world.frame
             background?.let { img ->
-                val scale = maxOf(size.width / img.width, size.height / img.height)
-                val srcW = (size.width / scale).toInt()
-                val srcH = (size.height / scale).toInt()
                 drawImage(
                     image = img,
-                    srcOffset = IntOffset((img.width - srcW) / 2, (img.height - srcH) / 2),
-                    srcSize = IntSize(srcW, srcH),
-                    dstSize = IntSize(size.width.toInt(), size.height.toInt())
+                    dstOffset = IntOffset(frame.left.roundToInt(), frame.top.roundToInt()),
+                    dstSize = IntSize(frame.width.roundToInt(), frame.height.roundToInt())
                 )
             }
-            
-            // Dibujar Agujero
-            level?.holePos?.let {
-                drawCircle(color = Color.Black, radius = holeRadius, center = it)
-                drawCircle(color = Color.Gray, radius = holeRadius, center = it, style = Stroke(width = 4f))
+
+            if (background != null) {
+                // El agujero y los tablones ya están en la imagen: solo se marca la zona de acierto
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.6f), radius = world.holeRadius, center = world.hole,
+                    style = Stroke(width = 4f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 14f)))
+                )
+                world.obstacles.forEach {
+                    drawRect(color = Color.White.copy(alpha = 0.35f), topLeft = it.topLeft, size = it.size,
+                        style = Stroke(width = 3f))
+                }
+            } else {
+                drawCircle(color = Color.Black, radius = world.holeRadius, center = world.hole)
+                drawCircle(color = Color.Gray, radius = world.holeRadius, center = world.hole, style = Stroke(width = 4f))
+                world.obstacles.forEach {
+                    drawRect(color = Color(0xFFE74C3C), topLeft = it.topLeft, size = it.size)
+                }
             }
-            
-            // Dibujar Obstáculos
-            level?.obstacles?.forEach {
-                drawRect(color = Color(0xFFE74C3C), topLeft = it.topLeft, size = it.size)
-            }
-            
+
             // Vector de Apuntado (Guía visual Sling-shot)
             if (gameState == GameState.AIMING) {
                 val reverseEnd = dragStart + (dragStart - dragEnd)
@@ -272,7 +227,7 @@ fun EncholocarApp() {
             }
             
             // Dibujar Bola
-            drawCircle(color = Color(0xFFF1C40F), radius = ballRadius, center = ballPos)
+            drawCircle(color = Color(0xFFF1C40F), radius = world.ballRadius, center = ballPos)
         }
         
         // UI Overlay
