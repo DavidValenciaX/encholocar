@@ -40,7 +40,8 @@ No hace falta Android Studio: el proyecto se compila con el Gradle Wrapper inclu
 Con `DEV_MODE=true` en `.env` (es el valor por defecto de `.env.example`), los builds debug no
 llaman a ningún modelo de imagen ni gastan saldo. Cada nivel se ve con su boceto, que es lo que se
 enviaría a los modelos, y abajo aparecen la dificultad medida del nivel y dos botones para saltar
-de stage sin tener que ganarlo.
+de stage sin tener que ganarlo. Los intentos son infinitos: fallar no termina la partida, y un
+contador indica cuántos fallos llevas en el nivel.
 
 ```powershell
 .\dev.ps1 boceto   # reabre la app en modo dev, diga lo que diga .env

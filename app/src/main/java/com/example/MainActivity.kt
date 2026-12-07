@@ -57,6 +57,22 @@ const val DEV_MODE_STATUS = "🛠️ Modo dev: boceto del nivel, sin IA"
 fun devModeFor(debug: Boolean, flag: String, extra: Boolean?): Boolean =
     debug && (extra ?: flag.trim().equals("true", ignoreCase = true))
 
+/** Intentos por nivel. En modo dev no se gastan. */
+const val ATTEMPTS = 3
+
+/** Lo que muestra el marcador de intentos; en modo dev son infinitos. */
+fun attemptsLabel(attemptsLeft: Int, devMode: Boolean) = "Intentos: " + if (devMode) "∞" else attemptsLeft
+
+/** Aviso mientras se calcula el nivel de un stage. */
+fun preparingLabel(stage: Int) = "Preparando stage $stage…"
+
+/**
+ * Calcula el nivel fuera del hilo principal: hay que medir muchas candidatas y en un móvil puede
+ * tardar segundos, lo bastante para que Android dé la app por colgada si se hace en el principal.
+ */
+suspend fun loadLevelInBackground(stage: Int): LevelSpec =
+    withContext(Dispatchers.Default) { LevelManager.levelFor(stage) }
+
 /** Los avisos siempre en el hilo principal, se llame desde donde se llame (un Toast lo exige). */
 private suspend fun toast(context: Context, text: String, duration: Int = Toast.LENGTH_LONG) =
     withContext(Dispatchers.Main.immediate) { Toast.makeText(context, text, duration).show() }
@@ -80,27 +96,61 @@ class MainActivity : ComponentActivity() {
   }
 }
 
-/** [devMode]: no genera fondos; muestra el boceto de cada nivel, su dificultad medida y botones para saltar de stage. */
+/**
+ * [devMode]: no genera fondos; muestra el boceto de cada nivel, su dificultad medida y botones
+ * para saltar de stage, y los intentos son infinitos.
+ *
+ * El nivel de cada stage se pide con [loadLevel], que no bloquea: mientras llega se sigue viendo
+ * (y jugando) el stage anterior. [loadLevel] solo se sustituye en los tests.
+ */
 @Composable
-fun EncholocarApp(startStage: Int = 1, devMode: Boolean = false) {
+fun EncholocarApp(
+    startStage: Int = 1,
+    devMode: Boolean = false,
+    loadLevel: suspend (Int) -> LevelSpec = ::loadLevelInBackground,
+) {
+    // Stage pedido; el que se ve es el de `level`, que va detrás mientras se calcula el nuevo
+    var targetStage by remember { mutableIntStateOf(startStage) }
+    var level by remember { mutableStateOf(LevelManager.cached(startStage)) }
+
+    LaunchedEffect(targetStage) {
+        level = LevelManager.cached(targetStage) ?: loadLevel(targetStage)
+        // El siguiente se prepara mientras se juega este
+        if (LevelManager.cached(targetStage + 1) == null) loadLevel(targetStage + 1)
+    }
+
+    val shown = level
+    if (shown == null) {
+        Box(Modifier.fillMaxSize().background(Color(0xFF2C3E50)), contentAlignment = Alignment.Center) {
+            Text(preparingLabel(targetStage), color = Color.White, fontSize = 20.sp)
+        }
+    } else {
+        GameScreen(shown, targetStage, devMode) { targetStage = it.coerceAtLeast(1) }
+    }
+}
+
+/** El juego en el nivel [level]. [targetStage] es el stage pedido con [goTo], si aún no ha llegado. */
+@Composable
+private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goTo: (Int) -> Unit) {
     val context = LocalContext.current
     var screenW by remember { mutableFloatStateOf(1000f) }
     var screenH by remember { mutableFloatStateOf(2000f) }
-    
-    var stage by remember { mutableIntStateOf(startStage) }
+
+    val stage = level.stage
     // Se incrementa en cada reinicio para regenerar el nivel aunque el stage no cambie
     var runId by remember { mutableIntStateOf(0) }
     // Mayor checkpoint ya anunciado, para no repetir el aviso al reiniciar en él
     var lastCheckpointToast by remember { mutableIntStateOf(1) }
-    // Nivel fijo del stage, colocado en la pantalla actual
-    val level = remember(stage) { LevelManager.levelFor(stage) }
+    // El nivel, colocado en la pantalla actual
     val world = remember(level, screenW, screenH) { World.of(level, screenW, screenH) }
     var gameState by remember { mutableStateOf(GameState.WAITING) }
 
     var ball by remember { mutableStateOf(Ball(Offset(500f, 1800f), Offset.Zero)) }
     var dragStart by remember { mutableStateOf(Offset.Zero) }
     var dragEnd by remember { mutableStateOf(Offset.Zero) }
-    var attemptsLeft by remember { mutableIntStateOf(3) }
+    var attemptsLeft by remember { mutableIntStateOf(ATTEMPTS) }
+    // Solo se enseña en modo dev, donde fallar no gasta intentos: tiros fallados en este nivel
+    var misses by remember { mutableIntStateOf(0) }
     var background by remember { mutableStateOf<ImageBitmap?>(null) }
     var bgStatus by remember { mutableStateOf<String?>(null) }
     // Un stage es "virgen" si nadie le ha generado fondo todavía
@@ -108,17 +158,13 @@ fun EncholocarApp(startStage: Int = 1, devMode: Boolean = false) {
     // Solo en modo dev: dificultad medida del nivel
     var devInfo by remember { mutableStateOf<String?>(null) }
 
-    // Calcular un nivel lleva su tiempo (hay que medirlo): el siguiente se prepara mientras se juega este
-    LaunchedEffect(stage) {
-        withContext(Dispatchers.Default) { LevelManager.levelFor(stage + 1) }
-    }
-
     // Inicializar nivel
     LaunchedEffect(stage, runId, screenW, screenH) {
         if (screenW > 0) {
             ball = Ball(world.start, Offset.Zero)
             gameState = GameState.WAITING
-            attemptsLeft = 3
+            attemptsLeft = ATTEMPTS
+            misses = 0
             if (stage == checkpointFor(stage) && stage > lastCheckpointToast) {
                 lastCheckpointToast = stage
                 toast(context, "🚩 ¡Checkpoint alcanzado! Stage $stage")
@@ -170,7 +216,9 @@ fun EncholocarApp(startStage: Int = 1, devMode: Boolean = false) {
                 when (result) {
                     ShotResult.HOLED -> gameState = GameState.LEVEL_CLEARED
                     ShotResult.FELL -> {
-                        attemptsLeft--
+                        // En modo dev se prueba el nivel las veces que haga falta
+                        misses++
+                        if (!devMode) attemptsLeft--
                         if (attemptsLeft <= 0) {
                             gameState = GameState.GAME_OVER
                         } else {
@@ -286,9 +334,10 @@ fun EncholocarApp(startStage: Int = 1, devMode: Boolean = false) {
             modifier = Modifier.padding(top = 40.dp, start = 20.dp)
         ) {
             Text("Stage: $stage", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text("Intentos: $attemptsLeft", color = Color.LightGray, fontSize = 18.sp)
+            Text(attemptsLabel(attemptsLeft, devMode), color = Color.LightGray, fontSize = 18.sp)
             Text("Checkpoint: Stage ${checkpointFor(stage)}", color = Color.LightGray, fontSize = 14.sp)
             windLabel(level.wind)?.let { Text(it, color = Color(0xFF7FDBFF), fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+            if (targetStage != stage) Text(preparingLabel(targetStage), color = Color.White, fontSize = 14.sp)
             bgStatus?.let {
                 val isError = it.startsWith("⚠️")
                 Text(it, color = if (isError) Color(0xFFE74C3C) else Color(0xFF2ECC71), fontSize = 14.sp)
@@ -298,11 +347,13 @@ fun EncholocarApp(startStage: Int = 1, devMode: Boolean = false) {
         // Panel del modo dev, abajo: ahí no tapa el agujero ni los obstáculos
         if (devMode) {
             Column(modifier = Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 24.dp)) {
+                Text("Fallos: $misses", color = Color.White, fontSize = 14.sp)
                 devInfo?.let { Text(it, color = Color.White, fontSize = 14.sp) }
-                // Para repasar la estructura de los niveles sin tener que ganarlos
+                // Para repasar la estructura de los niveles sin tener que ganarlos. Cuentan desde el
+                // stage pedido: varios toques seguidos avanzan varios stages aunque aún se estén calculando
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { stage-- }, enabled = stage > 1) { Text("◀ Stage") }
-                    Button(onClick = { stage++ }) { Text("Stage ▶") }
+                    Button(onClick = { goTo(targetStage - 1) }, enabled = targetStage > 1) { Text("◀ Stage") }
+                    Button(onClick = { goTo(targetStage + 1) }) { Text("Stage ▶") }
                 }
             }
         }
@@ -312,7 +363,7 @@ fun EncholocarApp(startStage: Int = 1, devMode: Boolean = false) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("¡ENCHOLOCADO!", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(16.dp))
-                    Button(onClick = { stage++ }) {
+                    Button(onClick = { goTo(stage + 1) }) {
                         Text("Siguiente Nivel")
                     }
                 }
@@ -328,8 +379,8 @@ fun EncholocarApp(startStage: Int = 1, devMode: Boolean = false) {
                     Text("Volverás al checkpoint: Stage $checkpoint", color = Color.White, fontSize = 16.sp)
                     Spacer(Modifier.height(16.dp))
                     Button(onClick = {
-                        stage = checkpoint
-                        runId++
+                        // Cambiar de stage ya reinicia el nivel; en el mismo stage hay que pedirlo
+                        if (checkpoint == stage) runId++ else goTo(checkpoint)
                     }) {
                         Text("Reiniciar desde Stage $checkpoint")
                     }

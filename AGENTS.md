@@ -95,8 +95,11 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   (`Physics.REST_FRAMES`, `MAX_SHOT_FRAMES`). `casi ningun tiro llega al limite de tiempo` vigila
   que el generador no deje rincones donde la bola se quede botando.
 - **Modo dev.** Con `DEV_MODE=true` en `.env` (o el extra `--ez dev true`), los builds debug no
-  generan fondos: muestran el boceto del nivel. Úsalo mientras cambias niveles o física; al
-  terminar, sube `LAYOUT_VERSION` o `PROMPT_VERSION` si toca.
+  generan fondos: muestran el boceto del nivel, y los intentos son infinitos. Úsalo mientras
+  cambias niveles o física; al terminar, sube `LAYOUT_VERSION` o `PROMPT_VERSION` si toca.
+- **`levelFor` nunca en el hilo principal.** Calcular un nivel puede tardar segundos en un móvil
+  y Android da la app por colgada. La interfaz usa `LevelManager.cached` (no calcula) y pide los
+  niveles con `loadLevelInBackground`; mientras llega uno se sigue viendo el anterior.
 - **`AiBackground.PROMPT_VERSION`**: súbelo siempre que cambien los prompts o el boceto, para que
   los fondos viejos no se reutilicen.
 - **Listas de temas** (`BOOTHS`, `MURALS`, `LIGHTS`): sus tamaños deben ser coprimos entre sí para

@@ -3,6 +3,7 @@ package com.example
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -423,5 +424,30 @@ class LevelManagerTest {
             "NRect(u=0.2, v=0.5944533, w=0.33745235, h=0.022)], slopes=[], " +
             "pegs=[NPeg(u=0.3167525, v=0.3780477, r=0.022), NPeg(u=0.4470555, v=0.3653993, r=0.022)], " +
             "wind=0.10634237)"
+    }
+
+    @Test
+    fun `cached no calcula nada - solo devuelve los niveles que ya estan listos`() {
+        val stage = 7301 // ningún otro test lo usa
+        assertNull(LevelManager.cached(stage))
+        assertNull("preguntar no lo calcula", LevelManager.cached(stage))
+
+        val level = LevelManager.levelFor(stage)
+
+        assertSame(level, LevelManager.cached(stage))
+        assertSame(level, LevelManager.levelFor(stage))
+    }
+
+    @Test
+    fun `pedir el mismo nivel desde varios hilos a la vez da el mismo`() {
+        val stage = 7302 // ningún otro test lo usa
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            val levels = (1..4).map { pool.submit<LevelSpec> { LevelManager.levelFor(stage) } }.map { it.get() }
+            levels.forEach { assertSame(levels[0], it) }
+            assertEquals(LevelManager.build(stage), levels[0])
+        } finally {
+            pool.shutdown()
+        }
     }
 }

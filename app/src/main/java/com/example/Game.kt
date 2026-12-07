@@ -145,7 +145,13 @@ object LevelManager {
      * holgura en cualquier pantalla. Medir cuesta unos milisegundos por candidata, así que el
      * resultado se guarda.
      */
-    fun levelFor(stage: Int): LevelSpec = cache.getOrPut(stage) { build(stage) }
+    fun levelFor(stage: Int): LevelSpec = cache[stage] ?: cache.computeIfAbsent(stage) { build(it) }
+
+    /**
+     * El nivel del stage si ya está calculado, o null. No calcula nada, así que se puede llamar
+     * desde el hilo principal; [levelFor] puede tardar y ahí bloquearía la app.
+     */
+    fun cached(stage: Int): LevelSpec? = cache[stage]
 
     /** Busca el nivel del stage desde cero. [measure] solo se sustituye en los tests. */
     internal fun build(stage: Int, measure: (LevelSpec) -> Difficulty.Measure = Difficulty::measure): LevelSpec {

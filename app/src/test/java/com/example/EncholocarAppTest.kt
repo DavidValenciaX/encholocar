@@ -21,6 +21,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.example.ui.theme.MyApplicationTheme
+import kotlinx.coroutines.CompletableDeferred
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -28,6 +29,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -39,6 +41,7 @@ import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowToast
 import java.io.ByteArrayOutputStream
 import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.cos
@@ -122,8 +125,24 @@ class EncholocarAppTest {
         AiBackground.config = AiBackground.Config()
     }
 
-    private fun launch(startStage: Int = 1, devMode: Boolean = false) =
+    /** Abre la app y espera a que el nivel esté calculado y en pantalla. */
+    private fun launch(startStage: Int = 1, devMode: Boolean = false) {
         rule.setContent { MyApplicationTheme { EncholocarApp(startStage, devMode) } }
+        rule.waitForText("Stage: $startStage")
+    }
+
+    /**
+     * Cargador de niveles que no entrega el de un stage hasta que el test lo suelta con [release].
+     * Los tests que lo usan trabajan con stages que ningún otro test toca, para que no estén ya
+     * calculados.
+     */
+    private val gates = ConcurrentHashMap<Int, CompletableDeferred<Unit>>()
+    private fun gate(stage: Int) = gates.getOrPut(stage) { CompletableDeferred() }
+    private fun release(stage: Int) = gate(stage).complete(Unit)
+    private val gatedLoader: suspend (Int) -> LevelSpec = { stage ->
+        gate(stage).await()
+        loadLevelInBackground(stage)
+    }
 
     @Test
     fun `al abrir muestra el stage 1 con 3 intentos y su checkpoint`() {
@@ -304,6 +323,7 @@ class EncholocarAppTest {
         rule.onNodeWithText("Stage ▶").assertDoesNotExist()
         rule.onNodeWithText("◀ Stage").assertDoesNotExist()
         rule.onNodeWithText("Entra el", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Fallos", substring = true).assertDoesNotExist()
         rule.onNodeWithText(DEV_MODE_STATUS).assertDoesNotExist()
     }
 
@@ -329,7 +349,7 @@ class EncholocarAppTest {
         rule.onNodeWithText("Stage ▶").performClick()
         rule.waitForText("Stage: 3")
         rule.waitForText(Difficulty.summary(LevelManager.levelFor(3)))
-        rule.onNodeWithText("Intentos: 3").assertIsDisplayed()
+        rule.onNodeWithText("Intentos: ∞").assertIsDisplayed()
 
         rule.onNodeWithText("◀ Stage").assertIsEnabled().performClick()
         rule.waitForText("Stage: 2")
@@ -343,28 +363,125 @@ class EncholocarAppTest {
         val world = rule.worldFor(1)
 
         rule.weakShot(world)
-        rule.waitForText("Intentos: 2")
+        rule.waitForText("Fallos: 1")
         rule.shoot(world, robustWinningShot(world))
         rule.waitForText("¡ENCHOLOCADO!")
         rule.onNodeWithText("Siguiente Nivel").performClick()
 
         rule.waitForText("Stage: 2")
         rule.waitForText(Difficulty.summary(LevelManager.levelFor(2)))
+        rule.onNodeWithText("Fallos: 0").assertIsDisplayed()
+    }
+
+    @Test
+    fun `en modo dev los intentos son infinitos`() {
+        launch(devMode = true)
+        rule.waitForText(DEV_MODE_STATUS)
+        rule.onNodeWithText("Intentos: ∞").assertIsDisplayed()
+        val world = rule.worldFor(1)
+
+        // Más fallos de los que caben en una partida normal
+        repeat(ATTEMPTS + 2) {
+            rule.weakShot(world)
+            rule.waitForText("Fallos: ${it + 1}")
+            rule.onNodeWithText("FIN DEL JUEGO").assertDoesNotExist()
+            rule.onNodeWithText("Intentos: ∞").assertIsDisplayed()
+        }
+
+        // Y se sigue pudiendo tirar: la bola volvió a la salida cada vez
+        rule.shoot(world, robustWinningShot(world))
+        rule.waitForText("¡ENCHOLOCADO!")
+    }
+
+    @Test
+    fun `el marcador de intentos muestra los que quedan, o infinito en modo dev`() {
+        assertEquals("Intentos: 3", attemptsLabel(3, devMode = false))
+        assertEquals("Intentos: 0", attemptsLabel(0, devMode = false))
+        assertEquals("Intentos: ∞", attemptsLabel(3, devMode = true))
+        assertEquals(3, ATTEMPTS)
+    }
+
+    @Test
+    fun `al abrir en un stage sin calcular se avisa y el nivel no se calcula en el hilo de la interfaz`() {
+        val stage = 7001
+        rule.setContent { MyApplicationTheme { EncholocarApp(stage, loadLevel = gatedLoader) } }
+        rule.waitForIdle()
+
+        rule.onNodeWithText(preparingLabel(stage)).assertIsDisplayed()
+        rule.onNodeWithText("Stage: $stage").assertDoesNotExist()
+        assertNull("componer la pantalla no debe calcular el nivel", LevelManager.cached(stage))
+
+        release(stage)
+
+        rule.waitForText("Stage: $stage")
+        rule.onNodeWithText(preparingLabel(stage)).assertDoesNotExist()
+        rule.onNodeWithText("Intentos: 3").assertIsDisplayed()
+    }
+
+    @Test
+    fun `al saltar a un stage sin calcular se sigue viendo el actual hasta que llega`() {
+        val stage = 7101
+        release(stage)
+        rule.setContent { MyApplicationTheme { EncholocarApp(stage, devMode = true, loadLevel = gatedLoader) } }
+        rule.waitForText("Stage: $stage")
+        rule.waitForText(DEV_MODE_STATUS)
+        rule.onNodeWithText("Preparando", substring = true).assertDoesNotExist()
+
+        rule.onNodeWithText("Stage ▶").performClick()
+        rule.waitForIdle()
+
+        // Antes esto calculaba el nivel en el hilo de la interfaz y Android daba la app por colgada
+        rule.onNodeWithText(preparingLabel(stage + 1)).assertIsDisplayed()
+        rule.onNodeWithText("Stage: $stage").assertIsDisplayed()
+        assertNull(LevelManager.cached(stage + 1))
+
+        // Otro toque sin esperar: se pide el siguiente y el de en medio ya no hace falta
+        rule.onNodeWithText("Stage ▶").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(preparingLabel(stage + 2)).assertIsDisplayed()
+        rule.onNodeWithText("Stage: $stage").assertIsDisplayed()
+
+        release(stage + 2)
+
+        rule.waitForText("Stage: ${stage + 2}")
+        rule.onNodeWithText("Preparando", substring = true).assertDoesNotExist()
+        rule.waitForText(Difficulty.summary(LevelManager.levelFor(stage + 2)))
+        assertNull("el stage que se saltó no se llega a calcular", LevelManager.cached(stage + 1))
+    }
+
+    @Test
+    fun `volver atras mientras se calcula un stage cancela el salto`() {
+        val stage = 7201
+        release(stage)
+        rule.setContent { MyApplicationTheme { EncholocarApp(stage, devMode = true, loadLevel = gatedLoader) } }
+        rule.waitForText("Stage: $stage")
+
+        rule.onNodeWithText("Stage ▶").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(preparingLabel(stage + 1)).assertIsDisplayed()
+        rule.onNodeWithText("◀ Stage").performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText("Preparando", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("Stage: $stage").assertIsDisplayed()
+        release(stage + 1)
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.onNodeWithText("Stage: $stage").assertIsDisplayed()
     }
 
     @Test
     fun `saltar de stage en modo dev deja el nivel nuevo listo para jugar`() {
         launch(devMode = true)
         rule.waitForText(DEV_MODE_STATUS)
+        // Se salta con la bola en el aire
         rule.weakShot(rule.worldFor(1))
-        rule.waitForText("Intentos: 2")
 
         rule.onNodeWithText("Stage ▶").performClick()
 
         rule.waitForText("Stage: 2")
-        rule.onNodeWithText("Intentos: 3").assertIsDisplayed()
-        rule.weakShot(rule.worldFor(2))
-        rule.waitForText("Intentos: 2")
+        val world = rule.worldFor(2)
+        rule.shoot(world, robustWinningShot(world))
+        rule.waitForText("¡ENCHOLOCADO!")
     }
 }
 
@@ -502,8 +619,10 @@ class MainActivityTest {
 
     @Test
     fun `la actividad arranca en el stage 1`() {
-        ActivityScenario.launch(MainActivity::class.java).use {
-            rule.onNodeWithText("Stage: 1").assertIsDisplayed()
+        // Con el extra, para no depender de lo que diga DEV_MODE en el .env de cada uno
+        val intent = Intent(context, MainActivity::class.java).putExtra("dev", false)
+        ActivityScenario.launch<MainActivity>(intent).use {
+            rule.waitForText("Stage: 1")
             rule.onNodeWithText("Intentos: 3").assertIsDisplayed()
             assertEquals(0, AiBackground.debugSkipProviders)
         }
@@ -513,7 +632,7 @@ class MainActivityTest {
     fun `en debug el extra stage abre ese stage y skipModels salta modelos`() {
         val intent = Intent(context, MainActivity::class.java).putExtra("stage", 4).putExtra("skipModels", 1)
         ActivityScenario.launch<MainActivity>(intent).use {
-            rule.onNodeWithText("Stage: 4").assertIsDisplayed()
+            rule.waitForText("Stage: 4")
             rule.onNodeWithText("Checkpoint: Stage 1").assertIsDisplayed()
             assertEquals(1, AiBackground.debugSkipProviders)
         }
@@ -525,6 +644,7 @@ class MainActivityTest {
         ActivityScenario.launch<MainActivity>(intent).use {
             rule.waitForText(DEV_MODE_STATUS)
             rule.onNodeWithText("Stage ▶").assertIsDisplayed()
+            rule.onNodeWithText("Intentos: ∞").assertIsDisplayed()
         }
     }
 
@@ -558,7 +678,7 @@ class MainActivityTest {
     fun `un extra stage invalido no rompe la app`() {
         val intent = Intent(context, MainActivity::class.java).putExtra("stage", -3)
         ActivityScenario.launch<MainActivity>(intent).use {
-            rule.onNodeWithText("Stage: 1").assertIsDisplayed()
+            rule.waitForText("Stage: 1")
         }
     }
 }
