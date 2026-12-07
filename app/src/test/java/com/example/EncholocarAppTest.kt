@@ -6,6 +6,10 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.snapshots.ObserverHandle
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -38,6 +42,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -46,6 +51,7 @@ import org.robolectric.shadows.ShadowToast
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.cos
@@ -60,6 +66,46 @@ private fun disableAi() {
 
 private fun ComposeTestRule.waitForText(text: String, substring: Boolean = false, timeoutMs: Long = 20_000) =
     waitUntil(timeoutMs) { onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
+
+/**
+ * Avisa a Compose de los cambios de estado en cada test, sin depender de su aviso global.
+ *
+ * Compose arranca una sola vez por JVM una tarea que, tras cada cambio de estado hecho fuera de una
+ * composición (un gesto, el bucle del juego), manda un mensaje al hilo principal para notificarlo.
+ * Si Robolectric descarta ese mensaje al limpiar la cola entre dos tests, la tarea se queda
+ * esperándolo para siempre: desde ahí la pantalla no se entera de los tiros y los tests que lanzan
+ * la bola se cuelgan hasta agotar la espera. Pasaba de forma intermitente, sobre todo con la
+ * máquina cargada.
+ *
+ * Toda clase de tests con Compose debe llevar esta regla.
+ */
+class SnapshotNotificationsRule : ExternalResource() {
+    private var handle: ObserverHandle? = null
+
+    override fun before() {
+        // Un mensaje por cambio, sin agrupar: así uno perdido no deja mudos a los siguientes
+        val handler = Handler(Looper.getMainLooper())
+        handle = Snapshot.registerGlobalWriteObserver { handler.post { Snapshot.sendApplyNotifications() } }
+    }
+
+    override fun after() {
+        handle?.dispose()
+        handle = null
+    }
+}
+
+/**
+ * La marca con la que Compose recuerda que ya tiene en camino el aviso de cambios de estado. Cuando
+ * Robolectric tira ese aviso al limpiar la cola del hilo principal entre dos tests, la marca se
+ * queda puesta y Compose no vuelve a mandar ninguno en lo que queda de JVM.
+ *
+ * Los tests ponen la marca a mano para simularlo. No se vacía la cola de verdad
+ * (`ShadowPausedLooper.resetLooperToInitialState`): a mitad de un test deja el hilo principal sin
+ * poder atender a Espresso y el test se cuelga para siempre, sin que salte ninguna espera.
+ */
+private val composeNotificationSent: AtomicBoolean =
+    Class.forName("androidx.compose.ui.platform.GlobalSnapshotManager").getDeclaredField("sent")
+        .apply { isAccessible = true }.get(null) as AtomicBoolean
 
 /** El mundo tal y como lo coloca la app en la pantalla del test. */
 private fun ComposeTestRule.worldFor(stage: Int): World {
@@ -120,9 +166,26 @@ private fun robustWinningShotOrNull(world: World): Offset? {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = PHONE)
 class EncholocarAppTest {
+    @get:Rule val snapshots = SnapshotNotificationsRule()
     @get:Rule val rule = createComposeRule()
 
     @Before fun setUp() = disableAi()
+
+    @Test
+    fun `aunque se pierda el aviso de cambios de estado de Compose, el juego se sigue viendo`() {
+        // Regresión: cuando Robolectric descartaba ese aviso entre dos tests, la pantalla dejaba de
+        // enterarse de los tiros y todos los tests posteriores que lanzaban la bola se colgaban 60 s
+        launch()
+        val world = rule.worldFor(1)
+        composeNotificationSent.set(true) // Compose cree que su aviso va en camino, pero se perdió
+        try {
+            rule.weakShot(world)
+
+            rule.waitForText("Intentos: 2")
+        } finally {
+            composeNotificationSent.set(false)
+        }
+    }
 
     @After
     fun tearDown() {
@@ -372,11 +435,11 @@ class EncholocarAppTest {
 
     @Test
     fun `el indicador de viento describe la fuerza y el sentido que recibe`() {
-        var wind by mutableStateOf(0.08f)
+        var wind by mutableStateOf(0.24f)
         rule.setContent { WindIndicator(wind) }
         rule.onNodeWithContentDescription("Viento de fuerza 3 de 5 hacia la derecha").assertIsDisplayed()
 
-        wind = -0.14f
+        wind = -0.40f
         rule.onNodeWithContentDescription("Viento de fuerza 5 de 5 hacia la izquierda").assertExists()
 
         wind = 0f
@@ -580,6 +643,7 @@ class EncholocarAppTest {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = PHONE)
 class EncholocarAppBackgroundTest {
+    @get:Rule val snapshots = SnapshotNotificationsRule()
     @get:Rule val rule = createComposeRule()
     private val server = MockWebServer()
     private val calls = AtomicInteger()
@@ -696,6 +760,7 @@ class EncholocarAppBackgroundTest {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = PHONE)
 class MainActivityTest {
+    @get:Rule val snapshots = SnapshotNotificationsRule()
     @get:Rule val rule = createEmptyComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
 

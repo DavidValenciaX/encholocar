@@ -96,7 +96,7 @@ object LevelManager {
      * Versión del algoritmo de niveles. Subirla si cambia [levelFor]: los fondos ya generados se
      * pintaron para la disposición anterior y dejarían de coincidir (ver AiBackground).
      */
-    const val LAYOUT_VERSION = 5
+    const val LAYOUT_VERSION = 7
 
     /** Altura (v) del borde del mostrador; la bola sale de encima de él. */
     const val COUNTER_V = 0.70f
@@ -135,7 +135,16 @@ object LevelManager {
     const val MIN_HOLE_R = 0.055f
 
     /** Viento más fuerte posible, como fracción de la gravedad. */
-    const val MAX_WIND = 0.14f
+    const val MAX_WIND = 0.40f
+
+    /** Viento más flojo de un stage con viento: ya desvía un tiro directo media bola. */
+    const val MIN_WIND = 0.09f
+
+    /**
+     * Inclinación mínima de un tablón inclinado, en grados. Con menos, el viento más fuerte
+     * ([MAX_WIND]) podría sostener la bola encima sin que ruede.
+     */
+    const val MIN_SLOPE_DEG = 24f
 
     /** Radio de la bola como fracción del ancho del marco (35 px en un marco de 1350). */
     const val BALL_R = 35f / 1350f
@@ -350,10 +359,9 @@ object LevelManager {
             val v = top + i * row + range(0f, row - PLANK_H - 2 * MIN_PLANK_GAP)
             if (inclined) {
                 val half = (range(0.14f, 0.20f) + 0.06f * x) / 2
-                // Inclinación entre 12° y 40°, sin salirse mucho de su fila. Con menos de 12° el
-                // viento más fuerte (MAX_WIND) podría sostener la bola encima sin que ruede
+                // Inclinación entre MIN_SLOPE_DEG y 40°, sin salirse mucho de su fila
                 val fit = Math.toDegrees(asin((row / 2 / (half * World.FRAME_ASPECT)).coerceAtMost(1f)).toDouble()).toFloat()
-                val angle = sign() * range(12f, fit.coerceIn(14f, 40f)) * PI.toFloat() / 180f
+                val angle = sign() * range(MIN_SLOPE_DEG, fit.coerceIn(MIN_SLOPE_DEG + 2f, 40f)) * PI.toFloat() / 180f
                 val du = cos(angle) * half
                 val dv = sin(angle) * half * World.FRAME_ASPECT
                 val cv = v + PLANK_H / 2
@@ -387,7 +395,7 @@ object LevelManager {
             }
         }
 
-        val wind = if (stage < FIRST_WIND_STAGE) 0f else sign() * (range(0.03f, 0.05f) + (MAX_WIND - 0.05f) * x)
+        val wind = if (stage < FIRST_WIND_STAGE) 0f else sign() * (range(MIN_WIND, 0.15f) + (MAX_WIND - 0.15f) * x)
 
         // Los dos primeros stages de cada novedad la llevan siempre; después, solo a veces
         val bumperCount = when {

@@ -47,7 +47,7 @@ Todos viven en `app/src/test/java/com/example/`, un archivo por pieza de la apli
 | `Game.kt` → `LevelManager`, checkpoints | `LevelManagerTest` | Zonas del agujero y de cada obstáculo, orden en que aparecen las novedades, solapes, búsqueda por intensidad, disposición fija de cada stage. |
 | `Difficulty.kt` | `DifficultyTest` | Medida de la dificultad, curva objetivo, ritmo de los mundos, reto de cada nivel y que cada stage sigue su objetivo. |
 | `Stars.kt` | `StarsTest` | Estrellas de cada nivel, textos del reto y del mundo, total y racha de la partida. |
-| `Effects.kt` | `EffectsTest` | Chispas de celebración y estela de la bola. |
+| `Effects.kt` | `EffectsTest` | Chispas de celebración, estela de la bola, fuerza del indicador de viento y ráfagas. |
 | `Game.kt` → `World` | `WorldTest` | Colocación del marco 9:16 en cada pantalla y escala de la física. |
 | `Game.kt` → `Physics` | `PhysicsTest` | Gravedad, viento, rebotes en tablones, inclinados y clavijas, rebotadores, portales, cuenta de rebotes, bola parada, agujero, tirachinas, simulación. |
 | `Game.kt` → `HoleCheck` | `HoleCheckTest` | Comprobación de que el agujero de la imagen está donde debe. |
@@ -70,6 +70,11 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
 - **Tests con Android**: Robolectric con `@RunWith(RobolectricTestRunner::class)`,
   `@Config(sdk = [36])` y `@GraphicsMode(GraphicsMode.Mode.NATIVE)`. La interfaz se prueba con
   `createComposeRule()`.
+- **Toda clase de tests con Compose lleva `SnapshotNotificationsRule`** (está en
+  `EncholocarAppTest.kt`): `@get:Rule val snapshots = SnapshotNotificationsRule()`. Sin ella, si
+  Robolectric descarta entre dos tests el aviso de cambios de estado de Compose, la pantalla deja
+  de enterarse de los tiros y los tests siguientes se cuelgan 60 s con `AppNotIdleException`, de
+  forma intermitente.
 - **Gestos en tests de interfaz**: usa los ayudantes `shoot`, `weakShot` y `robustWinningShot` de
   `EncholocarAppTest.kt`. El arrastre debe empezar en pasos cortos: si el primer movimiento salta
   lejos de la bola, la app ignora el gesto.
@@ -101,6 +106,10 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   detecta elementos encimados o tan juntos que la bola se quedaría encajada. Si añades un tipo de
   elemento nuevo, inclúyelo en esa comprobación, en el boceto (`AiBackground.sketchBitmap`), en
   `BackgroundPrompts.elementsFor` y en el dibujo de `MainActivity`.
+- **El viento se tiene que notar, y no puede sujetar la bola.** Va de `LevelManager.MIN_WIND` a
+  `MAX_WIND` (fracción de la gravedad); el más fuerte desvía un tiro directo más de diámetro y
+  medio de bola. Si subes `MAX_WIND`, sube también `MIN_SLOPE_DEG`: la tangente del inclinado más
+  tumbado debe superar a `MAX_WIND`, o el viento dejaría la bola quieta sobre él.
 - **Todo tiro termina.** Una bola parada o que lleva 15 s en el aire pierde el intento
   (`Physics.REST_FRAMES`, `MAX_SHOT_FRAMES`). `casi ningun tiro llega al limite de tiempo` vigila
   que el generador no deje rincones donde la bola se quede botando.

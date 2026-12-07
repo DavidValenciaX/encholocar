@@ -75,25 +75,25 @@ class EffectsTest {
         assertEquals("un viento que el marcador no anuncia", 0, Effects.windLevel(0.004f))
         assertEquals("el más flojo que se anuncia ya enciende una", 1, Effects.windLevel(0.006f))
         assertEquals(1, Effects.windLevel(0.03f))
-        assertEquals(3, Effects.windLevel(0.08f))
+        assertEquals(3, Effects.windLevel(0.24f))
         assertEquals(Effects.WIND_LEVELS, Effects.windLevel(LevelManager.MAX_WIND))
         assertEquals("no pasa del máximo", Effects.WIND_LEVELS, Effects.windLevel(0.5f))
 
-        val levels = (0..140).map { Effects.windLevel(it / 1000f) }
+        val levels = (0..400).map { Effects.windLevel(it / 1000f) }
         assertEquals("nunca baja al subir el viento", levels.sorted(), levels)
         assertEquals("pasa por todas las fuerzas", (0..Effects.WIND_LEVELS).toList(), levels.distinct())
     }
 
     @Test
     fun `el viento hacia la izquierda tiene la misma fuerza que hacia la derecha`() {
-        for (i in 0..140) assertEquals(Effects.windLevel(i / 1000f), Effects.windLevel(-i / 1000f))
+        for (i in 0..400) assertEquals(Effects.windLevel(i / 1000f), Effects.windLevel(-i / 1000f))
     }
 
     @Test
     fun `las flechas se encienden desde el lado del que viene el viento`() {
         assertEquals(listOf(false, false, false, false, false), Effects.windArrows(0f))
-        assertEquals(listOf(true, true, true, false, false), Effects.windArrows(0.08f))
-        assertEquals(listOf(false, false, true, true, true), Effects.windArrows(-0.08f))
+        assertEquals(listOf(true, true, true, false, false), Effects.windArrows(0.24f))
+        assertEquals(listOf(false, false, true, true, true), Effects.windArrows(-0.24f))
         assertEquals(listOf(true, false, false, false, false), Effects.windArrows(0.03f))
         assertEquals(listOf(false, false, false, false, true), Effects.windArrows(-0.03f))
         assertEquals(List(Effects.WIND_LEVELS) { true }, Effects.windArrows(-LevelManager.MAX_WIND))
@@ -103,8 +103,8 @@ class EffectsTest {
     fun `el indicador se describe con su fuerza y su sentido, y sin viento no hay descripcion`() {
         assertEquals(null, Effects.windDescription(0f))
         assertEquals(null, Effects.windDescription(-0.004f))
-        assertEquals("Viento de fuerza 3 de 5 hacia la derecha", Effects.windDescription(0.08f))
-        assertEquals("Viento de fuerza 5 de 5 hacia la izquierda", Effects.windDescription(-0.14f))
+        assertEquals("Viento de fuerza 3 de 5 hacia la derecha", Effects.windDescription(0.24f))
+        assertEquals("Viento de fuerza 5 de 5 hacia la izquierda", Effects.windDescription(-0.40f))
     }
 
     @Test
@@ -112,7 +112,7 @@ class EffectsTest {
         assertTrue(Effects.gusts(0f, 0.3f).isEmpty())
         assertTrue(Effects.gusts(0.004f, 0.3f).isEmpty())
 
-        val winds = listOf(0.03f, 0.05f, 0.08f, 0.11f, 0.14f)
+        val winds = listOf(0.09f, 0.15f, 0.24f, 0.32f, 0.40f)
         assertEquals(listOf(1, 2, 3, 4, 5), winds.map { Effects.windLevel(it) })
         assertEquals(listOf(2, 3, 4, 5, 6), winds.map { Effects.gusts(it, 0.3f).size })
         val lengths = winds.map { Effects.gusts(it, 0.3f).first().length }
@@ -126,7 +126,7 @@ class EffectsTest {
 
     @Test
     fun `las rafagas avanzan hacia donde empuja el viento`() {
-        for (wind in listOf(0.14f, -0.14f)) {
+        for (wind in listOf(0.40f, -0.40f)) {
             val before = Effects.gusts(wind, 0.20f)
             val after = Effects.gusts(wind, 0.21f)
             before.zip(after).forEach { (a, b) ->
@@ -142,7 +142,7 @@ class EffectsTest {
 
     @Test
     fun `las rafagas entran y salen de la pantalla sin verse aparecer`() {
-        for (wind in listOf(0.03f, 0.14f, -0.08f)) for (step in 0..200) {
+        for (wind in listOf(0.03f, 0.40f, -0.24f)) for (step in 0..200) {
             Effects.gusts(wind, step / 200f).forEach {
                 assertTrue("alpha ${it.alpha}", it.alpha in 0f..0.81f)
                 assertTrue("carril ${it.v}", it.v in 0.1f..0.9f)
@@ -152,12 +152,12 @@ class EffectsTest {
                 if (outside) assertTrue("visible fuera: $it", it.alpha < 0.1f)
             }
         }
-        assertTrue("alguna se ve bien", (0..20).any { s -> Effects.gusts(0.14f, s / 20f).any { it.alpha > 0.7f } })
+        assertTrue("alguna se ve bien", (0..20).any { s -> Effects.gusts(0.40f, s / 20f).any { it.alpha > 0.7f } })
     }
 
     @Test
     fun `el ciclo de las rafagas empalma consigo mismo`() {
-        for (wind in listOf(0.03f, -0.14f)) {
+        for (wind in listOf(0.03f, -0.40f)) {
             Effects.gusts(wind, 0f).zip(Effects.gusts(wind, 1f)).forEach { (a, b) ->
                 assertEquals(a.u, b.u, 0.001f)
                 assertEquals(a.alpha, b.alpha, 0.001f)
@@ -167,7 +167,7 @@ class EffectsTest {
 
     @Test
     fun `las rafagas van por carriles distintos y unas llevan rizo y otras no`() {
-        val gusts = Effects.gusts(0.14f, 0.4f)
+        val gusts = Effects.gusts(0.40f, 0.4f)
         val lanes = gusts.map { it.v }.sorted()
         assertTrue("carriles $lanes", lanes.zipWithNext().all { (a, b) -> b - a > 0.05f })
         assertTrue(gusts.any { it.curl } && gusts.any { !it.curl })

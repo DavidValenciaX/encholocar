@@ -1,5 +1,6 @@
 package com.example
 
+import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -74,7 +75,7 @@ class LevelManagerTest {
         assertTrue(average(1f) { abs(it.wind) } > average(0f) { abs(it.wind) } + 0.06)
         for (attempt in 0 until 200) {
             val wind = abs(LevelManager.candidate(30, attempt, 1f).wind)
-            assertTrue("viento $wind", wind in 0.03f..LevelManager.MAX_WIND + 0.0001f)
+            assertTrue("viento $wind", wind in LevelManager.MIN_WIND..LevelManager.MAX_WIND + 0.0001f)
         }
     }
 
@@ -103,7 +104,7 @@ class LevelManagerTest {
             if (stage < LevelManager.FIRST_PORTAL_STAGE) assertNull("stage $stage: aún sin portal", level.portal)
             assertTrue("stage $stage: rebotadores", level.bumpers.size <= if (stage < 25) 1 else 2)
             if (stage >= LevelManager.FIRST_WIND_STAGE) {
-                assertTrue("stage $stage: viento ${level.wind}", abs(level.wind) in 0.03f..LevelManager.MAX_WIND + 0.0001f)
+                assertTrue("stage $stage: viento ${level.wind}", abs(level.wind) in LevelManager.MIN_WIND..LevelManager.MAX_WIND + 0.0001f)
             }
         }
         assertEquals(listOf(0, 1, 1, 2, 2), (1..5).map { LevelManager.barsFor(it) })
@@ -189,9 +190,37 @@ class LevelManagerTest {
 
     @Test
     fun `ni el viento mas fuerte sostiene la bola sobre el inclinado mas tumbado`() {
-        // Cuesta abajo tira la gravedad por sen(12°); cuesta arriba, el viento por cos(12°)
-        val flattest = Math.toRadians(12.0)
+        // Cuesta abajo tira la gravedad por el seno de la inclinación; cuesta arriba, el viento por el coseno
+        val flattest = Math.toRadians(LevelManager.MIN_SLOPE_DEG.toDouble())
         assertTrue(LevelManager.MAX_WIND * Math.cos(flattest) < Math.sin(flattest))
+    }
+
+    @Test
+    fun `el viento mas fuerte desvia un tiro directo mas de diametro y medio de bola`() {
+        // Regresión: con un viento máximo del 14 % de la gravedad, un tiro recto al agujero se
+        // desviaba menos de un diámetro de bola y el viento no se notaba al jugar
+        val level = LevelSpec(1, 0.2f, 0.3f, 0.06f, emptyList(), wind = LevelManager.MAX_WIND)
+        val world = World.of(level, 1350f, 2400f)
+        var ball = Ball(world.start, Offset(0f, -40f))
+
+        // Lo que tarda un tiro normal en subir hasta la altura del agujero
+        repeat(45) { ball = Physics.step(world, ball).first }
+
+        assertTrue("sube hasta la zona del agujero: ${ball.pos.y}", ball.pos.y < world.screenH * 0.4f)
+        val drift = ball.pos.x - world.start.x
+        assertTrue("se desvía $drift px con una bola de ${world.ballRadius} de radio", drift > 3 * world.ballRadius)
+    }
+
+    @Test
+    fun `los inclinados nunca son mas tumbados que el minimo`() {
+        var slopes = 0
+        for (stage in LevelManager.FIRST_SLOPE_STAGE..60) for (s in LevelManager.levelFor(stage).slopes) {
+            val degrees = Math.toDegrees(Math.atan2(
+                abs(s.v2 - s.v1).toDouble(), ((s.u2 - s.u1) * World.FRAME_ASPECT).toDouble()))
+            assertTrue("stage $stage: inclinado de $degrees°", degrees > LevelManager.MIN_SLOPE_DEG - 0.01)
+            slopes++
+        }
+        assertTrue(slopes > 20)
     }
 
     @Test
@@ -381,7 +410,7 @@ class LevelManagerTest {
      */
     @Test
     fun `la disposicion de los niveles no cambia sin subir LAYOUT_VERSION`() {
-        assertEquals("actualiza este test junto con LAYOUT_VERSION", 5, LevelManager.LAYOUT_VERSION)
+        assertEquals("actualiza este test junto con LAYOUT_VERSION", 7, LevelManager.LAYOUT_VERSION)
 
         val s1 = LevelManager.levelFor(1)
         assertEquals(PINNED_S1_U, s1.holeU, 1e-6f)
@@ -435,22 +464,22 @@ class LevelManagerTest {
     }
 
     private companion object {
-        const val PINNED_S1_U = 0.41779247f
-        const val PINNED_S1_V = 0.36944777f
+        const val PINNED_S1_U = 0.40894106f
+        const val PINNED_S1_V = 0.37691367f
         const val PINNED_S1_R = 0.085f
-        const val PINNED_S4_U = 0.30321407f
-        const val PINNED_S4_V = 0.3282429f
+        const val PINNED_S4_U = 0.4882123f
+        const val PINNED_S4_V = 0.36780056f
         val PINNED_S4_PLANKS = listOf(
-            NRect(0.432691f, 0.49337566f, 0.27706724f, 0.022f),
-            NRect(0.52854127f, 0.5808617f, 0.27145875f, 0.022f),
+            NRect(0.45612085f, 0.52918154f, 0.21047793f, 0.022f),
+            NRect(0.40740842f, 0.60527724f, 0.21917224f, 0.022f),
         )
-        const val PINNED_S12_SLOPES = "[NSlope(u1=0.57131577, v1=0.63759, u2=0.7298161, v2=0.6029045, h=0.022)]"
-        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.65731007, holeV=0.28004032, holeR=0.06265943, " +
-            "obstacles=[NRect(u=0.46255073, v=0.61885065, w=0.33744928, h=0.022)], " +
-            "slopes=[NSlope(u1=0.5952646, v1=0.42250487, u2=0.8, v2=0.44708148, h=0.022), " +
-            "NSlope(u1=0.50766957, v1=0.5304345, u2=0.69860184, v2=0.49366066, h=0.022)], " +
-            "pegs=[NPeg(u=0.7616628, v=0.18046933, r=0.022), NPeg(u=0.49239415, v=0.34930766, r=0.022)], " +
-            "wind=-0.10197909, bumpers=[], portal=null, challenge=Challenge(atMost=false, bounces=3))"
+        const val PINNED_S12_SLOPES = "[NSlope(u1=0.19999999, v1=0.5467122, u2=0.33716065, v2=0.60093194, h=0.022)]"
+        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.3390186, holeV=0.28162885, holeR=0.05787078, " +
+            "obstacles=[NRect(u=0.2, v=0.4069339, w=0.3033086, h=0.022), " +
+            "NRect(u=0.2833026, v=0.623058, w=0.34079394, h=0.022)], " +
+            "slopes=[NSlope(u1=0.33260664, v1=0.5540845, u2=0.54116964, v2=0.4981794, h=0.022)], " +
+            "pegs=[NPeg(u=0.2, v=0.24071875, r=0.022)], " +
+            "wind=0.36232242, bumpers=[], portal=null, challenge=Challenge(atMost=false, bounces=2))"
     }
 
     @Test

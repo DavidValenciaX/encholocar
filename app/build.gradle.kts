@@ -1,3 +1,5 @@
+import java.time.Duration
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
@@ -49,6 +51,10 @@ android {
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
 }
+
+// Un test colgado (por ejemplo, con el hilo principal de Robolectric bloqueado) no tiene ninguna
+// espera propia que salte: sin este límite, Gradle se queda parado para siempre.
+tasks.withType<Test>().configureEach { timeout.set(Duration.ofMinutes(20)) }
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.
