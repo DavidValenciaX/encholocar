@@ -459,13 +459,16 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
             // Vector de Apuntado (Guía visual Sling-shot)
             if (gameState == GameState.AIMING) {
                 val reverseEnd = dragStart + (dragStart - dragEnd)
-                drawLine(
-                    color = Color.White.copy(alpha = 0.5f),
-                    start = dragStart,
-                    end = reverseEnd,
-                    strokeWidth = 8f,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(20f, 20f))
-                )
+                val strokeWidth = 8f
+                Effects.aimDashes(dragStart, reverseEnd, strokeWidth).forEach { dash ->
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.5f),
+                        start = dash.start,
+                        end = dash.end,
+                        strokeWidth = strokeWidth,
+                        cap = StrokeCap.Round,
+                    )
+                }
             }
             
             // Dibujar Bola (al encholocar ya está dentro del agujero)

@@ -23,6 +23,9 @@ data class Gust(val u: Float, val v: Float, val length: Float, val toRight: Bool
 /** Círculo del brillo de la bola: desplazamiento y radio en fracciones del radio de la bola. */
 data class BallShade(val offset: Offset, val radius: Float, val color: Color)
 
+/** Eje de un segmento del indicador de apuntado; se pinta con tapas redondas. */
+data class AimDash(val start: Offset, val end: Offset)
+
 /**
  * Efectos visuales del juego: no cambian nada de la partida. Son lógica pura (sin Android) para
  * poder probarlos; `MainActivity` solo los pinta.
@@ -38,6 +41,37 @@ object Effects {
         Color(0xFFF9DF68), Color(0xFFFBE67E), Color(0xFFFDED97), Color(0xFFFFF4B0),
     ).mapIndexed { i, color ->
         BallShade(Offset(-0.04f * i, -0.045f * i), 1f - 0.12f * i, color)
+    }
+
+    /**
+     * Segmentos cada vez más cortos desde [start] hasta [end], separados por huecos iguales.
+     * Se descuenta media anchura en cada extremo para que las tapas redondas respeten el alcance
+     * del indicador y no invadan los huecos. Los arrastres menores que [strokeWidth] no se pintan.
+     */
+    fun aimDashes(start: Offset, end: Offset, strokeWidth: Float): List<AimDash> {
+        val vector = end - start
+        val length = vector.getDistance()
+        if (!length.isFinite() || !strokeWidth.isFinite() || strokeWidth <= 0f || length < strokeWidth) {
+            return emptyList()
+        }
+        val direction = vector / length
+        val longest = strokeWidth * 4f
+        val shortest = strokeWidth * 1.5f
+        val average = (longest + shortest) / 2f
+        val gap = strokeWidth * 2f
+        val count = ((length + gap) / (average + gap)).toInt().coerceAtLeast(1)
+        val scale = (length - gap * (count - 1)) / (average * count)
+        var distance = 0f
+        return List(count) { i ->
+            val progress = if (count == 1) 0.5f else i / (count - 1f)
+            val dashLength = (longest + (shortest - longest) * progress) * scale
+            val dash = AimDash(
+                start + direction * (distance + strokeWidth / 2f),
+                start + direction * (distance + dashLength - strokeWidth / 2f),
+            )
+            distance += dashLength + gap
+            dash
+        }
     }
 
     /** Chispas al encholocar y al rebotar. */

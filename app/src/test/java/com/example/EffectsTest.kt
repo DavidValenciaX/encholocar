@@ -7,9 +7,86 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Brillo de la bola, chispas, estela y viento ([Effects]). */
+/** Brillo de la bola, apuntado, chispas, estela y viento ([Effects]). */
 class EffectsTest {
     private val center = Offset(300f, 400f)
+
+    @Test
+    fun `los segmentos del indicador se acortan progresivamente hasta la punta`() {
+        val width = 8f
+        val dashes = Effects.aimDashes(Offset.Zero, Offset(400f, 0f), width)
+        val lengths = dashes.map { (it.end - it.start).getDistance() + width }
+
+        assertTrue("varios segmentos", dashes.size >= 5)
+        assertTrue("cada segmento es más corto", lengths.zipWithNext().all { (a, b) -> b < a })
+        assertTrue("la punta es claramente más corta", lengths.last() < lengths.first() / 2f)
+        assertTrue("las tapas caben en el segmento", lengths.all { it > width })
+        val gaps = dashes.zipWithNext().map { (a, b) -> (b.start - a.end).getDistance() - width }
+        assertTrue("las tapas no unen los segmentos", gaps.all { it > 0f })
+        gaps.forEach { assertEquals("huecos uniformes", gaps.first(), it, 0.001f) }
+    }
+
+    @Test
+    fun `las tapas redondas respetan el inicio y la punta en cualquier direccion`() {
+        val width = 8f
+        val directions = listOf(Offset(1f, 0f), Offset(-1f, 0f), Offset(0f, 1f), Offset(0f, -1f),
+            Offset(0.6f, 0.8f), Offset(-0.6f, -0.8f))
+        for (direction in directions) {
+            val end = center + direction * 400f
+            val dashes = Effects.aimDashes(center, end, width)
+            val first = dashes.first().start - direction * (width / 2f)
+            val last = dashes.last().end + direction * (width / 2f)
+            assertEquals(center.x, first.x, 0.001f)
+            assertEquals(center.y, first.y, 0.001f)
+            assertEquals(end.x, last.x, 0.001f)
+            assertEquals(end.y, last.y, 0.001f)
+            dashes.forEach { dash ->
+                for (point in listOf(dash.start, dash.end)) {
+                    val delta = point - center
+                    assertEquals("segmentos alineados", 0f, delta.x * direction.y - delta.y * direction.x, 0.001f)
+                    assertTrue("dentro del alcance", delta.getDistance() <= 400f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `el indicador conserva su forma al escalar el recorrido y el grosor`() {
+        val end = center + Offset(180f, -240f)
+        val original = Effects.aimDashes(center, end, 8f)
+        for (scale in listOf(0.5f, 2f, 3.5f)) {
+            val scaled = Effects.aimDashes(center * scale, end * scale, 8f * scale)
+            assertEquals(original.size, scaled.size)
+            original.zip(scaled).forEach { (a, b) ->
+                assertEquals(a.start.x * scale, b.start.x, 0.001f)
+                assertEquals(a.start.y * scale, b.start.y, 0.001f)
+                assertEquals(a.end.x * scale, b.end.x, 0.001f)
+                assertEquals(a.end.y * scale, b.end.y, 0.001f)
+            }
+        }
+    }
+
+    @Test
+    fun `un arrastre corto tiene un solo segmento y uno menor que el grosor no se pinta`() {
+        assertTrue(Effects.aimDashes(center, center, 8f).isEmpty())
+        assertTrue(Effects.aimDashes(center, center + Offset(7.9f, 0f), 8f).isEmpty())
+        val minimum = Effects.aimDashes(center, center + Offset(8f, 0f), 8f).single()
+        assertEquals("a tamaño mínimo solo quedan las tapas redondas", minimum.start, minimum.end)
+        val short = Effects.aimDashes(center, center + Offset(16f, 0f), 8f).single()
+        assertEquals(center + Offset(4f, 0f), short.start)
+        assertEquals(center + Offset(12f, 0f), short.end)
+    }
+
+    @Test
+    fun `el indicador no genera segmentos para grosores o posiciones invalidos`() {
+        for (width in listOf(0f, -1f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            assertTrue(Effects.aimDashes(center, center + Offset(200f, 0f), width).isEmpty())
+        }
+        for (end in listOf(Offset(Float.NaN, 0f), Offset(0f, Float.POSITIVE_INFINITY))) {
+            assertTrue(Effects.aimDashes(center, end, 8f).isEmpty())
+            assertTrue(Effects.aimDashes(end, center, 8f).isEmpty())
+        }
+    }
 
     @Test
     fun `la base del brillo mantiene el radio y el amarillo originales de la bola`() {

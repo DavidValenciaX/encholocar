@@ -122,8 +122,9 @@ private fun ComposeTestRule.worldFor(stage: Int): World {
  * El arrastre empieza en pasos de 3 px, como un dedo real: el gesto tiene que reconocerse cerca
  * de la bola (si no, la app lo ignora), y la app suma dos veces lo que el paso que cruza el umbral
  * de arrastre se pasa de él, así que con pasos cortos el error es de un par de píxeles.
+ * Con [release] a false se mantiene el dedo apoyado para comprobar el indicador de apuntado.
  */
-private fun ComposeTestRule.shoot(world: World, vel: Offset) {
+private fun ComposeTestRule.shoot(world: World, vel: Offset, release: Boolean = true) {
     val drag = Offset(-vel.x / Physics.DRAG_TO_VELOCITY, -vel.y / Physics.DRAG_TO_VELOCITY)
     onRoot().performTouchInput {
         val length = drag.getDistance()
@@ -134,7 +135,7 @@ private fun ComposeTestRule.shoot(world: World, vel: Offset) {
             moved += 3f
         }
         moveTo(world.start + drag)
-        up()
+        if (release) up()
     }
 }
 
@@ -245,6 +246,51 @@ class EncholocarAppTest {
         assertEquals("el borde conserva el amarillo original", 0xFFF1C40F.toInt(), colorAt(0.92f, 0f))
         assertEquals("el brillo no sale de la pelota", colorAt(-1.15f, 0f), colorAt(1.15f, 0f))
         assertTrue("fuera de la pelota se ve el fondo", colorAt(1.15f, 0f) != 0xFFF1C40F.toInt())
+    }
+
+    @Test
+    fun `al apuntar los segmentos tienen extremos redondos y se acortan hacia la punta`() {
+        launch()
+        val world = rule.worldFor(1)
+        val speed = world.maxLaunchSpeed * 0.8f
+        try {
+            rule.shoot(world, Offset(0f, -speed), release = false)
+            val view = (rule.onRoot().fetchSemanticsNode().root as ViewRootForTest).view
+            val bitmap = rule.runOnIdle { view.drawToBitmap() }
+            val screenshot = java.io.File("build/outputs/tests/aim-indicator.png")
+            screenshot.parentFile?.mkdirs()
+            screenshot.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+
+            // Recorre el indicador desde fuera de la bola hasta su punta y localiza cada trazo.
+            val x = world.start.x.toInt()
+            val runs = mutableListOf<MutableList<Int>>()
+            var insideDash = false
+            val from = (world.ballRadius * 1.4f).roundToInt()
+            val to = (speed / Physics.DRAG_TO_VELOCITY + 16f).roundToInt()
+            for (distance in from..to) {
+                val y = world.start.y.roundToInt() - distance
+                val painted = Color.red(bitmap.getPixel(x, y)) > 100
+                if (painted) {
+                    if (!insideDash) runs.add(mutableListOf())
+                    runs.last().add(y)
+                }
+                insideDash = painted
+            }
+            // El primero puede estar cortado por el comienzo del recorrido o por la propia bola.
+            val dashes = runs.drop(1)
+            assertTrue("se ven varios segmentos separados", dashes.size >= 3)
+            val lengths = dashes.map { it.size }
+            assertTrue("longitudes decrecientes: $lengths", lengths.zipWithNext().all { (a, b) -> b < a })
+
+            val dash = dashes.first()
+            val side = Color.red(bitmap.getPixel(x + 3, dash[dash.size / 2]))
+            val tip = Color.red(bitmap.getPixel(x, dash.last()))
+            val corner = Color.red(bitmap.getPixel(x + 3, dash.last()))
+            assertTrue("el centro mantiene el grosor", side > 100)
+            assertTrue("el extremo se curva y deja libre la esquina", corner < tip - 20)
+        } finally {
+            rule.onRoot().performTouchInput { cancel() }
+        }
     }
 
     @Test
