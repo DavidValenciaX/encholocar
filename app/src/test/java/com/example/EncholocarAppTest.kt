@@ -6,6 +6,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -14,6 +17,7 @@ import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -349,11 +353,34 @@ class EncholocarAppTest {
     }
 
     @Test
+    fun `un stage con viento muestra las flechas con su fuerza y su sentido`() {
+        val windy = LevelManager.FIRST_WIND_STAGE
+        launch(startStage = windy)
+
+        val description = Effects.windDescription(LevelManager.levelFor(windy).wind)!!
+        rule.onNodeWithContentDescription(description).assertIsDisplayed()
+    }
+
+    @Test
     fun `el stage 1 no muestra viento`() {
         launch()
 
         rule.onNodeWithText("Stage: 1").assertIsDisplayed()
         rule.onNodeWithText("Viento", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("Viento", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `el indicador de viento describe la fuerza y el sentido que recibe`() {
+        var wind by mutableStateOf(0.08f)
+        rule.setContent { WindIndicator(wind) }
+        rule.onNodeWithContentDescription("Viento de fuerza 3 de 5 hacia la derecha").assertIsDisplayed()
+
+        wind = -0.14f
+        rule.onNodeWithContentDescription("Viento de fuerza 5 de 5 hacia la izquierda").assertExists()
+
+        wind = 0f
+        rule.onNodeWithContentDescription("Viento", substring = true).assertDoesNotExist()
     }
 
     @Test

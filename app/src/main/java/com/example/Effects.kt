@@ -2,7 +2,9 @@ package com.example
 
 import androidx.compose.ui.geometry.Offset
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -48,4 +50,31 @@ object Effects {
 
     /** Estela de la bola con su nueva posición al final; solo guarda las últimas [TRAIL_LENGTH]. */
     fun trail(trail: List<Offset>, pos: Offset): List<Offset> = (trail + pos).takeLast(TRAIL_LENGTH)
+
+    /** Flechas del indicador de viento: con el viento más fuerte se encienden todas. */
+    const val WIND_LEVELS = 5
+
+    /**
+     * Fuerza del viento en una escala de 0 (no sopla) a [WIND_LEVELS] (el más fuerte posible,
+     * [LevelManager.MAX_WIND]). Todo viento que se anuncia en el marcador enciende al menos una flecha.
+     */
+    fun windLevel(wind: Float): Int =
+        if (windLabel(wind) == null) 0
+        else (abs(wind) / LevelManager.MAX_WIND * WIND_LEVELS).roundToInt().coerceIn(1, WIND_LEVELS)
+
+    /**
+     * Flechas del indicador de izquierda a derecha en pantalla: true las encendidas. Se encienden
+     * empezando por el lado del que viene el viento, así que crecen hacia donde empuja.
+     */
+    fun windArrows(wind: Float): List<Boolean> {
+        val lit = List(WIND_LEVELS) { it < windLevel(wind) }
+        return if (wind < 0f) lit.reversed() else lit
+    }
+
+    /** Descripción del indicador para lectores de pantalla, o null si no sopla viento. */
+    fun windDescription(wind: Float): String? {
+        val level = windLevel(wind)
+        return if (level == 0) null
+        else "Viento de fuerza $level de $WIND_LEVELS hacia la ${if (wind > 0f) "derecha" else "izquierda"}"
+    }
 }

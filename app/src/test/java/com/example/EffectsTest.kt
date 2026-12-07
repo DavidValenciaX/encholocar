@@ -68,4 +68,50 @@ class EffectsTest {
         assertEquals(Offset(30f - Effects.TRAIL_LENGTH + 1, 0f), trail.first())
         assertEquals(listOf(Offset(1f, 2f)), Effects.trail(emptyList(), Offset(1f, 2f)))
     }
+
+    @Test
+    fun `la fuerza del viento va de cero a cinco flechas y crece con el viento`() {
+        assertEquals("sin viento", 0, Effects.windLevel(0f))
+        assertEquals("un viento que el marcador no anuncia", 0, Effects.windLevel(0.004f))
+        assertEquals("el más flojo que se anuncia ya enciende una", 1, Effects.windLevel(0.006f))
+        assertEquals(1, Effects.windLevel(0.03f))
+        assertEquals(3, Effects.windLevel(0.08f))
+        assertEquals(Effects.WIND_LEVELS, Effects.windLevel(LevelManager.MAX_WIND))
+        assertEquals("no pasa del máximo", Effects.WIND_LEVELS, Effects.windLevel(0.5f))
+
+        val levels = (0..140).map { Effects.windLevel(it / 1000f) }
+        assertEquals("nunca baja al subir el viento", levels.sorted(), levels)
+        assertEquals("pasa por todas las fuerzas", (0..Effects.WIND_LEVELS).toList(), levels.distinct())
+    }
+
+    @Test
+    fun `el viento hacia la izquierda tiene la misma fuerza que hacia la derecha`() {
+        for (i in 0..140) assertEquals(Effects.windLevel(i / 1000f), Effects.windLevel(-i / 1000f))
+    }
+
+    @Test
+    fun `las flechas se encienden desde el lado del que viene el viento`() {
+        assertEquals(listOf(false, false, false, false, false), Effects.windArrows(0f))
+        assertEquals(listOf(true, true, true, false, false), Effects.windArrows(0.08f))
+        assertEquals(listOf(false, false, true, true, true), Effects.windArrows(-0.08f))
+        assertEquals(listOf(true, false, false, false, false), Effects.windArrows(0.03f))
+        assertEquals(listOf(false, false, false, false, true), Effects.windArrows(-0.03f))
+        assertEquals(List(Effects.WIND_LEVELS) { true }, Effects.windArrows(-LevelManager.MAX_WIND))
+    }
+
+    @Test
+    fun `el indicador se describe con su fuerza y su sentido, y sin viento no hay descripcion`() {
+        assertEquals(null, Effects.windDescription(0f))
+        assertEquals(null, Effects.windDescription(-0.004f))
+        assertEquals("Viento de fuerza 3 de 5 hacia la derecha", Effects.windDescription(0.08f))
+        assertEquals("Viento de fuerza 5 de 5 hacia la izquierda", Effects.windDescription(-0.14f))
+    }
+
+    @Test
+    fun `los stages con viento usan varias fuerzas del indicador`() {
+        val levels = (LevelManager.FIRST_WIND_STAGE..LevelManager.FIRST_WIND_STAGE + 40)
+            .map { Effects.windLevel(LevelManager.levelFor(it).wind) }
+        assertTrue("fuerzas $levels", levels.all { it in 1..Effects.WIND_LEVELS })
+        assertTrue("fuerzas distintas: ${levels.toSet()}", levels.toSet().size >= 3)
+    }
 }

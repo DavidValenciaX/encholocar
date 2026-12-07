@@ -19,7 +19,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -63,6 +67,39 @@ fun devModeFor(debug: Boolean, flag: String, extra: Boolean?): Boolean =
 private val SPARK_COLORS = listOf(
     Color(0xFFF1C40F), Color(0xFFE74C3C), Color(0xFF2ECC71), Color(0xFF3498DB), Color.White,
 )
+
+private val WIND_COLOR = Color(0xFF7FDBFF)
+
+/**
+ * Indicador del viento: una fila de flechas que apuntan hacia donde empuja. Cuanto más fuerte
+ * sopla, más flechas se encienden ([Effects.windArrows]); las demás quedan apagadas de fondo.
+ */
+@Composable
+fun WindIndicator(wind: Float, modifier: Modifier = Modifier) {
+    val description = Effects.windDescription(wind) ?: return
+    val arrows = Effects.windArrows(wind)
+    Canvas(
+        modifier.size(width = 13.dp * arrows.size, height = 18.dp)
+            .semantics { contentDescription = description }
+    ) {
+        val step = size.width / arrows.size
+        // Punta de la flecha hacia donde empuja el viento
+        val (tail, tip) = if (wind > 0f) 0.25f to 0.75f else 0.75f to 0.25f
+        arrows.forEachIndexed { i, lit ->
+            val x = i * step
+            val path = Path().apply {
+                moveTo(x + step * tail, size.height * 0.12f)
+                lineTo(x + step * tip, size.height * 0.5f)
+                lineTo(x + step * tail, size.height * 0.88f)
+            }
+            drawPath(
+                path,
+                color = if (lit) WIND_COLOR else Color.White.copy(alpha = 0.25f),
+                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+        }
+    }
+}
 
 /** Intentos por nivel. En modo dev no se gastan. */
 const val ATTEMPTS = 3
@@ -417,7 +454,12 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
             }
             Text(Stars.challengeLabel(level.challenge), color = Color.White, fontSize = 14.sp)
             if (gameState == GameState.MOVING) Text("Rebotes: ${ball.bounces}", color = Color.White, fontSize = 14.sp)
-            windLabel(level.wind)?.let { Text(it, color = Color(0xFF7FDBFF), fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+            windLabel(level.wind)?.let {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(it, color = WIND_COLOR, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    WindIndicator(level.wind)
+                }
+            }
             if (targetStage != stage) Text(preparingLabel(targetStage), color = Color.White, fontSize = 14.sp)
             bgStatus?.let {
                 val isError = it.startsWith("⚠️")
