@@ -1,14 +1,59 @@
 package com.example
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Chispas de celebración y estela de la bola ([Effects]). */
+/** Brillo de la bola, chispas, estela y viento ([Effects]). */
 class EffectsTest {
     private val center = Offset(300f, 400f)
+
+    @Test
+    fun `la base del brillo mantiene el radio y el amarillo originales de la bola`() {
+        val base = Effects.BALL_SHADING.first()
+
+        assertEquals(0f, base.offset.getDistance(), 0f)
+        assertEquals(1f, base.radius, 0f)
+        assertEquals(Color(0xFFF1C40F), base.color)
+    }
+
+    @Test
+    fun `el brillo tiene circulos progresivamente mas pequenos y amarillos mas claros`() {
+        val shades = Effects.BALL_SHADING
+
+        assertTrue("varios tonos intermedios", shades.size >= 5)
+        shades.forEach {
+            assertTrue("radio positivo que no supera la bola", it.radius > 0f && it.radius <= 1f)
+            assertEquals("color opaco", 1f, it.color.alpha, 0f)
+        }
+        shades.zipWithNext().forEach { (outer, inner) ->
+            assertTrue("cada círculo es más pequeño", inner.radius < outer.radius)
+            assertTrue("sube el rojo", inner.color.red > outer.color.red)
+            assertTrue("sube el verde", inner.color.green > outer.color.green)
+            assertTrue("sube el azul", inner.color.blue > outer.color.blue)
+        }
+        val highlight = shades.last()
+        assertTrue("reflejo pequeño", highlight.radius in 0.1f..0.2f)
+        assertTrue("arriba a la izquierda", highlight.offset.x < 0f && highlight.offset.y < 0f)
+        assertEquals(Color(0xFFFFF4B0), highlight.color)
+    }
+
+    @Test
+    fun `los circulos del brillo caben unos dentro de otros a cualquier escala`() {
+        for (radius in listOf(1f, 12f, 35f, 140f)) {
+            Effects.BALL_SHADING.zipWithNext().forEach { (outer, inner) ->
+                val outerCenter = center + outer.offset * radius
+                val innerCenter = center + inner.offset * radius
+                assertTrue(
+                    "un círculo sobresale al escalar a $radius",
+                    (innerCenter - outerCenter).getDistance() + inner.radius * radius <= outer.radius * radius,
+                )
+            }
+        }
+    }
 
     @Test
     fun `una rafaga saca las chispas pedidas desde el centro, en todas direcciones`() {

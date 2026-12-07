@@ -470,7 +470,13 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
             
             // Dibujar Bola (al encholocar ya está dentro del agujero)
             if (gameState != GameState.LEVEL_CLEARED) {
-                drawCircle(color = Color(0xFFF1C40F), radius = world.ballRadius, center = ball.pos)
+                Effects.BALL_SHADING.forEach { shade ->
+                    drawCircle(
+                        color = shade.color,
+                        radius = world.ballRadius * shade.radius,
+                        center = ball.pos + shade.offset * world.ballRadius,
+                    )
+                }
             }
 
             // Chispas de celebración

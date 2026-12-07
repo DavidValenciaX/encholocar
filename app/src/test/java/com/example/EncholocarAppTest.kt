@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.core.view.drawToBitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.example.ui.theme.MyApplicationTheme
@@ -55,6 +57,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private const val PHONE = "w411dp-h914dp-xxhdpi"
@@ -220,6 +223,28 @@ class EncholocarAppTest {
         rule.onNodeWithText("Checkpoint: Stage 1").assertIsDisplayed()
         rule.onNodeWithText("¡ENCHOLOCADO!").assertDoesNotExist()
         rule.onNodeWithText("FIN DEL JUEGO").assertDoesNotExist()
+    }
+
+    @Test
+    fun `la pelota muestra un brillo amarillo claro y conserva su contorno amarillo`() {
+        launch()
+        val world = rule.worldFor(1)
+        val view = (rule.onRoot().fetchSemanticsNode().root as ViewRootForTest).view
+        val bitmap = rule.runOnIdle { view.drawToBitmap() }
+        // Captura para revisar también el acabado visual, además de comprobar los píxeles.
+        val screenshot = java.io.File("build/outputs/tests/ball-highlight.png")
+        screenshot.parentFile?.mkdirs()
+        screenshot.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        fun colorAt(x: Float, y: Float) = bitmap.getPixel(
+            (world.start.x + x * world.ballRadius).roundToInt(),
+            (world.start.y + y * world.ballRadius).roundToInt(),
+        )
+
+        assertEquals("reflejo pequeño arriba a la izquierda", 0xFFFFF4B0.toInt(), colorAt(-0.28f, -0.315f))
+        assertEquals("tono intermedio en el centro", 0xFFFBE67E.toInt(), colorAt(0f, 0f))
+        assertEquals("el borde conserva el amarillo original", 0xFFF1C40F.toInt(), colorAt(0.92f, 0f))
+        assertEquals("el brillo no sale de la pelota", colorAt(-1.15f, 0f), colorAt(1.15f, 0f))
+        assertTrue("fuera de la pelota se ve el fondo", colorAt(1.15f, 0f) != 0xFFF1C40F.toInt())
     }
 
     @Test

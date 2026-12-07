@@ -1,6 +1,7 @@
 package com.example
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -19,11 +20,26 @@ data class Spark(val pos: Offset, val vel: Offset, val life: Float, val tint: In
  */
 data class Gust(val u: Float, val v: Float, val length: Float, val toRight: Boolean, val alpha: Float, val curl: Boolean)
 
+/** Círculo del brillo de la bola: desplazamiento y radio en fracciones del radio de la bola. */
+data class BallShade(val offset: Offset, val radius: Float, val color: Color)
+
 /**
  * Efectos visuales del juego: no cambian nada de la partida. Son lógica pura (sin Android) para
  * poder probarlos; `MainActivity` solo los pinta.
  */
 object Effects {
+    /**
+     * Círculos vectoriales de fuera hacia dentro: el amarillo original se aclara hasta un pequeño
+     * reflejo arriba a la izquierda. Cada círculo cabe en el anterior, sin ampliar la silueta.
+     * Se preparan una sola vez; al pintar solo se escalan y trasladan con la bola.
+     */
+    val BALL_SHADING = listOf(
+        Color(0xFFF1C40F), Color(0xFFF3CB25), Color(0xFFF5D23B), Color(0xFFF7D951),
+        Color(0xFFF9DF68), Color(0xFFFBE67E), Color(0xFFFDED97), Color(0xFFFFF4B0),
+    ).mapIndexed { i, color ->
+        BallShade(Offset(-0.04f * i, -0.045f * i), 1f - 0.12f * i, color)
+    }
+
     /** Chispas al encholocar y al rebotar. */
     const val HOLE_SPARKS = 60
     const val BOUNCE_SPARKS = 6
