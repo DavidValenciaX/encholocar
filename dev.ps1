@@ -6,6 +6,8 @@
     setup   Instala la imagen del emulador y crea el AVD (una sola vez)
     emu     Arranca el emulador (en otra ventana)
     run     Compila, instala y abre la app en el emulador/dispositivo conectado
+    ia      Reabre la app generando los fondos con IA, aunque DEV_MODE esté activo (gasta saldo)
+    boceto  Reabre la app en modo dev: bocetos de los niveles, sin generar imágenes
     build   Solo compila el APK debug
     test    Ejecuta los tests unitarios (Robolectric, sin emulador)
     shots   Genera capturas de las pantallas con Roborazzi (sin emulador)
@@ -54,6 +56,9 @@ switch ($Cmd) {
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $Adb shell monkey -p $Package -c android.intent.category.LAUNCHER 1 | Out-Null
   }
+  # El extra "dev" manda sobre DEV_MODE del .env (solo en builds debug); -S cierra la app antes
+  "ia"     { & $Adb shell am start -S -n "$Package/.MainActivity" --ez dev false | Out-Null }
+  "boceto" { & $Adb shell am start -S -n "$Package/.MainActivity" --ez dev true | Out-Null }
   "build" { .\gradlew.bat assembleDebug }
   "test"  { .\gradlew.bat testDebugUnitTest }
   "shots" { .\gradlew.bat recordRoborazziDebug }
@@ -62,5 +67,5 @@ switch ($Cmd) {
     if (-not $appPid) { throw "La app no está en ejecución." }
     & $Adb logcat --pid=$appPid
   }
-  default { Get-Content $PSCommandPath -TotalCount 13 | Select-Object -Skip 1 }
+  default { Get-Content $PSCommandPath -TotalCount 15 | Select-Object -Skip 1 }
 }

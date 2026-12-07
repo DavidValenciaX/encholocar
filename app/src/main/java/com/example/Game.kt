@@ -3,7 +3,16 @@ package com.example
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.asin
+import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.ln
+import kotlin.math.roundToInt
+import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 /*
@@ -17,21 +26,41 @@ import kotlin.random.Random
 /** Rectángulo en coordenadas normalizadas del marco. */
 data class NRect(val u: Float, val v: Float, val w: Float, val h: Float)
 
+/**
+ * Tablón inclinado: va de (u1, v1) a (u2, v2), con grosor [h] (fracción del alto) y las puntas
+ * redondeadas.
+ */
+data class NSlope(val u1: Float, val v1: Float, val u2: Float, val v2: Float, val h: Float)
+
+/** Clavija redonda que sobresale de la pared. [r] es fracción del ancho, como el radio del agujero. */
+data class NPeg(val u: Float, val v: Float, val r: Float)
+
 /** Nivel fijo de un stage. [holeR] es el radio del agujero como fracción del ancho del marco. */
 data class LevelSpec(
     val stage: Int,
     val holeU: Float,
     val holeV: Float,
     val holeR: Float,
+    /** Tablones horizontales. */
     val obstacles: List<NRect>,
+    val slopes: List<NSlope> = emptyList(),
+    val pegs: List<NPeg> = emptyList(),
+    /** Viento lateral como fracción de la gravedad; positivo empuja hacia la derecha. */
+    val wind: Float = 0f,
 )
+
+/** Texto del viento para el marcador, o null si no sopla. La flecha indica hacia dónde empuja. */
+fun windLabel(wind: Float): String? {
+    val force = (abs(wind) * 100).roundToInt()
+    return if (force == 0) null else "Viento: ${if (wind > 0) "→" else "←"} $force"
+}
 
 object LevelManager {
     /**
      * Versión del algoritmo de niveles. Subirla si cambia [levelFor]: los fondos ya generados se
      * pintaron para la disposición anterior y dejarían de coincidir (ver AiBackground).
      */
-    const val LAYOUT_VERSION = 3
+    const val LAYOUT_VERSION = 4
 
     /** Altura (v) del borde del mostrador; la bola sale de encima de él. */
     const val COUNTER_V = 0.70f
@@ -40,23 +69,154 @@ object LevelManager {
 
     /** Separación vertical mínima (v) entre dos tablones que coinciden en horizontal. */
     const val MIN_PLANK_GAP = 0.005f
-    private const val MAX_LAYOUT_TRIES = 50
+
+    /** Grosor (v) de los tablones, horizontales o inclinados. */
+    const val PLANK_H = 0.022f
+
+    /** Radio de una clavija, como fracción del ancho. */
+    const val PEG_R = 0.022f
+
+    /** El aro pintado alrededor del agujero llega hasta este múltiplo de su radio. */
+    const val HOLE_RING = 1.5f
+
+    /** Stages en los que aparece cada novedad, de una en una para que el jugador las aprenda. */
+    const val FIRST_SLOPE_STAGE = 6
+    const val FIRST_PEG_STAGE = 9
+    const val FIRST_WIND_STAGE = 12
+    const val FIRST_THIRD_BAR_STAGE = 16
+
+    /** Stage en el que la intensidad de partida llega a su máximo (ver [candidate]). */
+    const val FULL_STAGE = 30
+
+    /** Radio del agujero, como fracción del ancho, con la intensidad mínima y con la máxima. */
+    const val MAX_HOLE_R = 0.085f
+    const val MIN_HOLE_R = 0.055f
+
+    /** Viento más fuerte posible, como fracción de la gravedad. */
+    const val MAX_WIND = 0.14f
+
+    /** Radio de la bola como fracción del ancho del marco (35 px en un marco de 1350). */
+    const val BALL_R = 35f / 1350f
 
     /**
-     * Siempre devuelve el mismo nivel para el mismo stage (semilla = stage).
-     * Si la disposición que sale tiene elementos solapados se descarta y se genera otra, también
-     * de forma determinista. El primer intento usa la semilla de siempre, así que los niveles
-     * que ya eran válidos no cambian.
+     * Hueco mínimo, en anchos de marco, entre una clavija o un tablón inclinado y cualquier otro
+     * obstáculo: algo más que el diámetro de la bola. Más juntos forman un rincón en el que la
+     * bola se queda encajada (dos caras en "V", o un inclinado que baja hasta meterse bajo un
+     * tablón), y el tiro no acabaría nunca.
      */
-    fun levelFor(stage: Int): LevelSpec {
-        var level = generate(stage, 0)
-        var tries = 1
-        while (hasOverlaps(level) && tries < MAX_LAYOUT_TRIES) level = generate(stage, tries++)
-        // Prácticamente imposible (cada intento falla ~2 % de las veces); por si acaso, sin el 2.º tablón
-        return if (hasOverlaps(level)) level.copy(obstacles = level.obstacles.take(1)) else level
+    const val MIN_PASS_GAP = BALL_R * 2.3f
+
+    /**
+     * Ningún obstáculo se acerca más que esto (u) a los lados del marco. Las pantallas estrechas
+     * recortan hasta un 12 % por lado y ponen ahí la pared: con un obstáculo más cerca la bola se
+     * quedaría encajada entre él y la pared, o sujeta ahí por el viento encima de un tablón.
+     */
+    const val SIDE_MARGIN = 0.20f
+
+    /** Disposiciones que se generan, como mucho, buscando una que valga. */
+    const val MAX_LAYOUT_TRIES = 300
+
+    /** De ellas, cuántas se miden como mucho (las que tienen solapes se descartan sin medir). */
+    const val MAX_MEASURES = 12
+
+    /** Un intento se acepta sin buscar más si su facilidad no se aleja del objetivo más de este factor. */
+    const val EASE_TOLERANCE = 1.2f
+
+    /** Cuánto cambia la intensidad del siguiente intento por cada unidad de error (en logaritmo). */
+    private const val INTENSITY_GAIN = 0.25f
+    private const val MAX_ERROR = 1.5f
+
+    private const val V_TO_X = 1f / World.FRAME_ASPECT
+    private val cache = ConcurrentHashMap<Int, LevelSpec>()
+
+    /** Intensidad con la que se empieza a buscar: de 0 (stage 1) a 1 ([FULL_STAGE] en adelante). */
+    fun progress(stage: Int) = ((stage - 1f) / (FULL_STAGE - 1f)).coerceIn(0f, 1f)
+
+    /**
+     * Siempre devuelve el mismo nivel para el mismo stage.
+     *
+     * La dificultad no se supone, se mide. Se generan disposiciones candidatas (deterministas) y
+     * a cada una se le mide qué parte de los tiros entra ([Difficulty.measure]). Si sale más
+     * fácil de lo que le toca al stage ([Difficulty.targetEase]) la siguiente se genera con más
+     * intensidad (agujero más pequeño y lejano, tablones más anchos, más viento); si sale más
+     * difícil, con menos. Se queda con la que más se acerca al objetivo.
+     *
+     * Se descartan las disposiciones con elementos encimados y las que no se pueden ganar con
+     * holgura en cualquier pantalla. Medir cuesta unos milisegundos por candidata, así que el
+     * resultado se guarda.
+     */
+    fun levelFor(stage: Int): LevelSpec = cache.getOrPut(stage) { build(stage) }
+
+    /** Busca el nivel del stage desde cero. [measure] solo se sustituye en los tests. */
+    internal fun build(stage: Int, measure: (LevelSpec) -> Difficulty.Measure = Difficulty::measure): LevelSpec {
+        val target = Difficulty.targetEase(stage)
+        var intensity = progress(stage)
+        var best: LevelSpec? = null
+        var bestError = Float.MAX_VALUE
+        var measures = 0
+        for (attempt in 0 until MAX_LAYOUT_TRIES) {
+            val level = candidate(stage, attempt, intensity)
+            if (hasOverlaps(level)) continue
+            if (measures++ >= MAX_MEASURES) break
+            val measured = measure(level)
+            // > 0: demasiado fácil; < 0: demasiado difícil (o imposible, si no entra ningún tiro)
+            val error = if (measured.wins == 0) -MAX_ERROR else ln(measured.ease / target).coerceIn(-MAX_ERROR, MAX_ERROR)
+            // Solo se comprueba la pantalla ancha (otra medida) si esta candidata mejora lo que hay
+            if (abs(error) < bestError && Difficulty.winnableEverywhere(level, measured)) {
+                best = level
+                bestError = abs(error)
+                if (bestError <= ln(EASE_TOLERANCE)) break
+            }
+            intensity = (intensity + INTENSITY_GAIN * error).coerceIn(0f, 1f)
+        }
+        // Por si ningún intento vale (no ha pasado en ningún stage probado): el agujero solo,
+        // que siempre se puede ganar
+        return best ?: candidate(stage, 0, 0f).copy(
+            obstacles = emptyList(), slopes = emptyList(), pegs = emptyList(), wind = 0f,
+        )
     }
 
-    /** ¿Hay tablones encimados o casi pegados (se verían como uno solo)? */
+    /** Obstáculo como cápsula (segmento engordado) en anchos de marco: x = u, y = v * 16/9. */
+    private class Capsule(val ax: Float, val ay: Float, val bx: Float, val by: Float, val r: Float)
+
+    private fun capsule(p: NRect): Capsule {
+        val r = p.h * V_TO_X / 2
+        val y = (p.v + p.h / 2) * V_TO_X
+        return Capsule(p.u + r, y, p.u + p.w - r, y, r)
+    }
+
+    private fun capsule(s: NSlope) = Capsule(s.u1, s.v1 * V_TO_X, s.u2, s.v2 * V_TO_X, s.h * V_TO_X / 2)
+    private fun capsule(p: NPeg) = Capsule(p.u, p.v * V_TO_X, p.u, p.v * V_TO_X, p.r)
+
+    private fun pointToSegment(px: Float, py: Float, c: Capsule): Float {
+        val dx = c.bx - c.ax
+        val dy = c.by - c.ay
+        val len2 = dx * dx + dy * dy
+        val t = if (len2 == 0f) 0f else (((px - c.ax) * dx + (py - c.ay) * dy) / len2).coerceIn(0f, 1f)
+        return hypot(px - (c.ax + dx * t), py - (c.ay + dy * t))
+    }
+
+    /**
+     * Hueco libre entre dos cápsulas (negativo si se pisan). Se mide desde 9 puntos de cada eje:
+     * si los ejes se cruzan no da exactamente 0, pero sí mucho menos que la suma de los radios.
+     */
+    private fun gap(a: Capsule, b: Capsule): Float {
+        var d = Float.MAX_VALUE
+        for (i in 0..8) {
+            val t = i / 8f
+            d = minOf(d, pointToSegment(a.ax + (a.bx - a.ax) * t, a.ay + (a.by - a.ay) * t, b))
+            d = minOf(d, pointToSegment(b.ax + (b.bx - b.ax) * t, b.ay + (b.by - b.ay) * t, a))
+        }
+        return d - a.r - b.r
+    }
+
+    /**
+     * ¿Hay elementos encimados o demasiado juntos?
+     *  - dos tablones horizontales pegados (se verían como uno solo);
+     *  - una clavija o un tablón inclinado a menos de [MIN_PASS_GAP] de otro obstáculo (la bola
+     *    se quedaría encajada entre los dos);
+     *  - cualquier obstáculo pisando el agujero o su aro pintado.
+     */
     fun hasOverlaps(level: LevelSpec): Boolean {
         val planks = level.obstacles
         for (i in planks.indices) for (j in i + 1 until planks.size) {
@@ -64,31 +224,118 @@ object LevelManager {
             val horizontal = a.u < b.u + b.w && b.u < a.u + a.w
             if (horizontal && b.v - (a.v + a.h) < MIN_PLANK_GAP) return true
         }
-        return false
+
+        val flat = planks.map(::capsule)
+        val shaped = level.slopes.map(::capsule) + level.pegs.map(::capsule)
+        for (i in shaped.indices) {
+            if (flat.any { gap(shaped[i], it) < MIN_PASS_GAP }) return true
+            for (j in i + 1 until shaped.size) if (gap(shaped[i], shaped[j]) < MIN_PASS_GAP) return true
+        }
+
+        val ring = Capsule(level.holeU, level.holeV * V_TO_X, level.holeU, level.holeV * V_TO_X, level.holeR * HOLE_RING)
+        return (flat + shaped).any { gap(it, ring) < 0.01f }
     }
 
-    private fun generate(stage: Int, attempt: Int): LevelSpec {
+    /** Cuántas barras (tablones horizontales o inclinados) lleva un stage. */
+    fun barsFor(stage: Int) = when {
+        stage < 2 -> 0
+        stage < 4 -> 1
+        stage < FIRST_THIRD_BAR_STAGE -> 2
+        else -> 3
+    }
+
+    /**
+     * Disposición candidata número [attempt] del stage.
+     *
+     * Qué elementos lleva lo decide el stage, para que las novedades lleguen de una en una:
+     * tablones desde el 2, inclinados desde el [FIRST_SLOPE_STAGE], clavijas desde el
+     * [FIRST_PEG_STAGE], viento desde el [FIRST_WIND_STAGE] y una tercera barra desde el
+     * [FIRST_THIRD_BAR_STAGE].
+     *
+     * Cómo de exigentes son lo decide [intensity], de 0 a 1: con más intensidad el agujero es más
+     * pequeño, está más alto (más lejos) y más hacia un lado; las barras son más anchas y están
+     * más cerca de la línea de tiro directa; y el viento sopla más fuerte.
+     */
+    internal fun candidate(stage: Int, attempt: Int, intensity: Float): LevelSpec {
         val rnd = Random(stage * 7919 + LAYOUT_VERSION + attempt * 1_000_003)
         fun range(a: Float, b: Float) = a + rnd.nextFloat() * (b - a)
+        fun sign() = if (rnd.nextBoolean()) 1f else -1f
+        val x = intensity
 
-        // u en 0.25..0.75 para que se vea también en pantallas estrechas (que recortan los lados)
-        val holeU = range(0.25f, 0.75f)
-        val holeV = range(0.22f, 0.42f)
-        val holeR = (0.085f - 0.002f * (stage - 1)).coerceAtLeast(0.06f)
+        // u dentro de 0.18..0.82 para que se vea también en pantallas estrechas (recortan los lados)
+        val holeR = MAX_HOLE_R - (MAX_HOLE_R - MIN_HOLE_R) * x
+        val holeU = 0.5f + sign() * range(0.10f * x, 0.20f + 0.12f * x)
+        val holeV = range(0.30f - 0.10f * x, 0.42f - 0.08f * x)
 
-        val obstacles = mutableListOf<NRect>()
-        // Tablones entre el objetivo y el mostrador; u en 0.12..0.88: las pantallas 20:9 recortan ~10 % por lado
-        if (stage >= 2) {
-            val w = range(0.22f, 0.32f)
-            obstacles += NRect(range(0.12f, 0.88f - w), range(holeV + 0.12f, 0.55f), w, 0.022f)
+        /** Por dónde pasa (u) la línea recta de la salida al agujero a la altura [v]. */
+        fun lineU(v: Float) = START_U + (holeU - START_U) * (START_V - v) / (START_V - holeV)
+
+        /** Centro (u) de una barra a la altura [v]: más cerca de la línea de tiro cuanta más intensidad. */
+        fun centerU(v: Float) = lineU(v) + range(-1f, 1f) * (0.40f - 0.28f * x)
+
+        // Las barras se reparten en filas entre el objetivo y el mostrador, una por fila, para
+        // que no se pisen entre ellas
+        val bars = barsFor(stage)
+        val top = holeV + 0.12f
+        val row = (0.66f - top) / bars.coerceAtLeast(1)
+        val planks = mutableListOf<NRect>()
+        val slopes = mutableListOf<NSlope>()
+        for (i in 0 until bars) {
+            val inclined = when {
+                stage < FIRST_SLOPE_STAGE -> false
+                stage < FIRST_PEG_STAGE -> i == 0 // la novedad, bien a la vista: la barra de arriba
+                else -> rnd.nextFloat() < 0.4f
+            }
+            val v = top + i * row + range(0f, row - PLANK_H - 2 * MIN_PLANK_GAP)
+            if (inclined) {
+                val half = (range(0.14f, 0.20f) + 0.06f * x) / 2
+                // Inclinación entre 12° y 40°, sin salirse mucho de su fila. Con menos de 12° el
+                // viento más fuerte (MAX_WIND) podría sostener la bola encima sin que ruede
+                val fit = Math.toDegrees(asin((row / 2 / (half * World.FRAME_ASPECT)).coerceAtMost(1f)).toDouble()).toFloat()
+                val angle = sign() * range(12f, fit.coerceIn(14f, 40f)) * PI.toFloat() / 180f
+                val du = cos(angle) * half
+                val dv = sin(angle) * half * World.FRAME_ASPECT
+                val cv = v + PLANK_H / 2
+                val cu = centerU(cv).coerceIn(SIDE_MARGIN + du, 1f - SIDE_MARGIN - du)
+                slopes += NSlope(cu - du, cv - dv, cu + du, cv + dv, PLANK_H)
+            } else {
+                val w = range(0.20f, 0.28f) + 0.10f * x
+                planks += NRect((centerU(v) - w / 2).coerceIn(SIDE_MARGIN, 1f - SIDE_MARGIN - w), v, w, PLANK_H)
+            }
         }
-        if (stage >= 4) {
-            val w = range(0.18f, 0.26f)
-            obstacles += NRect(range(0.12f, 0.88f - w), range(0.56f, 0.64f), w, 0.022f)
+
+        // La primera clavija vigila el agujero, a poca distancia de él; las demás, por toda la pared
+        val pegs = mutableListOf<NPeg>()
+        val pegCount = when {
+            stage < FIRST_PEG_STAGE -> 0
+            stage < FIRST_WIND_STAGE -> 1
+            stage < 20 -> 1 + rnd.nextInt(2)
+            else -> 1 + rnd.nextInt(3)
         }
-        return LevelSpec(stage, holeU, holeV, holeR, obstacles)
+        repeat(pegCount) { i ->
+            pegs += if (i > 0) {
+                NPeg(range(SIDE_MARGIN, 1f - SIDE_MARGIN), range(0.20f, 0.62f), PEG_R)
+            } else {
+                val angle = range(0f, 2 * PI.toFloat())
+                val dist = holeR * HOLE_RING + PEG_R + range(0.03f, 0.10f)
+                NPeg(
+                    (holeU + cos(angle) * dist).coerceIn(SIDE_MARGIN, 1f - SIDE_MARGIN),
+                    (holeV + sin(angle) * dist * World.FRAME_ASPECT).coerceIn(0.17f, 0.62f),
+                    PEG_R,
+                )
+            }
+        }
+
+        val wind = if (stage < FIRST_WIND_STAGE) 0f else sign() * (range(0.03f, 0.05f) + (MAX_WIND - 0.05f) * x)
+        return LevelSpec(stage, holeU, holeV, holeR, planks, slopes, pegs, wind)
     }
 }
+
+/** Clavija en píxeles. */
+data class Peg(val center: Offset, val radius: Float)
+
+/** Tablón inclinado en píxeles: una cápsula, el segmento de [a] a [b] engordado [radius]. */
+data class Slope(val a: Offset, val b: Offset, val radius: Float)
 
 /**
  * Nivel colocado en una pantalla concreta, en píxeles. El marco 9:16 cubre la pantalla
@@ -105,6 +352,10 @@ data class World(
     val obstacles: List<Rect>,
     val gravity: Float,
     val maxLaunchSpeed: Float,
+    val slopes: List<Slope> = emptyList(),
+    val pegs: List<Peg> = emptyList(),
+    /** Aceleración lateral del viento, en px/frame²; positiva hacia la derecha. */
+    val wind: Float = 0f,
 ) {
     companion object {
         const val FRAME_ASPECT = 9f / 16f
@@ -122,6 +373,7 @@ data class World(
             fun at(u: Float, v: Float) = Offset(frame.left + u * frameW, frame.top + v * frameH)
             // Las constantes físicas se pensaron para un marco de 2400 px de alto
             val unit = frameH / 2400f
+            val gravity = 0.4f * unit
             return World(
                 screenW = screenW,
                 screenH = screenH,
@@ -133,8 +385,11 @@ data class World(
                 obstacles = level.obstacles.map {
                     Rect(at(it.u, it.v), at(it.u + it.w, it.v + it.h))
                 },
-                gravity = 0.4f * unit,
+                gravity = gravity,
                 maxLaunchSpeed = 55f * unit,
+                slopes = level.slopes.map { Slope(at(it.u1, it.v1), at(it.u2, it.v2), it.h * frameH / 2) },
+                pegs = level.pegs.map { Peg(at(it.u, it.v), it.r * frameW) },
+                wind = level.wind * gravity,
             )
         }
     }
@@ -142,11 +397,32 @@ data class World(
 
 enum class ShotResult { FLYING, HOLED, FELL }
 
-data class Ball(val pos: Offset, val vel: Offset)
+/**
+ * [frames] cuenta los frames que lleva el tiro en el aire y [stillFrames] los que lleva seguidos
+ * la bola prácticamente parada.
+ */
+data class Ball(val pos: Offset, val vel: Offset, val frames: Int = 0, val stillFrames: Int = 0)
 
 object Physics {
     /** Velocidad (px/frame) por cada px de arrastre del tirachinas. */
     const val DRAG_TO_VELOCITY = 0.15f
+
+    /**
+     * Un tiro que sigue en el aire tras estos frames (15 s) se da por perdido. Es una red de
+     * seguridad: sin ella, una bola que se quedara botando en un rincón bloquearía el juego.
+     */
+    const val MAX_SHOT_FRAMES = 900
+
+    /**
+     * Una bola puede quedarse posada encima de un tablón. Si pasa [REST_FRAMES] frames seguidos
+     * (0.75 s) más lenta que [REST_SPEED] veces la gravedad, el tiro se da por perdido sin esperar
+     * al límite de tiempo.
+     */
+    const val REST_FRAMES = 45
+    const val REST_SPEED = 4f
+
+    /** Parte de la velocidad de choque que conserva la bola al rebotar en un obstáculo. */
+    const val BOUNCE = 0.8f
 
     /** Velocidad de salida al soltar el tirachinas, limitada a [World.maxLaunchSpeed]. */
     fun launchVelocity(world: World, dragStart: Offset, dragEnd: Offset): Offset {
@@ -155,10 +431,45 @@ object Physics {
         return if (speed > world.maxLaunchSpeed) v * (world.maxLaunchSpeed / speed) else v
     }
 
+    private fun closestOnSegment(a: Offset, b: Offset, p: Offset): Offset {
+        val ab = b - a
+        val len2 = ab.x * ab.x + ab.y * ab.y
+        val t = if (len2 == 0f) 0f else (((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / len2).coerceIn(0f, 1f)
+        return a + ab * t
+    }
+
+    /**
+     * Choque de la bola con un obstáculo redondo: [center] es el punto del obstáculo más cercano
+     * a la bola y [minDist] la distancia a la que se tocan. Devuelve la bola fuera del obstáculo y
+     * rebotada según la dirección del contacto, o null si no se tocan.
+     *
+     * [accel] es la aceleración de la bola (viento y gravedad). Cuando empuja la bola contra el
+     * obstáculo (una bola que cae sobre él), la velocidad del choque se corrige: la bola avanza a
+     * saltos de un frame, así que al detectar el choque ya se ha hundido un poco y ha ganado una
+     * velocidad que en realidad no llevaba al tocar. Sin la corrección cada bote devolvería esa
+     * velocidad de más y una bola posada no llegaría a pararse nunca.
+     */
+    private fun bounceOff(pos: Offset, vel: Offset, center: Offset, minDist: Float, accel: Offset): Ball? {
+        val d = pos - center
+        val dist = d.getDistance()
+        if (dist >= minDist) return null
+        val n = if (dist > 0.0001f) d / dist else Offset(0f, -1f)
+        val into = -(vel.x * n.x + vel.y * n.y)       // velocidad hacia el obstáculo
+        if (into <= 0f) return Ball(center + n * minDist, vel) // ya se aleja
+        val push = -(accel.x * n.x + accel.y * n.y)   // aceleración hacia el obstáculo
+        val out = if (push <= 0f) -BOUNCE * into else {
+            val centered = into - push / 2
+            push / 2 - BOUNCE * sqrt((centered * centered - 2 * push * (minDist - dist)).coerceAtLeast(0f))
+        }
+        return Ball(center + n * minDist, vel + n * (into - out))
+    }
+
     /** Avanza un frame (~16 ms). El juego y los tests usan exactamente esta función. */
     fun step(world: World, ball: Ball): Pair<Ball, ShotResult> {
         var pos = ball.pos + ball.vel
-        var vel = ball.vel + Offset(0f, world.gravity)
+        val accel = Offset(world.wind, world.gravity)
+        var vel = ball.vel + accel
+        val frames = ball.frames + 1
         val r = world.ballRadius
 
         // Paredes laterales
@@ -168,24 +479,36 @@ object Physics {
             pos = pos.copy(x = world.screenW - r); vel = vel.copy(x = -vel.x * 0.7f)
         }
 
-        if (pos.y > world.screenH) return Ball(pos, vel) to ShotResult.FELL
+        if (pos.y > world.screenH) return Ball(pos, vel, frames) to ShotResult.FELL
 
         if (hypot(pos.x - world.hole.x, pos.y - world.hole.y) < world.holeRadius) {
-            return Ball(pos, vel) to ShotResult.HOLED
+            return Ball(pos, vel, frames) to ShotResult.HOLED
         }
 
-        // Obstáculos (simplificado: rebote vertical)
+        // Obstáculos: la bola rebota en la dirección del contacto. Un tablón horizontal es, igual
+        // que uno inclinado, un segmento engordado con las puntas redondas
         for (obs in world.obstacles) {
-            if (pos.x > obs.left && pos.x < obs.right && pos.y + r > obs.top && pos.y - r < obs.bottom) {
-                vel = vel.copy(y = -vel.y * 0.8f)
-                pos = pos.copy(y = if (vel.y < 0) obs.top - r else obs.bottom + r)
-            }
+            val radius = obs.height / 2
+            val mid = (obs.left + obs.right) / 2
+            val x = pos.x.coerceIn(minOf(obs.left + radius, mid), maxOf(obs.right - radius, mid))
+            bounceOff(pos, vel, Offset(x, (obs.top + obs.bottom) / 2), radius + r, accel)
+                ?.let { pos = it.pos; vel = it.vel }
         }
-        return Ball(pos, vel) to ShotResult.FLYING
+        for (peg in world.pegs) {
+            bounceOff(pos, vel, peg.center, peg.radius + r, accel)?.let { pos = it.pos; vel = it.vel }
+        }
+        for (slope in world.slopes) {
+            bounceOff(pos, vel, closestOnSegment(slope.a, slope.b, pos), slope.radius + r, accel)
+                ?.let { pos = it.pos; vel = it.vel }
+        }
+
+        val still = if (vel.getDistance() < REST_SPEED * world.gravity) ball.stillFrames + 1 else 0
+        val over = frames >= MAX_SHOT_FRAMES || still >= REST_FRAMES
+        return Ball(pos, vel, frames, still) to if (over) ShotResult.FELL else ShotResult.FLYING
     }
 
     /** Simula un lanzamiento completo desde la salida. */
-    fun simulate(world: World, launchVel: Offset, maxFrames: Int = 1500): ShotResult {
+    fun simulate(world: World, launchVel: Offset, maxFrames: Int = MAX_SHOT_FRAMES): ShotResult {
         var ball = Ball(world.start, launchVel)
         repeat(maxFrames) {
             val (next, result) = step(world, ball)

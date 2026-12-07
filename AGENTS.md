@@ -44,21 +44,22 @@ Todos viven en `app/src/test/java/com/example/`, un archivo por pieza de la apli
 
 | Código | Tests | Qué cubren |
 | --- | --- | --- |
-| `Game.kt` → `LevelManager`, checkpoints | `LevelManagerTest` | Rangos del agujero y los tablones, progresión, disposición fija de cada stage. |
+| `Game.kt` → `LevelManager`, checkpoints | `LevelManagerTest` | Zonas del agujero y de cada obstáculo, orden en que aparecen las novedades, solapes, búsqueda por intensidad, disposición fija de cada stage. |
+| `Difficulty.kt` | `DifficultyTest` | Medida de la dificultad, curva objetivo y que cada stage la sigue. |
 | `Game.kt` → `World` | `WorldTest` | Colocación del marco 9:16 en cada pantalla y escala de la física. |
-| `Game.kt` → `Physics` | `PhysicsTest` | Gravedad, rebotes, agujero, tirachinas, simulación. |
+| `Game.kt` → `Physics` | `PhysicsTest` | Gravedad, viento, rebotes en tablones, inclinados y clavijas, bola parada, agujero, tirachinas, simulación. |
 | `Game.kt` → `HoleCheck` | `HoleCheckTest` | Comprobación de que el agujero de la imagen está donde debe. |
-| Niveles completos | `LevelReachabilityTest` | Que todos los stages se pueden ganar en varias pantallas. |
+| Niveles completos | `LevelReachabilityTest` | Que todos los stages se pueden ganar en varias pantallas y que los tiros terminan. |
 | `BackgroundPrompts.kt` | `BackgroundPromptsTest` | Prompts, cajas, temas sin personas ni animales, combinaciones sin repetir. |
 | `GenerationChain.kt` | `GenerationChainTest` | Orden de proveedores, reintentos y fallback, con proveedores falsos. |
 | `AiBackground.kt` | `AiBackgroundFallbackTest` | Peticiones HTTP reales contra un servidor falso, errores de las APIs, caché. |
-| `MainActivity.kt` | `EncholocarAppTest` (incluye `EncholocarAppBackgroundTest` y `MainActivityTest`) | Interfaz: HUD, intentos, game over, checkpoints, pasar de nivel, estado del fondo. |
+| `MainActivity.kt` | `EncholocarAppTest` (incluye `EncholocarAppBackgroundTest` y `MainActivityTest`) | Interfaz: HUD, viento, intentos, game over, checkpoints, pasar de nivel, estado del fondo, modo dev. |
 
 Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `Test`.
 
 ## Convenciones
 
-- **Lógica sin Android.** Las reglas del juego (`Game.kt`, `BackgroundPrompts.kt`,
+- **Lógica sin Android.** Las reglas del juego (`Game.kt`, `Difficulty.kt`, `BackgroundPrompts.kt`,
   `GenerationChain.kt`) no dependen de Android y se prueban con JUnit puro, que es rápido. La
   lógica nueva va ahí siempre que se pueda; los composables solo pintan y recogen gestos.
 - **Nunca se llama a las APIs reales en un test.** Cuestan dinero y hacen el test inestable. La red
@@ -81,10 +82,21 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   pueden tener fondo generado. Los fondos en caché están pintados para una disposición concreta.
   Actualiza los valores fijados en `LevelManagerTest`. Subirlo descarta todos los fondos ya
   generados (y pagados): consúltalo antes con el dueño del proyecto.
-- **Niveles sin solapes.** `levelFor` descarta y regenera la disposición si `hasOverlaps` detecta
-  elementos encimados. Si añades un tipo de elemento nuevo, inclúyelo en esa comprobación. El
-  primer intento usa la semilla original, de modo que una regla nueva solo cambia los stages que
-  la incumplen (`regenerar solo cambia los niveles que salian mal` vigila cuáles).
+- **La dificultad se mide, no se supone.** `levelFor` genera candidatas, mide qué parte de los
+  tiros entra (`Difficulty.measure`) y sube o baja la intensidad hasta acercarse a
+  `Difficulty.targetEase(stage)`. Para cambiar lo difícil que es el juego se toca esa curva
+  (`START_EASE`, `FLOOR_EASE`, `HALF_LIFE`), no los rangos del generador. `DifficultyTest` vigila
+  que cada stage quede cerca de su objetivo.
+- **Niveles sin solapes ni rincones.** `levelFor` descarta las candidatas en las que `hasOverlaps`
+  detecta elementos encimados o tan juntos que la bola se quedaría encajada. Si añades un tipo de
+  elemento nuevo, inclúyelo en esa comprobación, en el boceto (`AiBackground.sketchBitmap`), en
+  `BackgroundPrompts.elementsFor` y en el dibujo de `MainActivity`.
+- **Todo tiro termina.** Una bola parada o que lleva 15 s en el aire pierde el intento
+  (`Physics.REST_FRAMES`, `MAX_SHOT_FRAMES`). `casi ningun tiro llega al limite de tiempo` vigila
+  que el generador no deje rincones donde la bola se quede botando.
+- **Modo dev.** Con `DEV_MODE=true` en `.env` (o el extra `--ez dev true`), los builds debug no
+  generan fondos: muestran el boceto del nivel. Úsalo mientras cambias niveles o física; al
+  terminar, sube `LAYOUT_VERSION` o `PROMPT_VERSION` si toca.
 - **`AiBackground.PROMPT_VERSION`**: súbelo siempre que cambien los prompts o el boceto, para que
   los fondos viejos no se reutilicen.
 - **Listas de temas** (`BOOTHS`, `MURALS`, `LIGHTS`): sus tamaños deben ser coprimos entre sí para

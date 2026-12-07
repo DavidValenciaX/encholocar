@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -44,6 +45,18 @@ const val CHECKPOINT_INTERVAL = 5
 /** Stage de checkpoint al que se vuelve tras un game over: 1, 6, 11, ... */
 fun checkpointFor(stage: Int) = ((stage - 1) / CHECKPOINT_INTERVAL) * CHECKPOINT_INTERVAL + 1
 
+const val DEV_MODE_STATUS = "🛠️ Modo dev: boceto del nivel, sin IA"
+
+/**
+ * ¿Arranca la app en modo dev? En modo dev no se genera ninguna imagen: cada nivel se ve con su
+ * boceto, para trabajar en la estructura de los niveles sin esperar ni gastar saldo.
+ *
+ * Solo existe en builds debug. [flag] es DEV_MODE del .env y [extra] el extra "dev" del intent,
+ * que manda si viene.
+ */
+fun devModeFor(debug: Boolean, flag: String, extra: Boolean?): Boolean =
+    debug && (extra ?: flag.trim().equals("true", ignoreCase = true))
+
 /** Los avisos siempre en el hilo principal, se llame desde donde se llame (un Toast lo exige). */
 private suspend fun toast(context: Context, text: String, duration: Int = Toast.LENGTH_LONG) =
     withContext(Dispatchers.Main.immediate) { Toast.makeText(context, text, duration).show() }
@@ -52,20 +65,24 @@ class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
-    // Solo en debug: empezar en otro stage y/o saltar FLUX 3 para probar Gemini (el de reserva), p. ej.
-    //   adb shell am start -n com.example/.MainActivity --ei stage 4 --ei skipModels 1
+    // Solo en debug: empezar en otro stage, saltar FLUX 3 para probar Gemini (el de reserva) y/o
+    // forzar el modo dev (true: bocetos sin IA; false: fondos con IA), p. ej.
+    //   adb shell am start -n com.example/.MainActivity --ei stage 4 --ei skipModels 1 --ez dev false
     val startStage = if (BuildConfig.DEBUG) intent.getIntExtra("stage", 1).coerceAtLeast(1) else 1
     if (BuildConfig.DEBUG) AiBackground.debugSkipProviders = intent.getIntExtra("skipModels", 0)
+    val devExtra = if (intent.hasExtra("dev")) intent.getBooleanExtra("dev", false) else null
+    val devMode = devModeFor(BuildConfig.DEBUG, BuildConfig.DEV_MODE, devExtra)
     setContent {
       MyApplicationTheme {
-        EncholocarApp(startStage)
+        EncholocarApp(startStage, devMode)
       }
     }
   }
 }
 
+/** [devMode]: no genera fondos; muestra el boceto de cada nivel, su dificultad medida y botones para saltar de stage. */
 @Composable
-fun EncholocarApp(startStage: Int = 1) {
+fun EncholocarApp(startStage: Int = 1, devMode: Boolean = false) {
     val context = LocalContext.current
     var screenW by remember { mutableFloatStateOf(1000f) }
     var screenH by remember { mutableFloatStateOf(2000f) }
@@ -76,13 +93,11 @@ fun EncholocarApp(startStage: Int = 1) {
     // Mayor checkpoint ya anunciado, para no repetir el aviso al reiniciar en él
     var lastCheckpointToast by remember { mutableIntStateOf(1) }
     // Nivel fijo del stage, colocado en la pantalla actual
-    val world = remember(stage, screenW, screenH) {
-        World.of(LevelManager.levelFor(stage), screenW, screenH)
-    }
+    val level = remember(stage) { LevelManager.levelFor(stage) }
+    val world = remember(level, screenW, screenH) { World.of(level, screenW, screenH) }
     var gameState by remember { mutableStateOf(GameState.WAITING) }
-    
-    var ballPos by remember { mutableStateOf(Offset(500f, 1800f)) }
-    var ballVel by remember { mutableStateOf(Offset.Zero) }
+
+    var ball by remember { mutableStateOf(Ball(Offset(500f, 1800f), Offset.Zero)) }
     var dragStart by remember { mutableStateOf(Offset.Zero) }
     var dragEnd by remember { mutableStateOf(Offset.Zero) }
     var attemptsLeft by remember { mutableIntStateOf(3) }
@@ -90,13 +105,18 @@ fun EncholocarApp(startStage: Int = 1) {
     var bgStatus by remember { mutableStateOf<String?>(null) }
     // Un stage es "virgen" si nadie le ha generado fondo todavía
     var isVirginStage by remember { mutableStateOf(false) }
+    // Solo en modo dev: dificultad medida del nivel
+    var devInfo by remember { mutableStateOf<String?>(null) }
 
+    // Calcular un nivel lleva su tiempo (hay que medirlo): el siguiente se prepara mientras se juega este
+    LaunchedEffect(stage) {
+        withContext(Dispatchers.Default) { LevelManager.levelFor(stage + 1) }
+    }
 
     // Inicializar nivel
     LaunchedEffect(stage, runId, screenW, screenH) {
         if (screenW > 0) {
-            ballPos = world.start
-            ballVel = Offset.Zero
+            ball = Ball(world.start, Offset.Zero)
             gameState = GameState.WAITING
             attemptsLeft = 3
             if (stage == checkpointFor(stage) && stage > lastCheckpointToast) {
@@ -108,9 +128,18 @@ fun EncholocarApp(startStage: Int = 1) {
 
     // Fondo IA: si ya existe se reutiliza (stage descubierto); si no, el stage es virgen y se
     // genera con Gemini una sola vez. Solo depende del stage: reiniciar el mismo stage no lo repite.
-    LaunchedEffect(stage) {
+    // En modo dev no se toca la caché ni se llama a ningún modelo: el fondo es el boceto del nivel.
+    LaunchedEffect(stage, devMode) {
         background = null
         bgStatus = null
+        devInfo = null
+        if (devMode) {
+            isVirginStage = false
+            background = AiBackground.sketch(level)
+            bgStatus = DEV_MODE_STATUS
+            devInfo = withContext(Dispatchers.Default) { Difficulty.summary(level) }
+            return@LaunchedEffect
+        }
         background = AiBackground.loadCached(context, stage)
         isVirginStage = background == null
         if (!isVirginStage) {
@@ -120,7 +149,7 @@ fun EncholocarApp(startStage: Int = 1) {
         toast(context, "🌟 ¡Nivel $stage VIRGEN! Generando fondo con IA...")
         bgStatus = "🌟 Nivel Virgen - Fondo IA Generándose..."
         try {
-            background = AiBackground.generate(context, LevelManager.levelFor(stage))
+            background = AiBackground.generate(context, level)
             bgStatus = "🌟 Fondo IA generado"
         } catch (e: CancellationException) {
             throw e
@@ -136,9 +165,8 @@ fun EncholocarApp(startStage: Int = 1) {
             while (isActive && gameState == GameState.MOVING) {
                 delay(16L) // ~60fps
                 
-                val (ball, result) = Physics.step(world, Ball(ballPos, ballVel))
-                ballPos = ball.pos
-                ballVel = ball.vel
+                val (next, result) = Physics.step(world, ball)
+                ball = next
                 when (result) {
                     ShotResult.HOLED -> gameState = GameState.LEVEL_CLEARED
                     ShotResult.FELL -> {
@@ -146,8 +174,7 @@ fun EncholocarApp(startStage: Int = 1) {
                         if (attemptsLeft <= 0) {
                             gameState = GameState.GAME_OVER
                         } else {
-                            ballPos = world.start
-                            ballVel = Offset.Zero
+                            ball = Ball(world.start, Offset.Zero)
                             gameState = GameState.WAITING
                         }
                     }
@@ -173,10 +200,10 @@ fun EncholocarApp(startStage: Int = 1) {
                 detectDragGestures(
                     onDragStart = { offset ->
                         if (gameState == GameState.WAITING) {
-                            val distToBall = hypot(offset.x - ballPos.x, offset.y - ballPos.y)
+                            val distToBall = hypot(offset.x - ball.pos.x, offset.y - ball.pos.y)
                             if (distToBall < world.ballRadius * 3) {
                                 gameState = GameState.AIMING
-                                dragStart = ballPos
+                                dragStart = ball.pos
                                 dragEnd = offset
                             }
                         }
@@ -189,7 +216,7 @@ fun EncholocarApp(startStage: Int = 1) {
                     onDragEnd = {
                         if (gameState == GameState.AIMING) {
                             // Sling-shot (tirachinas)
-                            ballVel = Physics.launchVelocity(world, dragStart, dragEnd)
+                            ball = Ball(dragStart, Physics.launchVelocity(world, dragStart, dragEnd))
                             gameState = GameState.MOVING
                         }
                     }
@@ -208,7 +235,7 @@ fun EncholocarApp(startStage: Int = 1) {
             }
 
             if (background != null) {
-                // El agujero y los tablones ya están en la imagen: solo se marca la zona de acierto
+                // El agujero y los obstáculos ya están en la imagen: solo se marca dónde choca la bola
                 drawCircle(
                     color = Color.White.copy(alpha = 0.6f), radius = world.holeRadius, center = world.hole,
                     style = Stroke(width = 4f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 14f)))
@@ -217,12 +244,25 @@ fun EncholocarApp(startStage: Int = 1) {
                     drawRect(color = Color.White.copy(alpha = 0.35f), topLeft = it.topLeft, size = it.size,
                         style = Stroke(width = 3f))
                 }
+                world.slopes.forEach {
+                    drawLine(color = Color.White.copy(alpha = 0.25f), start = it.a, end = it.b,
+                        strokeWidth = it.radius * 2, cap = StrokeCap.Round)
+                }
+                world.pegs.forEach {
+                    drawCircle(color = Color.White.copy(alpha = 0.35f), radius = it.radius, center = it.center,
+                        style = Stroke(width = 3f))
+                }
             } else {
                 drawCircle(color = Color.Black, radius = world.holeRadius, center = world.hole)
                 drawCircle(color = Color.Gray, radius = world.holeRadius, center = world.hole, style = Stroke(width = 4f))
                 world.obstacles.forEach {
                     drawRect(color = Color(0xFFE74C3C), topLeft = it.topLeft, size = it.size)
                 }
+                world.slopes.forEach {
+                    drawLine(color = Color(0xFFE74C3C), start = it.a, end = it.b,
+                        strokeWidth = it.radius * 2, cap = StrokeCap.Round)
+                }
+                world.pegs.forEach { drawCircle(color = Color(0xFFE74C3C), radius = it.radius, center = it.center) }
             }
 
             // Vector de Apuntado (Guía visual Sling-shot)
@@ -238,7 +278,7 @@ fun EncholocarApp(startStage: Int = 1) {
             }
             
             // Dibujar Bola
-            drawCircle(color = Color(0xFFF1C40F), radius = world.ballRadius, center = ballPos)
+            drawCircle(color = Color(0xFFF1C40F), radius = world.ballRadius, center = ball.pos)
         }
         
         // UI Overlay
@@ -248,9 +288,22 @@ fun EncholocarApp(startStage: Int = 1) {
             Text("Stage: $stage", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
             Text("Intentos: $attemptsLeft", color = Color.LightGray, fontSize = 18.sp)
             Text("Checkpoint: Stage ${checkpointFor(stage)}", color = Color.LightGray, fontSize = 14.sp)
+            windLabel(level.wind)?.let { Text(it, color = Color(0xFF7FDBFF), fontSize = 18.sp, fontWeight = FontWeight.Bold) }
             bgStatus?.let {
                 val isError = it.startsWith("⚠️")
                 Text(it, color = if (isError) Color(0xFFE74C3C) else Color(0xFF2ECC71), fontSize = 14.sp)
+            }
+        }
+
+        // Panel del modo dev, abajo: ahí no tapa el agujero ni los obstáculos
+        if (devMode) {
+            Column(modifier = Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 24.dp)) {
+                devInfo?.let { Text(it, color = Color.White, fontSize = 14.sp) }
+                // Para repasar la estructura de los niveles sin tener que ganarlos
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { stage-- }, enabled = stage > 1) { Text("◀ Stage") }
+                    Button(onClick = { stage++ }) { Text("Stage ▶") }
+                }
             }
         }
         

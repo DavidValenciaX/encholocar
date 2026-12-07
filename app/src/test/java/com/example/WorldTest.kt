@@ -136,4 +136,73 @@ class WorldTest {
         }
         assertTrue("la comparación debe incluir tiros que entran ($holed de $compared)", holed > 0)
     }
+
+    private val shaped = level.copy(
+        slopes = listOf(NSlope(u1 = 0.3f, v1 = 0.5f, u2 = 0.5f, v2 = 0.55f, h = 0.02f)),
+        pegs = listOf(NPeg(u = 0.6f, v = 0.3f, r = 0.02f)),
+        wind = 0.1f,
+    )
+
+    @Test
+    fun `tablones inclinados y clavijas se colocan con las coordenadas del marco`() {
+        val world = World.of(shaped, 1080f, 2400f) // marco 1350x2400 desde x = -135
+
+        val slope = world.slopes.single()
+        assertEquals(Offset(-135f + 0.3f * 1350f, 0.5f * 2400f), slope.a)
+        assertEquals(Offset(-135f + 0.5f * 1350f, 0.55f * 2400f), slope.b)
+        assertEquals("medio grosor = fracción del ALTO del marco", 0.02f * 2400f / 2, slope.radius, 0.01f)
+
+        val peg = world.pegs.single()
+        assertEquals(Offset(-135f + 0.6f * 1350f, 0.3f * 2400f), peg.center)
+        assertEquals("radio = fracción del ANCHO del marco", 0.02f * 1350f, peg.radius, 0.01f)
+    }
+
+    @Test
+    fun `un nivel sin formas nuevas ni viento da un mundo sin ellas`() {
+        val world = World.of(level, 1080f, 2400f)
+        assertTrue(world.slopes.isEmpty() && world.pegs.isEmpty())
+        assertEquals(0f, world.wind, 0f)
+    }
+
+    @Test
+    fun `el viento es una fraccion de la gravedad y escala con ella`() {
+        val big = World.of(shaped, 1080f, 2400f)
+        val small = World.of(shaped, 540f, 1200f)
+
+        assertEquals(0.1f * big.gravity, big.wind, 0.0001f)
+        assertEquals(big.wind / 2, small.wind, 0.0001f)
+        assertEquals(-big.wind, World.of(shaped.copy(wind = -0.1f), 1080f, 2400f).wind, 0.0001f)
+        // Y las formas nuevas también escalan
+        assertEquals(big.pegs.single().radius / 2, small.pegs.single().radius, 0.001f)
+        assertEquals(big.slopes.single().radius / 2, small.slopes.single().radius, 0.001f)
+    }
+
+    @Test
+    fun `el radio de la bola es la fraccion del ancho del marco que usa el generador`() {
+        for ((w, h) in listOf(1080f to 2400f, 1536f to 2048f, 720f to 1600f)) {
+            val world = World.of(level, w, h)
+            assertEquals(LevelManager.BALL_R, world.ballRadius / world.frame.width, 0.00001f)
+        }
+    }
+
+    @Test
+    fun `el mismo tiro da el mismo resultado en dos resoluciones tambien con formas nuevas y viento`() {
+        var holed = 0
+        for (stage in listOf(9, 14, 22)) {
+            val spec = LevelManager.levelFor(stage)
+            val big = World.of(spec, 1440f, 3200f)
+            val small = World.of(spec, 720f, 1600f)
+            for (angle in 20..160 step 4) for (power in 10..20) {
+                val rad = angle * PI / 180
+                fun shot(w: World) = Offset(
+                    (cos(rad) * w.maxLaunchSpeed * power / 20f).toFloat(),
+                    (-sin(rad) * w.maxLaunchSpeed * power / 20f).toFloat(),
+                )
+                val a = Physics.simulate(big, shot(big))
+                assertEquals("stage $stage, $angle°, fuerza $power/20", a, Physics.simulate(small, shot(small)))
+                if (a == ShotResult.HOLED) holed++
+            }
+        }
+        assertTrue("la comparación debe incluir tiros que entran", holed > 0)
+    }
 }

@@ -108,7 +108,10 @@ object BackgroundPrompts {
         (v1 * 1000).roundToInt(), (u1 * 1000).roundToInt(),
     ).map { it.coerceIn(0, 1000) }
 
-    /** Elementos del nivel con sus cajas, en el formato de FLUX 3. */
+    /**
+     * Elementos del nivel con sus cajas, en el formato de FLUX 3: pared, agujero, tablones
+     * horizontales (plank), tablones inclinados (ramp), clavijas (peg) y mostrador.
+     */
     fun elementsFor(level: LevelSpec): List<Element> {
         // holeR es fracción del ancho; en un marco 9:16 ocupa menos fracción del alto
         val rv = level.holeR * World.FRAME_ASPECT
@@ -129,6 +132,23 @@ object BackgroundPrompts {
                 "a short, separate horizontal wooden plank floating in front of the wall, both ends " +
                     "visible, exactly this length and thickness, nothing resting on it")
         }
+        level.slopes.forEachIndexed { i, s ->
+            val hv = s.h / 2                         // medio grosor, en alto y en ancho del marco
+            val hu = hv / World.FRAME_ASPECT
+            // v crece hacia abajo: si v2 > v1 el tablón baja de izquierda a derecha
+            val (from, to) = if ((s.v2 > s.v1) == (s.u2 > s.u1)) "top-left" to "bottom-right" else "bottom-left" to "top-right"
+            elements += Element("ramp_${i + 1}",
+                box(minOf(s.u1, s.u2) - hu, minOf(s.v1, s.v2) - hv, maxOf(s.u1, s.u2) + hu, maxOf(s.v1, s.v2) + hv),
+                "a short, separate wooden plank with rounded ends floating in front of the wall, " +
+                    "tilted: one straight board running from the $from corner of this box to its " +
+                    "$to corner, exactly this length, angle and thickness, nothing resting on it")
+        }
+        level.pegs.forEachIndexed { i, p ->
+            val rv = p.r * World.FRAME_ASPECT
+            elements += Element("peg_${i + 1}", box(p.u - p.r, p.v - rv, p.u + p.r, p.v + rv),
+                "a round wooden peg, a smooth knob sticking straight out of the wall, seen from " +
+                    "the front as a disc filling this box exactly; it is solid wood, not a hole")
+        }
         elements += Element("counter_1", box(0f, LevelManager.COUNTER_V, 1f, 1f),
             "plain wooden counter seen from the player's side, empty")
         return elements
@@ -145,12 +165,19 @@ object BackgroundPrompts {
             "In front of the wall float exactly $n short wooden plank(s)" +
                 (1..n).joinToString("") { " <plank_$it>" } +
                 " and no other planks or shelves crossing the wall. "
+        fun tags(prefix: String, count: Int) = (1..count).joinToString("") { " <${prefix}_$it>" }
+        val ramps = if (level.slopes.isEmpty()) "" else
+            "There are also exactly ${level.slopes.size} tilted wooden plank(s)" + tags("ramp", level.slopes.size) +
+                ", each a straight board with rounded ends at exactly the angle shown, and no other tilted boards. "
+        val pegs = if (level.pegs.isEmpty()) "" else
+            "Exactly ${level.pegs.size} round wooden peg(s)" + tags("peg", level.pegs.size) +
+                " stick out of the wall, and no other pegs or knobs. "
         val caption = "In <ref_image_0>, turn this rough color sketch into a finished image keeping " +
             "every element exactly where it is: photorealistic, highly detailed first-person POV " +
             "of a carnival \"ball toss\" game, ${themeFor(level.stage).booth}. " +
             "The player stands at the counter <counter_1> looking at the back wall <wall_1>. " +
             "The wall has exactly one target, the round black hole <hole_1>; there are no other " +
-            "holes, openings or targets anywhere. " + planks +
+            "holes, openings or targets anywhere. " + planks + ramps + pegs +
             "The whole wall is one painted mural: ${themeFor(level.stage).mural}. It is a landscape " +
             "without any people, faces, characters or animals, and nothing in it is repeated. " +
             "Prizes and lights only at the sides. No people in front of the booth, no balls " +
@@ -174,6 +201,13 @@ object BackgroundPrompts {
             "Each light-tan horizontal bar is a short, separate wooden plank floating in front of " +
                 "the wall: keep every one at exactly its position, length and thickness, with both " +
                 "ends visible; it must not extend into a full-width shelf, and nothing rests on it. "
+        val slopes = if (level.slopes.isEmpty()) "" else
+            "Each light-tan slanted bar with rounded ends is a separate wooden plank tilted at " +
+                "exactly that angle: keep its position, angle, length and thickness, with nothing " +
+                "resting on it. "
+        val pegs = if (level.pegs.isEmpty()) "" else
+            "Each small light-tan disc is a round wooden peg sticking out of the wall: keep " +
+                "every one at exactly its position and size, as solid wood and never as a hole. "
         return "Turn this rough color sketch into a finished, photorealistic, highly detailed " +
             "image while keeping its composition EXACTLY: every element must stay in the same " +
             "place and size as in the sketch. " +
@@ -185,13 +219,15 @@ object BackgroundPrompts {
             "The black disk with the red ring is the one and only target: render it as a dark round " +
             "hole cut through the painted board at EXACTLY that position and size. Do not move it, " +
             "do not add other holes or targets. " +
-            obstacles +
+            obstacles + slopes + pegs +
             "Add booth details at the sides (prizes, lights, decorations) without " +
             "covering the target. No balls anywhere, no hands, no readable text or numbers. " +
             "Exact layout, as boxes [ymin, xmin, ymax, xmax] on a 0-1000 grid of the image: " +
             elementsFor(level).joinToString("; ") { "${it.id} ${it.box}: ${it.desc}" } + ". " +
             "These boxes are only instructions: never draw boxes, outlines, labels or coordinates. " +
             "Besides hole_1 there must be no other hole or opening, and besides the listed planks " +
-            "no other plank or shelf may cross the wall."
+            "no other plank or shelf may cross the wall." +
+            if (level.slopes.isEmpty() && level.pegs.isEmpty()) "" else
+                " Besides the listed ramps and pegs there must be no other tilted board, peg or knob."
     }
 }

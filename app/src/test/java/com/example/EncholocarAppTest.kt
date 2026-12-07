@@ -8,6 +8,8 @@ import android.graphics.Color
 import android.graphics.Paint
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -25,6 +27,7 @@ import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -86,7 +89,10 @@ private fun ComposeTestRule.weakShot(world: World) = shoot(world, Offset(0f, -wo
  * Un tiro que entra, cuyos vecinos (algo más de ángulo o de fuerza) también entran y cuyo
  * arrastre cabe en la pantalla (el dedo no puede salirse por abajo).
  */
-private fun robustWinningShot(world: World): Offset {
+private fun robustWinningShot(world: World): Offset =
+    robustWinningShotOrNull(world) ?: error("no hay ningún tiro ganador con margen")
+
+private fun robustWinningShotOrNull(world: World): Offset? {
     fun vel(angle: Int, frac: Float): Offset {
         val rad = angle * PI / 180
         val speed = world.maxLaunchSpeed * frac
@@ -100,7 +106,7 @@ private fun robustWinningShot(world: World): Offset {
         val robust = fits && (-2..2).all { da -> (-2..2).all { df -> wins(angle + da, frac + df * 0.02f) } }
         if (robust) return vel(angle, frac)
     }
-    error("no hay ningún tiro ganador con margen")
+    return null
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -116,8 +122,8 @@ class EncholocarAppTest {
         AiBackground.config = AiBackground.Config()
     }
 
-    private fun launch(startStage: Int = 1) =
-        rule.setContent { MyApplicationTheme { EncholocarApp(startStage) } }
+    private fun launch(startStage: Int = 1, devMode: Boolean = false) =
+        rule.setContent { MyApplicationTheme { EncholocarApp(startStage, devMode) } }
 
     @Test
     fun `al abrir muestra el stage 1 con 3 intentos y su checkpoint`() {
@@ -251,6 +257,115 @@ class EncholocarAppTest {
         rule.waitUntil(20_000) { ShadowToast.showedToast("🚩 ¡Checkpoint alcanzado! Stage 6") }
         rule.onNodeWithText("Checkpoint: Stage 6").assertIsDisplayed()
     }
+
+    @Test
+    fun `un stage con viento lo indica en el marcador`() {
+        val windy = LevelManager.FIRST_WIND_STAGE
+        launch(startStage = windy)
+
+        rule.onNodeWithText(windLabel(LevelManager.levelFor(windy).wind)!!).assertIsDisplayed()
+    }
+
+    @Test
+    fun `el stage 1 no muestra viento`() {
+        launch()
+
+        rule.onNodeWithText("Stage: 1").assertIsDisplayed()
+        rule.onNodeWithText("Viento", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `un nivel con tablon inclinado, clavija y viento se juega y se gana`() {
+        // El primer stage que lleva de todo y tiene un tiro con margen en la pantalla del test
+        // (411x914 dp a densidad 3)
+        val stage = (LevelManager.FIRST_WIND_STAGE..60).first {
+            val level = LevelManager.levelFor(it)
+            level.slopes.isNotEmpty() && level.pegs.isNotEmpty() && level.wind != 0f &&
+                robustWinningShotOrNull(World.of(level, 1233f, 2742f)) != null
+        }
+        launch(startStage = stage)
+        val world = rule.worldFor(stage)
+        assertEquals("la pantalla del test no es la que se supuso al elegir el stage", 1233f, world.screenW, 0f)
+        assertEquals(2742f, world.screenH, 0f)
+        assertEquals(1, world.slopes.size.coerceAtMost(1))
+        assertTrue(world.pegs.isNotEmpty() && world.wind != 0f)
+
+        rule.weakShot(world)
+        rule.waitForText("Intentos: 2")
+        rule.shoot(world, robustWinningShot(world))
+        rule.waitForText("¡ENCHOLOCADO!")
+    }
+
+    @Test
+    fun `fuera del modo dev no hay botones para saltar de stage ni datos de dificultad`() {
+        launch()
+
+        rule.waitForText("⚠️ Error al generar fondo", substring = true)
+        rule.onNodeWithText("Stage ▶").assertDoesNotExist()
+        rule.onNodeWithText("◀ Stage").assertDoesNotExist()
+        rule.onNodeWithText("Entra el", substring = true).assertDoesNotExist()
+        rule.onNodeWithText(DEV_MODE_STATUS).assertDoesNotExist()
+    }
+
+    @Test
+    fun `en modo dev se ve el boceto con la dificultad medida, sin intentar generar el fondo`() {
+        launch(devMode = true)
+
+        rule.waitForText(DEV_MODE_STATUS)
+        rule.waitForText(Difficulty.summary(LevelManager.levelFor(1)))
+        // Sin claves, intentar generar habría dejado el aviso de error
+        rule.onNodeWithText("⚠️", substring = true).assertDoesNotExist()
+        assertFalse(ShadowToast.showedToast("🌟 ¡Nivel 1 VIRGEN! Generando fondo con IA..."))
+    }
+
+    @Test
+    fun `en modo dev se salta de stage adelante y atras sin tener que ganar`() {
+        launch(devMode = true)
+        rule.waitForText(DEV_MODE_STATUS)
+        rule.onNodeWithText("◀ Stage").assertIsNotEnabled() // no hay stage 0
+
+        rule.onNodeWithText("Stage ▶").performClick()
+        rule.waitForText("Stage: 2")
+        rule.onNodeWithText("Stage ▶").performClick()
+        rule.waitForText("Stage: 3")
+        rule.waitForText(Difficulty.summary(LevelManager.levelFor(3)))
+        rule.onNodeWithText("Intentos: 3").assertIsDisplayed()
+
+        rule.onNodeWithText("◀ Stage").assertIsEnabled().performClick()
+        rule.waitForText("Stage: 2")
+        rule.onNodeWithText(DEV_MODE_STATUS).assertIsDisplayed()
+    }
+
+    @Test
+    fun `en modo dev se juega igual - se falla, se gana y se pasa de nivel`() {
+        launch(devMode = true)
+        rule.waitForText(DEV_MODE_STATUS)
+        val world = rule.worldFor(1)
+
+        rule.weakShot(world)
+        rule.waitForText("Intentos: 2")
+        rule.shoot(world, robustWinningShot(world))
+        rule.waitForText("¡ENCHOLOCADO!")
+        rule.onNodeWithText("Siguiente Nivel").performClick()
+
+        rule.waitForText("Stage: 2")
+        rule.waitForText(Difficulty.summary(LevelManager.levelFor(2)))
+    }
+
+    @Test
+    fun `saltar de stage en modo dev deja el nivel nuevo listo para jugar`() {
+        launch(devMode = true)
+        rule.waitForText(DEV_MODE_STATUS)
+        rule.weakShot(rule.worldFor(1))
+        rule.waitForText("Intentos: 2")
+
+        rule.onNodeWithText("Stage ▶").performClick()
+
+        rule.waitForText("Stage: 2")
+        rule.onNodeWithText("Intentos: 3").assertIsDisplayed()
+        rule.weakShot(rule.worldFor(2))
+        rule.waitForText("Intentos: 2")
+    }
 }
 
 /** La pantalla del juego cuando el fondo se genera bien (con un Gemini falso). */
@@ -337,6 +452,36 @@ class EncholocarAppBackgroundTest {
         val cached = context.filesDir.walkTopDown().filter { it.name.startsWith("stage_") }.map { it.name }.toSet()
         assertEquals(setOf("stage_1.img", "stage_2.img"), cached)
     }
+
+    @Test
+    fun `en modo dev no se llama a ningun modelo ni se guarda ningun fondo, aunque haya claves`() {
+        rule.setContent { MyApplicationTheme { EncholocarApp(devMode = true) } }
+        rule.waitForText(DEV_MODE_STATUS)
+        rule.onNodeWithText("Stage ▶").performClick()
+        rule.waitForText("Stage: 2")
+        rule.waitForText(Difficulty.summary(LevelManager.levelFor(2)))
+        rule.mainClock.advanceTimeBy(2_000)
+
+        assertEquals("ninguna petición a los modelos", 0, calls.get())
+        val context: Context = ApplicationProvider.getApplicationContext()
+        assertTrue("nada en caché", context.filesDir.walkTopDown().none { it.name.startsWith("stage_") })
+        rule.onNodeWithText("🌟", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `el modo dev no usa un fondo que ya estuviera en cache`() {
+        // Primero se genera el fondo del stage 1 de forma normal...
+        val context: Context = ApplicationProvider.getApplicationContext()
+        kotlinx.coroutines.runBlocking { AiBackground.generate(context, LevelManager.levelFor(1)) }
+        assertEquals(1, calls.get())
+
+        // ...y en modo dev se sigue viendo el boceto, no ese fondo
+        rule.setContent { MyApplicationTheme { EncholocarApp(devMode = true) } }
+        rule.waitForText(DEV_MODE_STATUS)
+        rule.onNodeWithText("Nivel 1 (ya descubierto)").assertDoesNotExist()
+        assertFalse(ShadowToast.showedToast("Nivel 1 (ya descubierto)"))
+        assertEquals(1, calls.get())
+    }
 }
 
 /** Arranque real de la actividad y sus atajos de depuración (extras del intent). */
@@ -372,6 +517,41 @@ class MainActivityTest {
             rule.onNodeWithText("Checkpoint: Stage 1").assertIsDisplayed()
             assertEquals(1, AiBackground.debugSkipProviders)
         }
+    }
+
+    @Test
+    fun `el extra dev activa el modo dev`() {
+        val intent = Intent(context, MainActivity::class.java).putExtra("dev", true)
+        ActivityScenario.launch<MainActivity>(intent).use {
+            rule.waitForText(DEV_MODE_STATUS)
+            rule.onNodeWithText("Stage ▶").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `el extra dev a false genera los fondos aunque DEV_MODE este activo`() {
+        val intent = Intent(context, MainActivity::class.java).putExtra("dev", false)
+        ActivityScenario.launch<MainActivity>(intent).use {
+            // Sin claves la generación falla, pero eso prueba que se intentó
+            rule.waitForText("⚠️ Error al generar fondo", substring = true)
+            rule.onNodeWithText(DEV_MODE_STATUS).assertDoesNotExist()
+            rule.onNodeWithText("Stage ▶").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `el modo dev sale de DEV_MODE, lo cambia el extra del intent y no existe fuera de debug`() {
+        assertTrue(devModeFor(debug = true, flag = "true", extra = null))
+        assertTrue("sin distinguir mayúsculas ni espacios", devModeFor(debug = true, flag = " TRUE ", extra = null))
+        assertFalse(devModeFor(debug = true, flag = "false", extra = null))
+        assertFalse("sin definir, apagado", devModeFor(debug = true, flag = "", extra = null))
+        assertFalse("cualquier otro texto, apagado", devModeFor(debug = true, flag = "1", extra = null))
+
+        assertTrue("el extra manda sobre el .env", devModeFor(debug = true, flag = "false", extra = true))
+        assertFalse(devModeFor(debug = true, flag = "true", extra = false))
+
+        assertFalse("nunca en release", devModeFor(debug = false, flag = "true", extra = null))
+        assertFalse(devModeFor(debug = false, flag = "true", extra = true))
     }
 
     @Test

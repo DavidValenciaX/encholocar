@@ -35,6 +35,20 @@ No hace falta Android Studio: el proyecto se compila con el Gradle Wrapper inclu
 .\dev.ps1 logs    # logcat de la app
 ```
 
+### Modo dev: niveles sin generar imágenes
+
+Con `DEV_MODE=true` en `.env` (es el valor por defecto de `.env.example`), los builds debug no
+llaman a ningún modelo de imagen ni gastan saldo. Cada nivel se ve con su boceto, que es lo que se
+enviaría a los modelos, y abajo aparecen la dificultad medida del nivel y dos botones para saltar
+de stage sin tener que ganarlo.
+
+```powershell
+.\dev.ps1 boceto   # reabre la app en modo dev, diga lo que diga .env
+.\dev.ps1 ia       # reabre la app generando los fondos con IA (gasta saldo)
+```
+
+Para dejarlo fijo, cambia `DEV_MODE` en `.env` y vuelve a ejecutar `.\dev.ps1 run`.
+
 Otros comandos:
 
 | Comando           | Qué hace                                               |

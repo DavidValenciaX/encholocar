@@ -14,15 +14,17 @@ import kotlin.math.sin
  */
 class LevelReachabilityTest {
 
-    // Comprobado a mano hasta el stage 400 sin fallos; 200 mantiene el test en menos de un minuto
-    // Los 200 primeros y, además, los que el generador tuvo que regenerar por tablones solapados
-    private val stages = (1..200) + listOf(229, 246, 256, 281, 301, 317, 379, 414, 423, 484, 580, 665, 743, 803, 895, 950)
+    // 100 stages recorren toda la curva de dificultad (desde el 40 ya es casi plana) y mantienen
+    // el test en torno a un minuto
+    private val stages = 1..100
 
     // Pantallas de distintas proporciones: móviles altos (recortan lados) y tablets (recortan arriba/abajo)
     private val screens = listOf(
+        1080f to 2520f, // 21:9, el móvil más estrecho: las paredes quedan más cerca que en ninguno
         1080f to 2400f, // 20:9 (Pixel / emulador)
         720f to 1600f,  // 20:9 gama baja
         1440f to 3120f, // 19.5:9
+        1080f to 2160f, // 18:9, a medio camino entre las dos pantallas en las que mide el generador
         1080f to 1920f, // 16:9
         1200f to 1920f, // tablet 16:10
         1536f to 2048f, // tablet 4:3
@@ -90,6 +92,17 @@ class LevelReachabilityTest {
                     assertTrue("stage $stage ${w}x$h: obstáculo encima del objetivo",
                         it.top > hole.y + r)
                 }
+                world.slopes.forEach { s ->
+                    for (end in listOf(s.a, s.b)) {
+                        assertTrue("stage $stage ${w}x$h: tablón inclinado fuera de pantalla",
+                            end.x - s.radius >= 0 && end.x + s.radius <= w && end.y - s.radius >= 0 && end.y + s.radius <= h)
+                    }
+                }
+                world.pegs.forEach { p ->
+                    assertTrue("stage $stage ${w}x$h: clavija fuera de pantalla",
+                        p.center.x - p.radius >= 0 && p.center.x + p.radius <= w &&
+                            p.center.y - p.radius >= 0 && p.center.y + p.radius <= h)
+                }
             }
         }
     }
@@ -101,5 +114,41 @@ class LevelReachabilityTest {
         // Arrastre enorme: la velocidad queda limitada al máximo
         val v = Physics.launchVelocity(world, world.start, world.start + Offset(0f, 10_000f))
         assertEquals(world.maxLaunchSpeed, v.getDistance(), 0.01f)
+    }
+
+    /**
+     * Si el generador dejara rincones (dos obstáculos en "V", uno pegado a la pared...), la bola
+     * se quedaría botando en ellos hasta el límite de tiempo. Con viento algún tiro suelto puede
+     * tardar tanto de forma legítima, rebotando de tablón en tablón, pero son rarísimos: aquí se
+     * comprueba que siguen siéndolo.
+     */
+    @Test
+    fun `casi ningun tiro llega al limite de tiempo`() {
+        val stuck = mutableListOf<String>()
+        var shots = 0
+        for (stage in stages) {
+            val level = LevelManager.levelFor(stage)
+            for ((w, h) in listOf(1080f to 2520f, 1080f to 2400f, 1080f to 1920f)) {
+                val world = World.of(level, w, h)
+                for (angle in 10..170 step 4) for (power in 4..20) {
+                    val rad = angle * PI / 180
+                    val speed = world.maxLaunchSpeed * power / 20f
+                    var ball = Ball(world.start, Offset((cos(rad) * speed).toFloat(), (-sin(rad) * speed).toFloat()))
+                    var result = ShotResult.FLYING
+                    while (result == ShotResult.FLYING) {
+                        val (next, r) = Physics.step(world, ball)
+                        ball = next; result = r
+                    }
+                    shots++
+                    if (ball.frames >= Physics.MAX_SHOT_FRAMES) {
+                        val u = (ball.pos.x - world.frame.left) / world.frame.width
+                        val v = (ball.pos.y - world.frame.top) / world.frame.height
+                        stuck += "stage $stage en ${w.toInt()}x${h.toInt()}: $angle°, fuerza $power/20, parada en u=$u v=$v"
+                    }
+                }
+            }
+        }
+        assertTrue("${stuck.size} de $shots tiros no terminan (se admite 1 de cada 10 000):\n" + stuck.joinToString("\n"),
+            stuck.size <= shots / 10_000)
     }
 }

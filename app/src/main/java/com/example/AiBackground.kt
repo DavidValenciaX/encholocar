@@ -35,7 +35,7 @@ object AiBackground {
     private const val TAG = "Encholocar"
     // Cambiar PROMPT_VERSION invalida los fondos guardados (p. ej. al cambiar prompts o modelos).
     // También se invalidan al cambiar LevelManager.LAYOUT_VERSION: el agujero estaría en otro sitio.
-    private const val PROMPT_VERSION = 8
+    private const val PROMPT_VERSION = 9
     private const val CACHE_DIR = "backgrounds_l${LevelManager.LAYOUT_VERSION}_p$PROMPT_VERSION"
     private const val GEMINI_MODEL = "gemini-3.1-flash-image"
     private val JSON = "application/json".toMediaType()
@@ -98,10 +98,21 @@ object AiBackground {
             .also { Log.d(TAG, "Fondo del stage $stage cargado de caché") }
     }
 
-    /** Boceto 9:16 con la composición del nivel: el modelo lo respeta al "editarlo". */
+    /**
+     * Boceto del nivel listo para pintarlo en pantalla. Lo usa el modo dev para ver la estructura
+     * de cada nivel, tal y como la recibirían los modelos, sin generar ninguna imagen.
+     */
+    fun sketch(level: LevelSpec): ImageBitmap = sketchBitmap(level, 1080, 1920).asImageBitmap()
+
+    /** Boceto en PNG, como se envía a los modelos. */
     private fun sketchFor(level: LevelSpec): ByteArray {
-        val w = 576
-        val h = 1024
+        val bmp = sketchBitmap(level, 576, 1024)
+        return ByteArrayOutputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it); it.toByteArray() }
+            .also { bmp.recycle() }
+    }
+
+    /** Boceto 9:16 con la composición del nivel: el modelo lo respeta al "editarlo". */
+    private fun sketchBitmap(level: LevelSpec, w: Int, h: Int): Bitmap {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -110,18 +121,27 @@ object AiBackground {
         }
         c.drawColor(0xFF281E32.toInt())                                   // feria de fondo
         fill(0xFFAA2828.toInt(), 0f, 0f, 1f, 0.12f)                        // toldo
-        for (i in 0 until w step 64) { p.color = 0xFFE6DCD2.toInt(); c.drawRect(i.toFloat(), 0f, i + 32f, 0.12f * h, p) }
+        val stripe = w / 9
+        for (i in 0 until w step stripe) { p.color = 0xFFE6DCD2.toInt(); c.drawRect(i.toFloat(), 0f, i + stripe / 2f, 0.12f * h, p) }
         fill(0xFF78502D.toInt(), 0.06f, 0.12f, 0.94f, LevelManager.COUNTER_V) // pared/tablero
         fill(0xFF5A371E.toInt(), 0f, LevelManager.COUNTER_V, 1f, 1f)           // mostrador
         fill(0xFFC8A05A.toInt(), 0f, LevelManager.COUNTER_V - 0.004f, 1f, LevelManager.COUNTER_V + 0.004f)
-        level.obstacles.forEach { fill(0xFFD2B48C.toInt(), it.u, it.v, it.u + it.w, it.v + it.h) }
+        // Obstáculos, todos en el mismo color claro: tablones, tablones inclinados y clavijas
+        val tan = 0xFFD2B48C.toInt()
+        level.obstacles.forEach { fill(tan, it.u, it.v, it.u + it.w, it.v + it.h) }
+        p.color = tan
+        p.strokeCap = Paint.Cap.ROUND // puntas redondas, como las ve la física
+        level.slopes.forEach {
+            p.strokeWidth = it.h * h
+            c.drawLine(it.u1 * w, it.v1 * h, it.u2 * w, it.v2 * h, p)
+        }
+        level.pegs.forEach { c.drawCircle(it.u * w, it.v * h, it.r * w, p) }
         val cx = level.holeU * w
         val cy = level.holeV * h
         val r = level.holeR * w
-        p.color = 0xFFC83C32.toInt(); c.drawCircle(cx, cy, r * 1.5f, p)  // aro pintado
+        p.color = 0xFFC83C32.toInt(); c.drawCircle(cx, cy, r * LevelManager.HOLE_RING, p) // aro pintado
         p.color = 0xFF050505.toInt(); c.drawCircle(cx, cy, r, p)          // boca del agujero
-        return ByteArrayOutputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it); it.toByteArray() }
-            .also { bmp.recycle() }
+        return bmp
     }
 
     /** Puntuación de [HoleCheck] para una imagen codificada, o null si no se puede decodificar. */

@@ -173,4 +173,100 @@ class BackgroundPromptsTest {
         for (stage in listOf(0, -5, 1, 2170, 2171, 100_000)) BackgroundPrompts.themeFor(stage)
         assertEquals(BackgroundPrompts.themeFor(1), BackgroundPrompts.themeFor(2171))
     }
+
+    /** Nivel hecho a mano con un elemento de cada tipo. */
+    private val mixed = LevelSpec(
+        stage = 20, holeU = 0.3f, holeV = 0.25f, holeR = 0.06f,
+        obstacles = listOf(NRect(0.5f, 0.6f, 0.25f, 0.022f)),
+        slopes = listOf(
+            NSlope(0.30f, 0.45f, 0.50f, 0.50f, 0.022f), // baja hacia la derecha
+            NSlope(0.55f, 0.52f, 0.75f, 0.46f, 0.022f), // sube hacia la derecha
+        ),
+        pegs = listOf(NPeg(0.6f, 0.3f, 0.022f)),
+        wind = 0.1f,
+    )
+
+    @Test
+    fun `los tablones inclinados y las clavijas van despues de los tablones y antes del mostrador`() {
+        val ids = BackgroundPrompts.elementsFor(mixed).map { it.id }
+        assertEquals(listOf("wall_1", "hole_1", "plank_1", "ramp_1", "ramp_2", "peg_1", "counter_1"), ids)
+    }
+
+    @Test
+    fun `la caja de un tablon inclinado lo contiene entero y dice hacia donde baja`() {
+        val elements = BackgroundPrompts.elementsFor(mixed)
+        mixed.slopes.zip(elements.filter { it.id.startsWith("ramp_") }).forEach { (s, e) ->
+            val (top, left, bottom, right) = e.box
+            // Las puntas más medio grosor (0.011 de alto, 0.0196 de ancho)
+            assertEquals((minOf(s.u1, s.u2) - 0.0196f) * 1000, left.toFloat(), 1.5f)
+            assertEquals((maxOf(s.u1, s.u2) + 0.0196f) * 1000, right.toFloat(), 1.5f)
+            assertEquals((minOf(s.v1, s.v2) - 0.011f) * 1000, top.toFloat(), 1.5f)
+            assertEquals((maxOf(s.v1, s.v2) + 0.011f) * 1000, bottom.toFloat(), 1.5f)
+            assertTrue("tilted" in e.desc && "rounded ends" in e.desc)
+        }
+        assertTrue("from the top-left corner of this box to its bottom-right corner" in elements.first { it.id == "ramp_1" }.desc)
+        assertTrue("from the bottom-left corner of this box to its top-right corner" in elements.first { it.id == "ramp_2" }.desc)
+    }
+
+    @Test
+    fun `el sentido del tablon inclinado no depende del orden de sus puntas`() {
+        val reversed = mixed.copy(slopes = listOf(NSlope(0.50f, 0.50f, 0.30f, 0.45f, 0.022f)))
+        val normal = mixed.copy(slopes = listOf(NSlope(0.30f, 0.45f, 0.50f, 0.50f, 0.022f)))
+        fun ramp(level: LevelSpec) = BackgroundPrompts.elementsFor(level).first { it.id == "ramp_1" }
+        assertEquals(ramp(normal), ramp(reversed))
+    }
+
+    @Test
+    fun `la caja de una clavija es un cuadrado en pixeles centrado en ella`() {
+        val peg = mixed.pegs.single()
+        val e = BackgroundPrompts.elementsFor(mixed).first { it.id == "peg_1" }
+        val (top, left, bottom, right) = e.box
+        assertEquals(peg.u * 1000, (left + right) / 2f, 1f)
+        assertEquals(peg.v * 1000, (top + bottom) / 2f, 1f)
+        assertEquals(peg.r * 2000, (right - left).toFloat(), 2f)
+        assertEquals((right - left) * 9f / 16f, (bottom - top).toFloat(), 2f)
+        assertTrue("debe quedar claro que no es otro agujero", "not a hole" in e.desc)
+    }
+
+    @Test
+    fun `los prompts cuentan los tablones inclinados y las clavijas solo si los hay`() {
+        val flux = BackgroundPrompts.flux(mixed)
+        assertTrue("exactly 1 short wooden plank(s) <plank_1> and no other" in flux)
+        assertTrue("exactly 2 tilted wooden plank(s) <ramp_1> <ramp_2>, each a straight board" in flux)
+        assertTrue("Exactly 1 round wooden peg(s) <peg_1> stick out of the wall, and no other pegs or knobs." in flux)
+        val gemini = BackgroundPrompts.gemini(mixed)
+        assertTrue("light-tan slanted bar" in gemini && "small light-tan disc" in gemini)
+        assertTrue("no other tilted board, peg or knob" in gemini)
+
+        val plain = mixed.copy(slopes = emptyList(), pegs = emptyList())
+        for (prompt in listOf(BackgroundPrompts.flux(plain), BackgroundPrompts.gemini(plain))) {
+            assertTrue("no debe hablar de inclinados", "tilted" !in prompt && "slanted" !in prompt && "ramp" !in prompt)
+            assertTrue("ni de clavijas", "peg" !in prompt && "knob" !in prompt)
+        }
+    }
+
+    @Test
+    fun `los prompts de un nivel con todas las formas siguen nombrando cada elemento con su caja`() {
+        val real = (12..60).map { LevelManager.levelFor(it) }.first { it.slopes.isNotEmpty() && it.pegs.isNotEmpty() && it.obstacles.isNotEmpty() }
+        for (level in listOf(mixed, real)) {
+            val flux = BackgroundPrompts.flux(level)
+            val gemini = BackgroundPrompts.gemini(level)
+            BackgroundPrompts.elementsFor(level).forEach {
+                assertTrue("falta <${it.id}> en el texto de FLUX", "<${it.id}>" in flux)
+                assertTrue("falta la fila de ${it.id}", "\"id\": \"${it.id}\", \"from\": \"ref_image_0\", \"src_bbox\": ${it.box}" in flux)
+                assertTrue("falta la caja de ${it.id} en Gemini", "${it.id} ${it.box}: ${it.desc}" in gemini)
+                assertTrue("${it.id}: caja fuera de 0..1000", it.box.all { c -> c in 0..1000 })
+                assertTrue("${it.id}: caja vacía", it.box[0] < it.box[2] && it.box[1] < it.box[3])
+                assertTrue("${it.id}: comillas en la descripción romperían el JSON", '"' !in it.desc)
+            }
+        }
+    }
+
+    @Test
+    fun `el viento no aparece en los prompts, porque no se pinta`() {
+        val calm = mixed.copy(wind = 0f)
+        assertEquals(BackgroundPrompts.flux(calm), BackgroundPrompts.flux(mixed))
+        assertEquals(BackgroundPrompts.gemini(calm), BackgroundPrompts.gemini(mixed))
+        assertTrue("wind" !in BackgroundPrompts.flux(mixed))
+    }
 }

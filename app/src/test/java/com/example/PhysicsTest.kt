@@ -189,4 +189,289 @@ class PhysicsTest {
         val shot = Offset(11.3f, -38.2f)
         assertEquals(Physics.simulate(w, shot), Physics.simulate(w, shot))
     }
+
+    @Test
+    fun `cada paso cuenta un frame mas de vuelo`() {
+        val (first, _) = step(world(), Offset(500f, 1000f), Offset.Zero)
+        assertEquals(1, first.frames)
+        assertEquals(2, Physics.step(world(), first).first.frames)
+    }
+
+    @Test
+    fun `un tiro que no termina nunca se da por perdido a los 15 segundos`() {
+        // Sin gravedad y en reposo la bola no entra ni cae: sin límite, el juego se quedaría colgado
+        val w = world().copy(gravity = 0f)
+        val still = Ball(Offset(500f, 1000f), Offset.Zero, frames = Physics.MAX_SHOT_FRAMES - 2)
+
+        val (next, result) = Physics.step(w, still)
+        assertEquals("un frame antes del límite sigue en juego", ShotResult.FLYING, result)
+        assertEquals(ShotResult.FELL, Physics.step(w, next).second)
+        assertEquals(900, Physics.MAX_SHOT_FRAMES)
+        assertEquals("la simulación completa usa el mismo límite", ShotResult.FELL, Physics.simulate(w, Offset.Zero))
+    }
+
+    @Test
+    fun `el limite de tiempo no corta un tiro que entra a tiempo`() {
+        val w = world(hole = Offset(500f, 300f)).copy(gravity = 0f)
+        val late = Ball(Offset(500f, 370f), Offset(0f, -11f), frames = Physics.MAX_SHOT_FRAMES - 1)
+        assertEquals(ShotResult.HOLED, Physics.step(w, late).second)
+    }
+
+    @Test
+    fun `el viento empuja la bola de lado un poco mas cada frame`() {
+        val windy = world().copy(wind = 0.2f)
+        val (ball, result) = step(windy, Offset(500f, 1000f), Offset(0f, -10f))
+
+        assertEquals(Offset(0.2f, -9.5f), ball.vel)
+        assertEquals("este frame aún avanza con la velocidad anterior", Offset(500f, 990f), ball.pos)
+        assertEquals(ShotResult.FLYING, result)
+
+        var b = Ball(Offset(500f, 1000f), Offset.Zero)
+        repeat(10) { b = Physics.step(windy, b).first }
+        assertEquals(2f, b.vel.x, 0.001f)
+        assertTrue(b.pos.x > 500f)
+    }
+
+    @Test
+    fun `el viento en contra empuja hacia la izquierda`() {
+        val (ball, _) = step(world().copy(wind = -0.3f), Offset(500f, 1000f), Offset.Zero)
+        assertEquals(-0.3f, ball.vel.x, 0.0001f)
+    }
+
+    @Test
+    fun `con viento fuerte el tiro vertical que entraba ya no entra, y hay que apuntar contra el viento`() {
+        val calm = world(hole = Offset(500f, 300f), start = Offset(500f, 1700f))
+        assertEquals(ShotResult.HOLED, Physics.simulate(calm, Offset(0f, -45f)))
+
+        val windy = calm.copy(wind = 0.1f)
+        assertEquals(ShotResult.FELL, Physics.simulate(windy, Offset(0f, -45f)))
+        val against = (-12..-1).map { Offset(it.toFloat(), -45f) }
+        assertTrue("algún tiro inclinado contra el viento entra",
+            against.any { Physics.simulate(windy, it) == ShotResult.HOLED })
+    }
+
+    private val peg = Peg(Offset(500f, 1000f), 20f) // la bola (radio 30) la toca a 50 px del centro
+
+    @Test
+    fun `rebota hacia arriba al caer sobre una clavija`() {
+        val (ball, result) = step(world().copy(pegs = listOf(peg)), Offset(500f, 940f), Offset(0f, 20f))
+
+        assertEquals(ShotResult.FLYING, result)
+        assertEquals("conserva el 80 % de la velocidad con la que tocó (ver el test de abajo)", -15.75f, ball.vel.y, 0.01f)
+        assertEquals(0.8f, Physics.BOUNCE, 0f)
+        assertEquals(0f, ball.vel.x, 0.001f)
+        assertEquals("queda justo encima, tocándola", 1000f - 50f, ball.pos.y, 0.001f)
+    }
+
+    @Test
+    fun `una clavija golpeada de refilon desvia la bola hacia ese lado`() {
+        val pegs = world().copy(pegs = listOf(peg))
+        val right = step(pegs, Offset(530f, 945f), Offset(0f, 20f)).first
+        val left = step(pegs, Offset(470f, 945f), Offset(0f, 20f)).first
+
+        assertTrue("sale hacia la derecha", right.vel.x > 1f)
+        assertTrue("sale hacia la izquierda", left.vel.x < -1f)
+        assertEquals("simétrico", right.vel.x, -left.vel.x, 0.001f)
+        // Sale tocando la clavija, no dentro de ella
+        assertEquals(50f, (right.pos - peg.center).getDistance(), 0.01f)
+    }
+
+    @Test
+    fun `una clavija no afecta a la bola que pasa a mas de un radio de distancia`() {
+        val (ball, _) = step(world().copy(pegs = listOf(peg)), Offset(560f, 990f), Offset(0f, 20f))
+
+        assertEquals(Offset(560f, 1010f), ball.pos) // a 60.8 px del centro: no la toca
+        assertEquals(Offset(0f, 20.5f), ball.vel)
+    }
+
+    @Test
+    fun `una bola que ya se aleja de la clavija no vuelve a rebotar`() {
+        // Solapada con la clavija pero subiendo: se la saca fuera sin tocarle la velocidad
+        val (ball, _) = step(world().copy(pegs = listOf(peg)), Offset(500f, 980f), Offset(0f, -20f))
+
+        assertEquals(Offset(0f, -19.5f), ball.vel)
+        assertEquals(950f, ball.pos.y, 0.001f)
+    }
+
+    /** Baja de izquierda a derecha: de (400, 1000) a (600, 1100), con 20 px de medio grosor. */
+    private val slope = Slope(Offset(400f, 1000f), Offset(600f, 1100f), 20f)
+
+    @Test
+    fun `un tablon inclinado desvia hacia su lado bajo a la bola que le cae encima`() {
+        val (ball, result) = step(world().copy(slopes = listOf(slope)), Offset(500f, 990f), Offset(0f, 20f))
+
+        assertEquals(ShotResult.FLYING, result)
+        assertTrue("sale hacia la derecha, que es hacia donde baja: ${ball.vel}", ball.vel.x > 5f)
+        assertTrue("pierde casi toda la caída: ${ball.vel}", ball.vel.y < 0f)
+        assertTrue("queda por encima del tablón", ball.pos.y < 1050f)
+        // A un radio de bola más medio grosor del eje del tablón
+        val along = Offset(200f, 100f) / Offset(200f, 100f).getDistance()
+        val rel = ball.pos - slope.a
+        assertEquals(50f, kotlin.math.abs(rel.x * along.y - rel.y * along.x), 0.01f)
+    }
+
+    @Test
+    fun `el mismo tablon inclinado al reves desvia hacia el otro lado`() {
+        val mirrored = Slope(Offset(400f, 1100f), Offset(600f, 1000f), 20f)
+        val (ball, _) = step(world().copy(slopes = listOf(mirrored)), Offset(500f, 990f), Offset(0f, 20f))
+        assertTrue(ball.vel.x < -5f)
+    }
+
+    @Test
+    fun `la bola rebota hacia abajo al golpear un tablon inclinado desde abajo`() {
+        val (ball, _) = step(world().copy(slopes = listOf(slope)), Offset(500f, 1120f), Offset(0f, -20f))
+
+        assertTrue("sale hacia abajo: ${ball.vel}", ball.vel.y > 0f)
+        assertTrue("y hacia el lado alto del tablón, que es hacia donde mira su cara de abajo", ball.vel.x < -5f)
+    }
+
+    @Test
+    fun `la punta de un tablon inclinado es redonda`() {
+        val w = world().copy(slopes = listOf(slope))
+        // 40 px más allá de la punta derecha, a su altura: dentro de los 50 px de contacto
+        val (touching, _) = step(w, Offset(640f, 1100f), Offset.Zero)
+        assertEquals("la saca hasta tocar la punta", 50f, (touching.pos - slope.b).getDistance(), 0.01f)
+        assertTrue(touching.pos.x > 640f)
+
+        // 60 px más allá: ya no la toca
+        val (free, _) = step(w, Offset(660f, 1100f), Offset.Zero)
+        assertEquals(Offset(660f, 1100f), free.pos)
+        assertEquals(Offset(0f, 0.5f), free.vel)
+    }
+
+    @Test
+    fun `una bola soltada sobre un tablon inclinado rueda hacia abajo y acaba cayendo`() {
+        val w = world(hole = Offset(100f, 100f)).copy(slopes = listOf(slope))
+        var ball = Ball(Offset(450f, 900f), Offset.Zero)
+        var result = ShotResult.FLYING
+        var maxX = ball.pos.x
+        while (result == ShotResult.FLYING) {
+            val (next, r) = Physics.step(w, ball)
+            ball = next; result = r
+            maxX = maxOf(maxX, ball.pos.x)
+        }
+        assertEquals(ShotResult.FELL, result)
+        assertTrue("sale por la punta baja, a la derecha: $maxX", maxX > 600f)
+        assertTrue("sin quedarse atascada: ${ball.frames} frames", ball.frames < 400)
+    }
+
+    @Test
+    fun `una clavija en el camino bloquea el tiro vertical`() {
+        val w = world(hole = Offset(500f, 300f), start = Offset(500f, 1700f))
+        assertEquals(ShotResult.HOLED, Physics.simulate(w, Offset(0f, -45f)))
+        assertEquals(ShotResult.FELL, Physics.simulate(w.copy(pegs = listOf(peg)), Offset(0f, -45f)))
+    }
+
+    @Test
+    fun `la punta de un tablon horizontal es redonda y desvia a la bola que le cae en el borde`() {
+        val plank = Rect(400f, 1000f, 600f, 1040f) // eje en y = 1020, de x = 420 a x = 580
+        val w = world(obstacles = listOf(plank))
+        // Cae sobre la punta derecha, 25 px más allá del final del eje
+        val (ball, _) = step(w, Offset(605f, 960f), Offset(0f, 20f))
+
+        assertTrue("sale hacia fuera del tablón: ${ball.vel}", ball.vel.x > 2f)
+        assertEquals("queda tocando la punta", 50f, (ball.pos - Offset(580f, 1020f)).getDistance(), 0.01f)
+    }
+
+    @Test
+    fun `una bola que cae junto a la punta de un tablon no es recogida de vuelta encima de el`() {
+        // Regresión: la bola, ya por debajo del borde de arriba, entra de lado bajo la punta del
+        // tablón. Antes el tablón la subía de golpe encima; ahora la empuja hacia fuera
+        val plank = Rect(400f, 1000f, 600f, 1040f)
+        val (ball, _) = step(world(obstacles = listOf(plank)), Offset(625f, 1030f), Offset(-10f, 5f))
+
+        assertTrue("no puede acabar encima del tablón: ${ball.pos}", ball.pos.y > 1000f)
+        assertTrue("sigue fuera, a la derecha de la punta", ball.pos.x > 600f)
+        assertTrue("rebota hacia fuera", ball.vel.x > 0f)
+    }
+
+    @Test
+    fun `con viento contra la pared la bola acaba cayendo por el hueco entre el tablon y la pared`() {
+        // Regresión: la bola, empujada por el viento, se salía por la punta, rebotaba en la pared
+        // y el tablón la volvía a recoger, sin fin. El hueco (160 px) deja pasar la bola (60 px)
+        val plank = Rect(160f, 1000f, 700f, 1040f)
+        val w = world(hole = Offset(900f, 100f), obstacles = listOf(plank)).copy(wind = -0.07f)
+        var ball = Ball(Offset(500f, 900f), Offset.Zero)
+        var result = ShotResult.FLYING
+        while (result == ShotResult.FLYING) {
+            val (next, r) = Physics.step(w, ball)
+            ball = next; result = r
+        }
+        assertEquals(ShotResult.FELL, result)
+        assertTrue("sale por abajo de la pantalla, no se queda posada: ${ball.pos}", ball.pos.y > 2000f)
+        assertTrue("en pocos segundos, no por el límite de tiempo: ${ball.frames} frames", ball.frames < 500)
+    }
+
+    @Test
+    fun `una bola que se queda posada en un tablon pierde el intento enseguida`() {
+        val plank = Rect(300f, 1000f, 700f, 1040f)
+        val w = world(obstacles = listOf(plank))
+        var ball = Ball(Offset(500f, 900f), Offset.Zero) // cae a plomo en mitad del tablón
+        var result = ShotResult.FLYING
+        while (result == ShotResult.FLYING) {
+            val (next, r) = Physics.step(w, ball)
+            ball = next; result = r
+        }
+        assertEquals(ShotResult.FELL, result)
+        assertEquals("posada encima del tablón", 1000f - 30f, ball.pos.y, 3f)
+        assertEquals(Physics.REST_FRAMES, ball.stillFrames)
+        assertTrue("sin esperar a los 15 segundos: ${ball.frames} frames", ball.frames < 400)
+    }
+
+    @Test
+    fun `los botes sobre un tablon se van apagando`() {
+        val plank = Rect(300f, 1000f, 700f, 1040f)
+        val w = world(obstacles = listOf(plank))
+        var ball = Ball(Offset(500f, 800f), Offset.Zero)
+        // Altura máxima alcanzada después de cada bote
+        val peaks = mutableListOf<Float>()
+        var rising = false
+        repeat(250) {
+            val next = Physics.step(w, ball).first
+            if (rising && next.vel.y >= 0f) peaks += 970f - next.pos.y
+            rising = next.vel.y < 0f
+            ball = next
+        }
+        assertTrue("debe botar varias veces: $peaks", peaks.size >= 4)
+        peaks.take(4).zipWithNext { higher, lower ->
+            assertTrue("cada bote sube menos que el anterior: $peaks", lower < higher * 0.75f)
+        }
+        assertTrue("el primer bote es alto: $peaks", peaks.first() > 60f)
+    }
+
+    @Test
+    fun `al caer sobre un obstaculo no cuenta la velocidad ganada despues de tocarlo`() {
+        // La bola llega a 20.5 px/frame y ya hundida 10 px en la clavija. Lo que cuenta es la
+        // velocidad a la que la tocó: con v centrada = 20.5 - g/2, sqrt(v² - 2·g·10) = 20.0016
+        val (ball, _) = step(world().copy(pegs = listOf(peg)), Offset(500f, 940f), Offset(0f, 20f))
+        val touching = kotlin.math.sqrt(20.25f * 20.25f - 2 * 0.5f * 10f)
+        assertEquals(0.25f - Physics.BOUNCE * touching, ball.vel.y, 0.001f)
+        assertTrue("algo menos que rebotar los 20.5 enteros", ball.vel.y > -20.5f * Physics.BOUNCE)
+    }
+
+    @Test
+    fun `la bola no se da por parada en lo mas alto de un tiro ni al soltarla`() {
+        // En el punto más alto de un tiro vertical la velocidad pasa por cero, pero solo un momento
+        var ball = Ball(Offset(500f, 1500f), Offset(0f, -20f))
+        var maxStill = 0
+        repeat(80) {
+            val (next, result) = Physics.step(world(), ball)
+            assertEquals(ShotResult.FLYING, result)
+            ball = next
+            maxStill = maxOf(maxStill, ball.stillFrames)
+        }
+        assertTrue("pasa por la zona lenta: $maxStill frames", maxStill in 1 until Physics.REST_FRAMES)
+        assertEquals("y al acelerar el contador vuelve a cero", 0, ball.stillFrames)
+    }
+
+    @Test
+    fun `parada significa mas lenta que 4 veces la gravedad`() {
+        val w = world() // gravedad 0.5 -> umbral 2 px/frame
+        // Tras el paso la velocidad es (1.5, 0.5): 1.58 px/frame
+        assertEquals(1, step(w, Offset(500f, 500f), Offset(1.5f, 0f)).first.stillFrames)
+        // (2.5, 0.5): 2.55 px/frame
+        assertEquals(0, step(w, Offset(500f, 500f), Offset(2.5f, 0f)).first.stillFrames)
+        // Sin gravedad (mundo de prueba) nada cuenta como parada
+        assertEquals(0, step(w.copy(gravity = 0f), Offset(500f, 500f), Offset.Zero).first.stillFrames)
+    }
 }

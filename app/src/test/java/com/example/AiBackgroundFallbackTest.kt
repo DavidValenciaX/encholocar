@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
@@ -405,5 +406,69 @@ class AiBackgroundFallbackTest {
         assertEquals(320, bitmap.height)
         assertEquals("leer la caché no hace peticiones", before, requests.size)
     }
-}
 
+    /** Nivel hecho a mano con un tablón, un tablón inclinado y una clavija. */
+    private val shaped = LevelSpec(
+        stage = 77, holeU = 0.3f, holeV = 0.25f, holeR = 0.06f,
+        obstacles = listOf(NRect(0.5f, 0.62f, 0.25f, 0.022f)),
+        slopes = listOf(NSlope(0.30f, 0.45f, 0.50f, 0.52f, 0.022f)),
+        pegs = listOf(NPeg(0.65f, 0.3f, 0.022f)),
+    )
+
+    private fun luma(c: Int) = 0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)
+
+    /** Comprueba que el boceto tiene pintado, en claro sobre la pared oscura, cada obstáculo del nivel. */
+    private fun assertSketchShows(sketch: Bitmap, level: LevelSpec) {
+        fun pixel(u: Float, v: Float) = sketch.getPixel((u * sketch.width).toInt(), (v * sketch.height).toInt())
+        assertEquals(World.FRAME_ASPECT, sketch.width.toFloat() / sketch.height, 0.001f)
+        assertTrue("el centro del agujero es negro", luma(pixel(level.holeU, level.holeV)) < 20f)
+
+        level.obstacles.forEach { assertTrue("tablón claro", luma(pixel(it.u + it.w / 2, it.v + it.h / 2)) > 150f) }
+        level.slopes.forEach { s ->
+            // A lo largo de todo el tablón, de punta a punta
+            for (t in listOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
+                assertTrue("tablón inclinado claro en $t", luma(pixel(s.u1 + (s.u2 - s.u1) * t, s.v1 + (s.v2 - s.v1) * t)) > 150f)
+            }
+            // Está inclinado de verdad: a la altura de una punta, bajo la otra hay pared
+            assertTrue("pared junto al tablón inclinado", luma(pixel(s.u2, s.v1)) < 120f && luma(pixel(s.u1, s.v2)) < 120f)
+        }
+        level.pegs.forEach { p ->
+            assertTrue("clavija clara", luma(pixel(p.u, p.v)) > 150f)
+            assertTrue("clavija redonda y de su tamaño: fuera de su radio hay pared",
+                luma(pixel(p.u + p.r * 1.5f, p.v)) < 120f && luma(pixel(p.u, p.v + p.r * 1.5f * World.FRAME_ASPECT)) < 120f)
+            assertTrue("dentro de su radio, clavija", luma(pixel(p.u + p.r * 0.7f, p.v)) > 150f)
+        }
+    }
+
+    @Test
+    fun `el boceto enviado incluye los tablones inclinados y las clavijas`() {
+        fluxPolls += ready()
+        fluxImages += image(0f) // la imagen de respuesta da igual: aquí se mira lo que se envía
+
+        runBlocking { AiBackground.generate(context, shaped) }
+
+        val body = JSONObject(requests.first { it.path == "/v1/flux-3-image" }.body.readUtf8())
+        val png = Base64.getDecoder().decode(body.getJSONArray("images").getString(0))
+        assertSketchShows(BitmapFactory.decodeByteArray(png, 0, png.size), shaped)
+        assertEquals(BackgroundPrompts.flux(shaped), body.getString("prompt"))
+    }
+
+    @Test
+    fun `el boceto del modo dev es el mismo dibujo, sin llamar a ninguna API ni guardar nada`() {
+        val sketch = AiBackground.sketch(shaped).asAndroidBitmap()
+
+        assertSketchShows(sketch, shaped)
+        assertTrue("con más resolución que el que se envía, para verlo en pantalla", sketch.width >= 1080)
+        assertEquals("no hace peticiones", 0, requests.size)
+        assertNull("no se guarda como fondo", runBlocking { AiBackground.loadCached(context, shaped.stage) })
+
+        // Y el del nivel de siempre sigue teniendo el aro rojo y el mostrador
+        val classic = AiBackground.sketch(level).asAndroidBitmap()
+        assertSketchShows(classic, level)
+        fun pixel(u: Float, v: Float) = classic.getPixel((u * classic.width).toInt(), (v * classic.height).toInt())
+        val ring = pixel(level.holeU + level.holeR * 1.25f, level.holeV)
+        assertTrue("aro rojo alrededor", Color.red(ring) > 150 && Color.green(ring) < 100)
+        assertTrue("mostrador", luma(pixel(0.5f, 0.9f)) < 100f)
+        assertTrue("toldo a rayas claras y rojas", luma(pixel(0.02f, 0.05f)) > 180f && Color.red(pixel(0.09f, 0.05f)) > 150)
+    }
+}
