@@ -35,6 +35,39 @@ data class NSlope(val u1: Float, val v1: Float, val u2: Float, val v2: Float, va
 /** Clavija redonda que sobresale de la pared. [r] es fracción del ancho, como el radio del agujero. */
 data class NPeg(val u: Float, val v: Float, val r: Float)
 
+/**
+ * Rebotador: un disco de goma que devuelve la bola con más velocidad de la que traía. [r] es
+ * fracción del ancho.
+ */
+data class NBumper(val u: Float, val v: Float, val r: Float)
+
+/**
+ * Pareja de aros: la bola que entra por uno sale por el otro con la misma velocidad. [r] es
+ * fracción del ancho.
+ */
+data class NPortal(val u1: Float, val v1: Float, val u2: Float, val v2: Float, val r: Float)
+
+/**
+ * Reto del nivel: cuántos rebotes (en paredes u obstáculos) puede o debe dar la bola antes de
+ * entrar para llevarse la tercera estrella. Con [atMost], [bounces] como mucho; si no, como mínimo.
+ */
+data class Challenge(val atMost: Boolean, val bounces: Int) {
+    fun metBy(shotBounces: Int) = if (atMost) shotBounces <= bounces else shotBounces >= bounces
+
+    val label: String
+        get() = when {
+            atMost && bounces == 0 -> "sin tocar nada"
+            atMost -> "con $bounces ${if (bounces == 1) "rebote" else "rebotes"} como mucho"
+            bounces == 1 -> "de carambola"
+            else -> "con $bounces rebotes o más"
+        }
+
+    companion object {
+        /** Reto que cumple cualquier tiro, para los niveles hechos a mano. */
+        val NONE = Challenge(atMost = false, bounces = 0)
+    }
+}
+
 /** Nivel fijo de un stage. [holeR] es el radio del agujero como fracción del ancho del marco. */
 data class LevelSpec(
     val stage: Int,
@@ -47,6 +80,9 @@ data class LevelSpec(
     val pegs: List<NPeg> = emptyList(),
     /** Viento lateral como fracción de la gravedad; positivo empuja hacia la derecha. */
     val wind: Float = 0f,
+    val bumpers: List<NBumper> = emptyList(),
+    val portal: NPortal? = null,
+    val challenge: Challenge = Challenge.NONE,
 )
 
 /** Texto del viento para el marcador, o null si no sopla. La flecha indica hacia dónde empuja. */
@@ -60,7 +96,7 @@ object LevelManager {
      * Versión del algoritmo de niveles. Subirla si cambia [levelFor]: los fondos ya generados se
      * pintaron para la disposición anterior y dejarían de coincidir (ver AiBackground).
      */
-    const val LAYOUT_VERSION = 4
+    const val LAYOUT_VERSION = 5
 
     /** Altura (v) del borde del mostrador; la bola sale de encima de él. */
     const val COUNTER_V = 0.70f
@@ -83,7 +119,13 @@ object LevelManager {
     const val FIRST_SLOPE_STAGE = 6
     const val FIRST_PEG_STAGE = 9
     const val FIRST_WIND_STAGE = 12
+    const val FIRST_BUMPER_STAGE = 14
     const val FIRST_THIRD_BAR_STAGE = 16
+    const val FIRST_PORTAL_STAGE = 18
+
+    /** Radio de un rebotador y de cada aro de un portal, como fracción del ancho. */
+    const val BUMPER_R = 0.035f
+    const val PORTAL_R = 0.045f
 
     /** Stage en el que la intensidad de partida llega a su máximo (ver [candidate]). */
     const val FULL_STAGE = 30
@@ -177,9 +219,11 @@ object LevelManager {
         }
         // Por si ningún intento vale (no ha pasado en ningún stage probado): el agujero solo,
         // que siempre se puede ganar
-        return best ?: candidate(stage, 0, 0f).copy(
+        val level = best ?: candidate(stage, 0, 0f).copy(
             obstacles = emptyList(), slopes = emptyList(), pegs = emptyList(), wind = 0f,
+            bumpers = emptyList(), portal = null,
         )
+        return level.copy(challenge = Difficulty.challengeFor(level))
     }
 
     /** Obstáculo como cápsula (segmento engordado) en anchos de marco: x = u, y = v * 16/9. */
@@ -193,6 +237,11 @@ object LevelManager {
 
     private fun capsule(s: NSlope) = Capsule(s.u1, s.v1 * V_TO_X, s.u2, s.v2 * V_TO_X, s.h * V_TO_X / 2)
     private fun capsule(p: NPeg) = Capsule(p.u, p.v * V_TO_X, p.u, p.v * V_TO_X, p.r)
+    private fun capsule(b: NBumper) = Capsule(b.u, b.v * V_TO_X, b.u, b.v * V_TO_X, b.r)
+    private fun mouths(p: NPortal) = listOf(
+        Capsule(p.u1, p.v1 * V_TO_X, p.u1, p.v1 * V_TO_X, p.r),
+        Capsule(p.u2, p.v2 * V_TO_X, p.u2, p.v2 * V_TO_X, p.r),
+    )
 
     private fun pointToSegment(px: Float, py: Float, c: Capsule): Float {
         val dx = c.bx - c.ax
@@ -219,9 +268,10 @@ object LevelManager {
     /**
      * ¿Hay elementos encimados o demasiado juntos?
      *  - dos tablones horizontales pegados (se verían como uno solo);
-     *  - una clavija o un tablón inclinado a menos de [MIN_PASS_GAP] de otro obstáculo (la bola
-     *    se quedaría encajada entre los dos);
-     *  - cualquier obstáculo pisando el agujero o su aro pintado.
+     *  - una clavija, un rebotador o un tablón inclinado a menos de [MIN_PASS_GAP] de otro
+     *    obstáculo (la bola se quedaría encajada entre los dos);
+     *  - los dos aros de un portal casi juntos, o uno de ellos pisando un obstáculo;
+     *  - cualquier elemento pisando el agujero o su aro pintado.
      */
     fun hasOverlaps(level: LevelSpec): Boolean {
         val planks = level.obstacles
@@ -232,14 +282,18 @@ object LevelManager {
         }
 
         val flat = planks.map(::capsule)
-        val shaped = level.slopes.map(::capsule) + level.pegs.map(::capsule)
+        val shaped = level.slopes.map(::capsule) + level.pegs.map(::capsule) + level.bumpers.map(::capsule)
         for (i in shaped.indices) {
             if (flat.any { gap(shaped[i], it) < MIN_PASS_GAP }) return true
             for (j in i + 1 until shaped.size) if (gap(shaped[i], shaped[j]) < MIN_PASS_GAP) return true
         }
 
         val ring = Capsule(level.holeU, level.holeV * V_TO_X, level.holeU, level.holeV * V_TO_X, level.holeR * HOLE_RING)
-        return (flat + shaped).any { gap(it, ring) < 0.01f }
+        val portal = level.portal?.let(::mouths).orEmpty()
+        if (portal.isNotEmpty() && gap(portal[0], portal[1]) < MIN_PASS_GAP) return true
+        if (portal.any { mouth -> (flat + shaped).any { gap(mouth, it) < 0.01f } }) return true
+
+        return (flat + shaped + portal).any { gap(it, ring) < 0.01f }
     }
 
     /** Cuántas barras (tablones horizontales o inclinados) lleva un stage. */
@@ -255,8 +309,9 @@ object LevelManager {
      *
      * Qué elementos lleva lo decide el stage, para que las novedades lleguen de una en una:
      * tablones desde el 2, inclinados desde el [FIRST_SLOPE_STAGE], clavijas desde el
-     * [FIRST_PEG_STAGE], viento desde el [FIRST_WIND_STAGE] y una tercera barra desde el
-     * [FIRST_THIRD_BAR_STAGE].
+     * [FIRST_PEG_STAGE], viento desde el [FIRST_WIND_STAGE], rebotadores desde el
+     * [FIRST_BUMPER_STAGE], una tercera barra desde el [FIRST_THIRD_BAR_STAGE] y portales desde
+     * el [FIRST_PORTAL_STAGE].
      *
      * Cómo de exigentes son lo decide [intensity], de 0 a 1: con más intensidad el agujero es más
      * pequeño, está más alto (más lejos) y más hacia un lado; las barras son más anchas y están
@@ -333,7 +388,23 @@ object LevelManager {
         }
 
         val wind = if (stage < FIRST_WIND_STAGE) 0f else sign() * (range(0.03f, 0.05f) + (MAX_WIND - 0.05f) * x)
-        return LevelSpec(stage, holeU, holeV, holeR, planks, slopes, pegs, wind)
+
+        // Los dos primeros stages de cada novedad la llevan siempre; después, solo a veces
+        val bumperCount = when {
+            stage < FIRST_BUMPER_STAGE -> 0
+            stage < FIRST_BUMPER_STAGE + 2 -> 1
+            else -> rnd.nextInt(if (stage < 25) 2 else 3)
+        }
+        val bumpers = List(bumperCount) {
+            NBumper(range(SIDE_MARGIN, 1f - SIDE_MARGIN), range(0.22f, 0.60f), BUMPER_R)
+        }
+        val hasPortal = stage >= FIRST_PORTAL_STAGE && (stage < FIRST_PORTAL_STAGE + 2 || rnd.nextFloat() < 0.35f)
+        // Un aro abajo, al alcance de un tiro flojo, y el otro arriba, a la altura del agujero
+        val portal = if (!hasPortal) null else NPortal(
+            range(SIDE_MARGIN, 1f - SIDE_MARGIN), range(0.45f, 0.62f),
+            range(SIDE_MARGIN, 1f - SIDE_MARGIN), range(0.18f, 0.40f), PORTAL_R,
+        )
+        return LevelSpec(stage, holeU, holeV, holeR, planks, slopes, pegs, wind, bumpers, portal)
     }
 }
 
@@ -342,6 +413,9 @@ data class Peg(val center: Offset, val radius: Float)
 
 /** Tablón inclinado en píxeles: una cápsula, el segmento de [a] a [b] engordado [radius]. */
 data class Slope(val a: Offset, val b: Offset, val radius: Float)
+
+/** Portal en píxeles: los centros de los dos aros y su radio. */
+data class Portal(val a: Offset, val b: Offset, val radius: Float)
 
 /**
  * Nivel colocado en una pantalla concreta, en píxeles. El marco 9:16 cubre la pantalla
@@ -362,6 +436,8 @@ data class World(
     val pegs: List<Peg> = emptyList(),
     /** Aceleración lateral del viento, en px/frame²; positiva hacia la derecha. */
     val wind: Float = 0f,
+    val bumpers: List<Peg> = emptyList(),
+    val portal: Portal? = null,
 ) {
     companion object {
         const val FRAME_ASPECT = 9f / 16f
@@ -396,6 +472,8 @@ data class World(
                 slopes = level.slopes.map { Slope(at(it.u1, it.v1), at(it.u2, it.v2), it.h * frameH / 2) },
                 pegs = level.pegs.map { Peg(at(it.u, it.v), it.r * frameW) },
                 wind = level.wind * gravity,
+                bumpers = level.bumpers.map { Peg(at(it.u, it.v), it.r * frameW) },
+                portal = level.portal?.let { Portal(at(it.u1, it.v1), at(it.u2, it.v2), it.r * frameW) },
             )
         }
     }
@@ -405,9 +483,23 @@ enum class ShotResult { FLYING, HOLED, FELL }
 
 /**
  * [frames] cuenta los frames que lleva el tiro en el aire y [stillFrames] los que lleva seguidos
- * la bola prácticamente parada.
+ * la bola prácticamente parada. [bounces] son los choques con paredes y obstáculos (una bola que
+ * rueda o se queda posada sobre uno cuenta un solo choque: [touching] dice que sigue en contacto),
+ * [portalTrips] las veces que ha cruzado el portal e [inPortal] que sigue dentro de uno de sus aros.
  */
-data class Ball(val pos: Offset, val vel: Offset, val frames: Int = 0, val stillFrames: Int = 0)
+data class Ball(
+    val pos: Offset,
+    val vel: Offset,
+    val frames: Int = 0,
+    val stillFrames: Int = 0,
+    val bounces: Int = 0,
+    val portalTrips: Int = 0,
+    val inPortal: Boolean = false,
+    val touching: Boolean = false,
+)
+
+/** Cómo acabó un tiro completo: resultado, choques por el camino y frames que duró. */
+data class Flight(val result: ShotResult, val bounces: Int, val frames: Int)
 
 object Physics {
     /** Velocidad (px/frame) por cada px de arrastre del tirachinas. */
@@ -429,6 +521,21 @@ object Physics {
 
     /** Parte de la velocidad de choque que conserva la bola al rebotar en un obstáculo. */
     const val BOUNCE = 0.8f
+
+    /**
+     * Un rebotador devuelve la bola con [BUMPER_BOUNCE] veces la velocidad del choque, y como
+     * mínimo con [BUMPER_KICK] veces la velocidad máxima de lanzamiento. La bola nunca sale de él
+     * más rápida que [BUMPER_MAX_SPEED] veces esa velocidad máxima, para que no se embale.
+     */
+    const val BUMPER_BOUNCE = 1.3f
+    const val BUMPER_KICK = 0.3f
+    const val BUMPER_MAX_SPEED = 1.1f
+
+    /**
+     * Un portal deja de funcionar para una bola que ya lo ha cruzado estas veces: con un aro
+     * encima del otro, la bola caería de uno a otro sin parar.
+     */
+    const val MAX_PORTAL_TRIPS = 3
 
     /** Velocidad de salida al soltar el tirachinas, limitada a [World.maxLaunchSpeed]. */
     fun launchVelocity(world: World, dragStart: Offset, dragEnd: Offset): Offset {
@@ -477,20 +584,40 @@ object Physics {
         var vel = ball.vel + accel
         val frames = ball.frames + 1
         val r = world.ballRadius
+        var bounces = ball.bounces
+        var hits = 0 // choques de este frame
+        var trips = ball.portalTrips
+        var inPortal = ball.inPortal
 
         // Paredes laterales
         if (pos.x - r < 0) {
-            pos = pos.copy(x = r); vel = vel.copy(x = -vel.x * 0.7f)
+            pos = pos.copy(x = r); vel = vel.copy(x = -vel.x * 0.7f); hits++
         } else if (pos.x + r > world.screenW) {
-            pos = pos.copy(x = world.screenW - r); vel = vel.copy(x = -vel.x * 0.7f)
+            pos = pos.copy(x = world.screenW - r); vel = vel.copy(x = -vel.x * 0.7f); hits++
         }
+        if (hits > 0 && !ball.touching) bounces++
 
-        if (pos.y > world.screenH) return Ball(pos, vel, frames) to ShotResult.FELL
+        if (pos.y > world.screenH) return ball.copy(pos = pos, vel = vel, frames = frames, bounces = bounces) to ShotResult.FELL
 
         if (hypot(pos.x - world.hole.x, pos.y - world.hole.y) < world.holeRadius) {
-            return Ball(pos, vel, frames) to ShotResult.HOLED
+            return ball.copy(pos = pos, vel = vel, frames = frames, bounces = bounces) to ShotResult.HOLED
         }
 
+        // Portal: la bola que mete el centro en un aro aparece en el otro, en el mismo punto del
+        // aro y con la misma velocidad. No vuelve a cruzar hasta haber salido del todo
+        world.portal?.let { portal ->
+            val inA = (pos - portal.a).getDistance() < portal.radius
+            val inB = (pos - portal.b).getDistance() < portal.radius
+            if (inPortal) {
+                inPortal = inA || inB
+            } else if ((inA || inB) && trips < MAX_PORTAL_TRIPS) {
+                pos = if (inA) portal.b + (pos - portal.a) else portal.a + (pos - portal.b)
+                trips++
+                inPortal = true
+            }
+        }
+
+        val wallHits = hits
         // Obstáculos: la bola rebota en la dirección del contacto. Un tablón horizontal es, igual
         // que uno inclinado, un segmento engordado con las puntas redondas
         for (obs in world.obstacles) {
@@ -498,31 +625,55 @@ object Physics {
             val mid = (obs.left + obs.right) / 2
             val x = pos.x.coerceIn(minOf(obs.left + radius, mid), maxOf(obs.right - radius, mid))
             bounceOff(pos, vel, Offset(x, (obs.top + obs.bottom) / 2), radius + r, accel)
-                ?.let { pos = it.pos; vel = it.vel }
+                ?.let { if (it.vel != vel) hits++; pos = it.pos; vel = it.vel }
         }
         for (peg in world.pegs) {
-            bounceOff(pos, vel, peg.center, peg.radius + r, accel)?.let { pos = it.pos; vel = it.vel }
+            bounceOff(pos, vel, peg.center, peg.radius + r, accel)
+                ?.let { if (it.vel != vel) hits++; pos = it.pos; vel = it.vel }
         }
         for (slope in world.slopes) {
             bounceOff(pos, vel, closestOnSegment(slope.a, slope.b, pos), slope.radius + r, accel)
-                ?.let { pos = it.pos; vel = it.vel }
+                ?.let { if (it.vel != vel) hits++; pos = it.pos; vel = it.vel }
+        }
+        if (hits > wallHits && !ball.touching) bounces++
+        var bumped = false
+        for (bumper in world.bumpers) {
+            val d = pos - bumper.center
+            val dist = d.getDistance()
+            val minDist = bumper.radius + r
+            if (dist >= minDist) continue
+            val n = if (dist > 0.0001f) d / dist else Offset(0f, -1f)
+            pos = bumper.center + n * minDist
+            val into = -(vel.x * n.x + vel.y * n.y)
+            if (into <= 0f) continue // ya se aleja
+            val out = maxOf(into * BUMPER_BOUNCE, world.maxLaunchSpeed * BUMPER_KICK)
+            vel += n * (into + out)
+            val speed = vel.getDistance()
+            val max = world.maxLaunchSpeed * BUMPER_MAX_SPEED
+            if (speed > max) vel *= max / speed
+            bumped = true
+            bounces++ // un rebotador siempre cuenta: la bola sale despedida
         }
 
         val still = if (vel.getDistance() < REST_SPEED * world.gravity) ball.stillFrames + 1 else 0
         val over = frames >= MAX_SHOT_FRAMES || still >= REST_FRAMES
-        return Ball(pos, vel, frames, still) to if (over) ShotResult.FELL else ShotResult.FLYING
+        return Ball(pos, vel, frames, still, bounces, trips, inPortal, touching = hits > 0 || bumped) to if (over) ShotResult.FELL else ShotResult.FLYING
     }
 
-    /** Simula un lanzamiento completo desde la salida. */
-    fun simulate(world: World, launchVel: Offset, maxFrames: Int = MAX_SHOT_FRAMES): ShotResult {
+    /** Simula un lanzamiento completo desde la salida y dice cómo acabó. */
+    fun fly(world: World, launchVel: Offset, maxFrames: Int = MAX_SHOT_FRAMES): Flight {
         var ball = Ball(world.start, launchVel)
         repeat(maxFrames) {
             val (next, result) = step(world, ball)
-            if (result != ShotResult.FLYING) return result
             ball = next
+            if (result != ShotResult.FLYING) return Flight(result, ball.bounces, ball.frames)
         }
-        return ShotResult.FELL
+        return Flight(ShotResult.FELL, ball.bounces, ball.frames)
     }
+
+    /** Simula un lanzamiento completo desde la salida. */
+    fun simulate(world: World, launchVel: Offset, maxFrames: Int = MAX_SHOT_FRAMES): ShotResult =
+        fly(world, launchVel, maxFrames).result
 }
 
 /**

@@ -471,4 +471,28 @@ class AiBackgroundFallbackTest {
         assertTrue("mostrador", luma(pixel(0.5f, 0.9f)) < 100f)
         assertTrue("toldo a rayas claras y rojas", luma(pixel(0.02f, 0.05f)) > 180f && Color.red(pixel(0.09f, 0.05f)) > 150)
     }
+
+    @Test
+    fun `el boceto pinta los rebotadores en verde y los aros del portal en azul y naranja`() {
+        val extras = LevelSpec(20, 0.5f, 0.3f, 0.07f, emptyList(),
+            bumpers = listOf(NBumper(0.3f, 0.5f, 0.035f)),
+            portal = NPortal(0.3f, 0.62f, 0.7f, 0.5f, 0.045f))
+        val sketch = AiBackground.sketch(extras).asAndroidBitmap()
+        fun pixel(u: Float, v: Float) = sketch.getPixel((u * sketch.width).toInt(), (v * sketch.height).toInt())
+        val wall = pixel(0.5f, 0.6f)
+
+        assertEquals("rebotador", AiBackground.BUMPER_COLOR, pixel(0.3f, 0.5f))
+        // El trazo del aro pasa a 0.85 radios del centro
+        assertEquals("aro azul", AiBackground.PORTAL_COLOR_A, pixel(0.3f + 0.045f * 0.85f, 0.62f))
+        assertEquals("aro naranja", AiBackground.PORTAL_COLOR_B, pixel(0.7f + 0.045f * 0.85f, 0.5f))
+        assertEquals("por dentro del aro se ve la pared", wall, pixel(0.3f, 0.62f))
+        assertEquals(wall, pixel(0.7f, 0.5f))
+        // Y el agujero sigue siendo lo único oscuro
+        val pixels = IntArray(sketch.width * sketch.height)
+        sketch.getPixels(pixels, 0, sketch.width, 0, 0, sketch.width, sketch.height)
+        assertEquals(1f, HoleCheck.darkFraction(pixels, sketch.width, sketch.height, extras), 0f)
+
+        val plain = AiBackground.sketch(extras.copy(bumpers = emptyList(), portal = null)).asAndroidBitmap()
+        assertEquals("sin rebotador, ahí hay pared", wall, plain.getPixel((0.3f * plain.width).toInt(), (0.5f * plain.height).toInt()))
+    }
 }

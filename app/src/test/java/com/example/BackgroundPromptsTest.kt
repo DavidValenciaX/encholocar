@@ -269,4 +269,54 @@ class BackgroundPromptsTest {
         assertEquals(BackgroundPrompts.gemini(calm), BackgroundPrompts.gemini(mixed))
         assertTrue("wind" !in BackgroundPrompts.flux(mixed))
     }
+
+    private val extras = mixed.copy(
+        bumpers = listOf(NBumper(0.4f, 0.35f, 0.035f)),
+        portal = NPortal(0.3f, 0.6f, 0.7f, 0.2f, 0.045f),
+    )
+
+    @Test
+    fun `los rebotadores y los dos aros del portal llevan su caja, despues de las clavijas`() {
+        val elements = BackgroundPrompts.elementsFor(extras)
+        assertEquals(
+            listOf("wall_1", "hole_1", "plank_1", "ramp_1", "ramp_2", "peg_1", "bumper_1", "hoop_1", "hoop_2", "counter_1"),
+            elements.map { it.id },
+        )
+        fun check(id: String, u: Float, v: Float, r: Float) {
+            val e = elements.first { it.id == id }
+            val (top, left, bottom, right) = e.box
+            assertEquals("$id: centro u", u * 1000, (left + right) / 2f, 1f)
+            assertEquals("$id: centro v", v * 1000, (top + bottom) / 2f, 1f)
+            assertEquals("$id: ancho", r * 2000, (right - left).toFloat(), 2f)
+            assertEquals("$id: redondo en un marco 9:16", (right - left) * 9f / 16f, (bottom - top).toFloat(), 2f)
+            assertTrue("$id: debe quedar claro que no es otro agujero", "not a hole" in e.desc)
+        }
+        check("bumper_1", 0.4f, 0.35f, 0.035f)
+        check("hoop_1", 0.3f, 0.6f, 0.045f)
+        check("hoop_2", 0.7f, 0.2f, 0.045f)
+        assertTrue("green rubber" in elements.first { it.id == "bumper_1" }.desc)
+        assertTrue("blue" in elements.first { it.id == "hoop_1" }.desc)
+        assertTrue("orange" in elements.first { it.id == "hoop_2" }.desc)
+    }
+
+    @Test
+    fun `los prompts hablan de rebotadores y aros solo si el nivel los lleva`() {
+        val flux = BackgroundPrompts.flux(extras)
+        assertTrue("Exactly 1 round green rubber bumper(s) <bumper_1> are mounted on the wall, and no other bumpers." in flux)
+        assertTrue("a blue one <hoop_1> and an orange one <hoop_2>" in flux)
+        assertTrue("they are not holes" in flux)
+        val gemini = BackgroundPrompts.gemini(extras)
+        assertTrue("Each green disc is a round green rubber pinball bumper" in gemini)
+        assertTrue("The blue ring and the orange ring are two thin metal hoops" in gemini)
+        assertTrue("no other bumper, ring or hoop" in gemini)
+        assertTrue("sigue habiendo un solo agujero", "one and only target" in gemini)
+
+        for (prompt in listOf(BackgroundPrompts.flux(mixed), BackgroundPrompts.gemini(mixed))) {
+            assertTrue("no debe hablar de rebotadores", "bumper" !in prompt)
+            assertTrue("ni de aros", "hoop" !in prompt)
+        }
+        val onlyBumper = mixed.copy(bumpers = extras.bumpers)
+        assertTrue("hoop" !in BackgroundPrompts.flux(onlyBumper) && "bumper" in BackgroundPrompts.flux(onlyBumper))
+        assertTrue("blue ring" !in BackgroundPrompts.gemini(onlyBumper))
+    }
 }

@@ -474,4 +474,194 @@ class PhysicsTest {
         // Sin gravedad (mundo de prueba) nada cuenta como parada
         assertEquals(0, step(w.copy(gravity = 0f), Offset(500f, 500f), Offset.Zero).first.stillFrames)
     }
+
+    // ---- Rebotes contados ----
+
+    /** Deja volar la bola hasta que el tiro termina. */
+    private fun fly(world: World, pos: Offset, vel: Offset): Ball {
+        var ball = Ball(pos, vel)
+        repeat(Physics.MAX_SHOT_FRAMES) {
+            val (next, result) = Physics.step(world, ball)
+            ball = next
+            if (result != ShotResult.FLYING) return ball
+        }
+        return ball
+    }
+
+    @Test
+    fun `un tiro que no toca nada no cuenta rebotes`() {
+        assertEquals(0, fly(world(), Offset(500f, 1700f), Offset(0f, -20f)).bounces)
+        assertEquals("entrar en el agujero no es un rebote", 0, fly(world(), Offset(500f, 1700f), Offset(0f, -45f)).bounces)
+    }
+
+    @Test
+    fun `cada choque con una pared cuenta un rebote`() {
+        val (ball, _) = step(world(), Offset(40f, 1000f), Offset(-20f, 0f))
+        assertEquals(1, ball.bounces)
+        assertTrue(ball.touching)
+
+        // De pared a pared antes de caer
+        val crossed = fly(world(), Offset(500f, 1000f), Offset(45f, -10f))
+        assertTrue("rebotes: ${crossed.bounces}", crossed.bounces >= 2)
+    }
+
+    @Test
+    fun `cada choque con un tablon, una clavija o un inclinado cuenta un rebote`() {
+        val plank = world(obstacles = listOf(Rect(400f, 1000f, 600f, 1040f)))
+        assertEquals(1, step(plank, Offset(500f, 960f), Offset(0f, 20f)).first.bounces)
+
+        assertEquals(1, step(world().copy(pegs = listOf(peg)), Offset(500f, 940f), Offset(0f, 20f)).first.bounces)
+
+        val slope = world().copy(slopes = listOf(Slope(Offset(400f, 1000f), Offset(600f, 1100f), 20f)))
+        assertEquals(1, step(slope, Offset(500f, 990f), Offset(0f, 20f)).first.bounces)
+    }
+
+    @Test
+    fun `una bola que se queda botando o posada sobre un tablon no suma un rebote por frame`() {
+        val plank = world(obstacles = listOf(Rect(300f, 1000f, 700f, 1040f)))
+
+        val rested = fly(plank, Offset(500f, 900f), Offset.Zero)
+
+        assertTrue("acabó tras ${rested.frames} frames", rested.frames > Physics.REST_FRAMES)
+        // Los botes de verdad se cuentan; el rato que pasa posada, no
+        assertTrue("rebotes: ${rested.bounces} en ${rested.frames} frames", rested.bounces in 1..rested.frames / 3)
+    }
+
+    @Test
+    fun `fly dice como acabo el tiro, cuantos rebotes dio y cuanto duro`() {
+        val w = world(start = Offset(500f, 1700f))
+        val direct = Physics.fly(w, Offset(0f, -45f))
+        assertEquals(ShotResult.HOLED, direct.result)
+        assertEquals(0, direct.bounces)
+        assertTrue(direct.frames in 1 until Physics.MAX_SHOT_FRAMES)
+
+        val banked = Physics.fly(w, Offset(45f, -10f))
+        assertEquals(ShotResult.FELL, banked.result)
+        assertTrue(banked.bounces >= 2)
+
+        assertEquals(direct.result, Physics.simulate(w, Offset(0f, -45f)))
+        assertEquals(banked.result, Physics.simulate(w, Offset(45f, -10f)))
+    }
+
+    // ---- Rebotadores ----
+
+    private val bumper = Peg(Offset(500f, 1000f), 40f) // la bola (radio 30) lo toca a 70 px del centro
+    private fun bumperWorld() = world().copy(bumpers = listOf(bumper))
+
+    @Test
+    fun `un rebotador devuelve la bola mas rapida de lo que llego`() {
+        val (ball, result) = step(bumperWorld(), Offset(500f, 915f), Offset(0f, 20f))
+
+        assertEquals(ShotResult.FLYING, result)
+        assertEquals("queda tocándolo por fuera", 70f, (ball.pos - bumper.center).getDistance(), 0.01f)
+        assertTrue("sale hacia arriba", ball.vel.y < 0)
+        // Llegó a 20.5 (20 más la gravedad del frame) y sale a 1.3 veces eso
+        assertEquals(-20.5f * Physics.BUMPER_BOUNCE, ball.vel.y, 0.01f)
+        assertTrue("más rápida que al llegar: ${ball.vel.y}", -ball.vel.y > 20.5f * 1.2f)
+        assertTrue("al contrario que un obstáculo normal", Physics.BUMPER_BOUNCE > 1f && Physics.BOUNCE < 1f)
+        assertEquals(1, ball.bounces)
+    }
+
+    @Test
+    fun `un rebotador da una patada minima a la bola que llega despacio`() {
+        val (ball, _) = step(bumperWorld(), Offset(500f, 929f), Offset(0f, 2f))
+
+        assertEquals(-50f * Physics.BUMPER_KICK, ball.vel.y, 0.01f)
+    }
+
+    @Test
+    fun `la bola nunca sale de un rebotador mas rapida que el tope`() {
+        val (ball, _) = step(bumperWorld(), Offset(500f, 890f), Offset(0f, 48f))
+
+        assertEquals(50f * Physics.BUMPER_MAX_SPEED, ball.vel.getDistance(), 0.01f)
+        assertTrue(ball.vel.y < 0)
+    }
+
+    @Test
+    fun `un rebotador despide la bola hacia el lado por el que le da`() {
+        val right = step(bumperWorld(), Offset(540f, 925f), Offset(0f, 20f)).first
+        val left = step(bumperWorld(), Offset(460f, 925f), Offset(0f, 20f)).first
+
+        assertTrue(right.vel.x > 0 && left.vel.x < 0)
+        assertEquals(right.vel.x, -left.vel.x, 0.01f)
+    }
+
+    @Test
+    fun `la bola no se queda posada encima de un rebotador`() {
+        // Un pelo descentrada, como cualquier tiro real
+        val ended = fly(bumperWorld(), Offset(503f, 900f), Offset.Zero)
+
+        assertTrue("se quedó ${ended.frames} frames", ended.frames < Physics.MAX_SHOT_FRAMES)
+        assertTrue("acabó cayendo por abajo", ended.pos.y > 2000f)
+        assertTrue("y cada bote contó", ended.bounces >= 2)
+    }
+
+    @Test
+    fun `un rebotador que la bola no toca no cambia nada`() {
+        val free = step(world(), Offset(200f, 1000f), Offset(5f, 20f)).first
+        val near = step(bumperWorld(), Offset(200f, 1000f), Offset(5f, 20f)).first
+        assertEquals(free, near)
+    }
+
+    // ---- Portales ----
+
+    private val portal = Portal(Offset(300f, 1200f), Offset(700f, 600f), 50f)
+    private fun portalWorld() = world().copy(portal = portal)
+
+    @Test
+    fun `la bola que entra por un aro sale por el otro con la misma velocidad`() {
+        // Tras el paso queda 10 px por encima y 5 a la derecha del centro del aro de abajo
+        val (ball, result) = step(portalWorld(), Offset(300f, 1210f), Offset(5f, -20f))
+
+        assertEquals(ShotResult.FLYING, result)
+        assertEquals("en el mismo punto del otro aro", Offset(705f, 590f), ball.pos)
+        assertEquals("con la misma velocidad (más la gravedad del frame)", Offset(5f, -19.5f), ball.vel)
+        assertEquals(1, ball.portalTrips)
+        assertTrue(ball.inPortal)
+        assertEquals("cruzar un portal no es un rebote", 0, ball.bounces)
+    }
+
+    @Test
+    fun `el portal funciona en los dos sentidos`() {
+        val (ball, _) = step(portalWorld(), Offset(700f, 570f), Offset(0f, 20f))
+
+        assertEquals(Offset(300f, 1190f), ball.pos)
+        assertEquals(1, ball.portalTrips)
+    }
+
+    @Test
+    fun `la bola recien salida de un aro no vuelve a cruzar hasta haber salido de el`() {
+        var ball = step(portalWorld(), Offset(300f, 1210f), Offset(0f, -20f)).first
+        assertEquals(1, ball.portalTrips)
+
+        // Sigue subiendo dentro del aro de arriba: no rebota de vuelta
+        ball = Physics.step(portalWorld(), ball).first
+        assertTrue("sigue junto al aro de arriba", ball.pos.y < 700f)
+        assertEquals(1, ball.portalTrips)
+
+        // Sale, y al volver a caer dentro cruza otra vez
+        repeat(200) { if (ball.portalTrips == 1) ball = Physics.step(portalWorld(), ball).first }
+        assertEquals("al caer de nuevo en el aro de arriba vuelve abajo", 2, ball.portalTrips)
+        assertTrue(ball.pos.y > 1100f)
+    }
+
+    @Test
+    fun `una bola que pasa al lado de un aro no cruza`() {
+        val (ball, _) = step(portalWorld(), Offset(360f, 1210f), Offset(0f, -10f))
+
+        assertEquals(Offset(360f, 1200f), ball.pos)
+        assertEquals(0, ball.portalTrips)
+    }
+
+    @Test
+    fun `un portal con un aro encima del otro no atrapa la bola para siempre`() {
+        // La bola cae del aro de abajo al de arriba una y otra vez
+        val loop = world().copy(portal = Portal(Offset(500f, 1400f), Offset(500f, 800f), 50f))
+
+        val ended = fly(loop, Offset(500f, 1000f), Offset.Zero)
+
+        assertEquals(Physics.MAX_PORTAL_TRIPS, ended.portalTrips)
+        assertTrue("el tiro acaba pronto: ${ended.frames} frames", ended.frames < 300)
+        assertTrue(ended.pos.y > 2000f)
+    }
 }

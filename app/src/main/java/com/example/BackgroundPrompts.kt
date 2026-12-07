@@ -110,7 +110,8 @@ object BackgroundPrompts {
 
     /**
      * Elementos del nivel con sus cajas, en el formato de FLUX 3: pared, agujero, tablones
-     * horizontales (plank), tablones inclinados (ramp), clavijas (peg) y mostrador.
+     * horizontales (plank), tablones inclinados (ramp), clavijas (peg), rebotadores (bumper),
+     * los dos aros del portal (hoop) y mostrador.
      */
     fun elementsFor(level: LevelSpec): List<Element> {
         // holeR es fracción del ancho; en un marco 9:16 ocupa menos fracción del alto
@@ -149,6 +150,21 @@ object BackgroundPrompts {
                 "a round wooden peg, a smooth knob sticking straight out of the wall, seen from " +
                     "the front as a disc filling this box exactly; it is solid wood, not a hole")
         }
+        level.bumpers.forEachIndexed { i, b ->
+            val rv = b.r * World.FRAME_ASPECT
+            elements += Element("bumper_${i + 1}", box(b.u - b.r, b.v - rv, b.u + b.r, b.v + rv),
+                "a round green rubber pinball bumper mounted on the wall, a solid domed disc seen " +
+                    "from the front filling this box exactly; it is solid rubber, not a hole")
+        }
+        level.portal?.let { p ->
+            val rv = p.r * World.FRAME_ASPECT
+            elements += Element("hoop_1", box(p.u1 - p.r, p.v1 - rv, p.u1 + p.r, p.v1 + rv),
+                "a thin blue metal hoop fixed flat against the wall, a ring filling this box " +
+                    "exactly, with the painted wall visible through its middle; not a hole")
+            elements += Element("hoop_2", box(p.u2 - p.r, p.v2 - rv, p.u2 + p.r, p.v2 + rv),
+                "a thin orange metal hoop fixed flat against the wall, a ring filling this box " +
+                    "exactly, with the painted wall visible through its middle; not a hole")
+        }
         elements += Element("counter_1", box(0f, LevelManager.COUNTER_V, 1f, 1f),
             "plain wooden counter seen from the player's side, empty")
         return elements
@@ -172,12 +188,18 @@ object BackgroundPrompts {
         val pegs = if (level.pegs.isEmpty()) "" else
             "Exactly ${level.pegs.size} round wooden peg(s)" + tags("peg", level.pegs.size) +
                 " stick out of the wall, and no other pegs or knobs. "
+        val bumpers = if (level.bumpers.isEmpty()) "" else
+            "Exactly ${level.bumpers.size} round green rubber bumper(s)" + tags("bumper", level.bumpers.size) +
+                " are mounted on the wall, and no other bumpers. "
+        val hoops = if (level.portal == null) "" else
+            "Two thin metal hoops are fixed flat against the wall, a blue one <hoop_1> and an " +
+                "orange one <hoop_2>; the wall shows through them and they are not holes. "
         val caption = "In <ref_image_0>, turn this rough color sketch into a finished image keeping " +
             "every element exactly where it is: photorealistic, highly detailed first-person POV " +
             "of a carnival \"ball toss\" game, ${themeFor(level.stage).booth}. " +
             "The player stands at the counter <counter_1> looking at the back wall <wall_1>. " +
             "The wall has exactly one target, the round black hole <hole_1>; there are no other " +
-            "holes, openings or targets anywhere. " + planks + ramps + pegs +
+            "holes, openings or targets anywhere. " + planks + ramps + pegs + bumpers + hoops +
             "The whole wall is one painted mural: ${themeFor(level.stage).mural}. It is a landscape " +
             "without any people, faces, characters or animals, and nothing in it is repeated. " +
             "Prizes and lights only at the sides. No people in front of the booth, no balls " +
@@ -208,6 +230,13 @@ object BackgroundPrompts {
         val pegs = if (level.pegs.isEmpty()) "" else
             "Each small light-tan disc is a round wooden peg sticking out of the wall: keep " +
                 "every one at exactly its position and size, as solid wood and never as a hole. "
+        val bumpers = if (level.bumpers.isEmpty()) "" else
+            "Each green disc is a round green rubber pinball bumper mounted on the wall: keep " +
+                "every one at exactly its position and size, as solid rubber and never as a hole. "
+        val hoops = if (level.portal == null) "" else
+            "The blue ring and the orange ring are two thin metal hoops fixed flat against the " +
+                "wall: keep each at exactly its position and size, with the painted wall visible " +
+                "through its middle; they are never holes. "
         return "Turn this rough color sketch into a finished, photorealistic, highly detailed " +
             "image while keeping its composition EXACTLY: every element must stay in the same " +
             "place and size as in the sketch. " +
@@ -219,7 +248,7 @@ object BackgroundPrompts {
             "The black disk with the red ring is the one and only target: render it as a dark round " +
             "hole cut through the painted board at EXACTLY that position and size. Do not move it, " +
             "do not add other holes or targets. " +
-            obstacles + slopes + pegs +
+            obstacles + slopes + pegs + bumpers + hoops +
             "Add booth details at the sides (prizes, lights, decorations) without " +
             "covering the target. No balls anywhere, no hands, no readable text or numbers. " +
             "Exact layout, as boxes [ymin, xmin, ymax, xmax] on a 0-1000 grid of the image: " +
@@ -227,7 +256,9 @@ object BackgroundPrompts {
             "These boxes are only instructions: never draw boxes, outlines, labels or coordinates. " +
             "Besides hole_1 there must be no other hole or opening, and besides the listed planks " +
             "no other plank or shelf may cross the wall." +
-            if (level.slopes.isEmpty() && level.pegs.isEmpty()) "" else
-                " Besides the listed ramps and pegs there must be no other tilted board, peg or knob."
+            (if (level.slopes.isEmpty() && level.pegs.isEmpty()) "" else
+                " Besides the listed ramps and pegs there must be no other tilted board, peg or knob.") +
+            if (level.bumpers.isEmpty() && level.portal == null) "" else
+                " Besides the listed bumpers and hoops there must be no other bumper, ring or hoop."
     }
 }

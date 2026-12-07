@@ -84,29 +84,65 @@ class DifficultyTest {
     }
 
     @Test
-    fun `la facilidad objetivo baja con cada stage, cada vez mas despacio, hasta un suelo`() {
-        assertEquals(Difficulty.START_EASE, Difficulty.targetEase(1), 0.0001f)
+    fun `la tendencia de fondo baja con cada stage, cada vez mas despacio, hasta un suelo`() {
+        assertEquals(Difficulty.START_EASE, Difficulty.baseEase(1), 0.0001f)
         for (stage in 2..300) {
-            val prev = Difficulty.targetEase(stage - 1)
-            val now = Difficulty.targetEase(stage)
+            val prev = Difficulty.baseEase(stage - 1)
+            val now = Difficulty.baseEase(stage)
             assertTrue("stage $stage: no debe subir", now <= prev)
             assertTrue("stage $stage: nunca por debajo del suelo", now >= Difficulty.FLOOR_EASE)
         }
         for (stage in 2..40) {
-            assertTrue("stage $stage: baja de verdad", Difficulty.targetEase(stage) < Difficulty.targetEase(stage - 1))
+            assertTrue("stage $stage: baja de verdad", Difficulty.baseEase(stage) < Difficulty.baseEase(stage - 1))
         }
         // Los escalones se van haciendo más pequeños
-        val firstDrop = Difficulty.targetEase(1) - Difficulty.targetEase(2)
-        val laterDrop = Difficulty.targetEase(20) - Difficulty.targetEase(21)
+        val firstDrop = Difficulty.baseEase(1) - Difficulty.baseEase(2)
+        val laterDrop = Difficulty.baseEase(20) - Difficulty.baseEase(21)
         assertTrue(laterDrop < firstDrop / 4)
-        assertEquals("a la larga se queda en el suelo", Difficulty.FLOOR_EASE, Difficulty.targetEase(300), 0.0001f)
+        assertEquals("a la larga se queda en el suelo", Difficulty.FLOOR_EASE, Difficulty.baseEase(300), 0.0001f)
     }
 
     @Test
     fun `cada HALF_LIFE stages se recorre la mitad de lo que falta hasta el suelo`() {
-        val gap = { stage: Int -> Difficulty.targetEase(stage) - Difficulty.FLOOR_EASE }
+        val gap = { stage: Int -> Difficulty.baseEase(stage) - Difficulty.FLOOR_EASE }
         assertEquals(gap(1) / 2, gap(1 + Difficulty.HALF_LIFE.toInt()), 0.0001f)
         assertEquals(gap(1) / 4, gap(1 + 2 * Difficulty.HALF_LIFE.toInt()), 0.0001f)
+    }
+
+    @Test
+    fun `los stages se agrupan en mundos de 10 y el ultimo de cada uno es el jefe`() {
+        assertEquals(10, Difficulty.WORLD_SIZE)
+        assertEquals(Difficulty.WORLD_SIZE, Difficulty.RHYTHM.size)
+        assertEquals(listOf(1, 1, 2, 2, 3, 11), listOf(1, 10, 11, 20, 21, 101).map { Difficulty.worldOf(it) })
+        assertEquals(listOf(1, 10, 1, 5, 10), listOf(1, 10, 11, 35, 100).map { Difficulty.placeInWorld(it) })
+        assertEquals((1..40).filter { it % 10 == 0 }, (1..40).filter { Difficulty.isBoss(it) })
+        assertEquals("un stage 0 o negativo cuenta como el 1", 1, Difficulty.worldOf(-4))
+        assertEquals(1, Difficulty.placeInWorld(0))
+    }
+
+    @Test
+    fun `el objetivo sigue el ritmo del mundo - respiro tras cada checkpoint y un jefe al final`() {
+        for (stage in 1..200) {
+            assertEquals("stage $stage",
+                (Difficulty.baseEase(stage) * Difficulty.RHYTHM[Difficulty.placeInWorld(stage) - 1]).coerceAtMost(Difficulty.START_EASE),
+                Difficulty.targetEase(stage), 0.0001f)
+            assertTrue("stage $stage: nunca más fácil que el stage 1", Difficulty.targetEase(stage) <= Difficulty.START_EASE)
+        }
+        assertEquals(Difficulty.START_EASE, Difficulty.targetEase(1), 0.0001f)
+
+        for (stage in 2..200) {
+            val easier = Difficulty.targetEase(stage) > Difficulty.targetEase(stage - 1)
+            // Los respiros caen justo en los stages de checkpoint, a los que se vuelve tras perder
+            assertEquals("stage $stage", checkpointFor(stage) == stage, easier)
+        }
+        for (world in 1..20) {
+            val stages = (world - 1) * Difficulty.WORLD_SIZE + 1..world * Difficulty.WORLD_SIZE
+            val boss = stages.last
+            assertTrue(Difficulty.isBoss(boss))
+            assertTrue("mundo $world: el jefe es el más difícil",
+                stages.all { it == boss || Difficulty.targetEase(it) > Difficulty.targetEase(boss) })
+        }
+        assertEquals("el jefe más duro posible", Difficulty.FLOOR_EASE * Difficulty.RHYTHM.last(), Difficulty.targetEase(1000), 0.0001f)
     }
 
     @Test
@@ -132,21 +168,85 @@ class DifficultyTest {
     }
 
     @Test
-    fun `la dificultad medida sube de verdad a lo largo del juego`() {
-        fun average(range: IntRange) = range.map { ease(it) }.average()
-        val bands = listOf(1..3, 4..8, 9..15, 16..25, 26..40, 41..100).map { average(it) }
-        bands.zipWithNext { easier, harder ->
-            assertTrue("cada tramo debe ser más difícil que el anterior: $bands", harder < easier)
+    fun `la dificultad medida sube de verdad de un mundo al siguiente`() {
+        fun average(world: Int) = ((world - 1) * 10 + 1..world * 10).map { ease(it) }.average()
+        val worlds = (1..10).map { average(it) }
+        for (w in 0 until 3) {
+            assertTrue("el mundo ${w + 2} debe ser más difícil que el ${w + 1}: $worlds", worlds[w + 1] < worlds[w])
         }
-        assertTrue("el final es al menos 5 veces más difícil que el principio: $bands", bands.last() < bands.first() / 5)
+        assertTrue("los últimos mundos son al menos 2.5 veces más difíciles que el primero: $worlds",
+            worlds.takeLast(3).all { it < worlds.first() / 2.5 })
     }
 
     @Test
-    fun `no hay saltos bruscos de dificultad entre un stage y el siguiente`() {
+    fun `la dificultad medida sigue el ritmo del mundo`() {
+        // De un stage al siguiente, lo que cambia la facilidad medida se parece a lo que pide el objetivo
         for (stage in 2..100) {
-            val ratio = ease(stage) / ease(stage - 1)
-            assertTrue("stage $stage: ${ease(stage)} tras ${ease(stage - 1)}", ratio in 0.55f..1.8f)
+            val measured = ease(stage) / ease(stage - 1)
+            val wanted = Difficulty.targetEase(stage) / Difficulty.targetEase(stage - 1)
+            assertTrue("stage $stage: cambia x$measured y debía cambiar x$wanted", measured / wanted in 0.6f..1.65f)
         }
+        // En todos los mundos el jefe es claramente más difícil que el resto del mundo, y el
+        // respiro del 6.º se nota. (No siempre es EL más difícil: cada nivel puede quedar hasta un
+        // 20 % por encima o por debajo de su objetivo, y el 9.º y el jefe están cerca.)
+        val worlds = 1..10
+        for (w in worlds) {
+            val rest = (1..9).map { ease((w - 1) * 10 + it) }.average()
+            assertTrue("mundo $w: jefe ${ease(w * 10)}, media del resto $rest", ease(w * 10) < rest * 0.8)
+        }
+        val bossHardest = worlds.count { w -> (1..9).all { ease((w - 1) * 10 + it) > ease(w * 10) } }
+        assertTrue("mundos en los que el jefe es el más difícil: $bossHardest", bossHardest >= 5)
+        val breathers = worlds.count { w -> ease((w - 1) * 10 + 6) > ease((w - 1) * 10 + 5) }
+        assertTrue("mundos con respiro tras el checkpoint: $breathers", breathers >= 9)
+    }
+
+    @Test
+    fun `la medida guarda los rebotes de cada tiro que entra`() {
+        val open = Difficulty.measure(level())
+        assertEquals(open.wins, open.winBounces.size)
+        assertTrue("hay tiros directos", open.winBounces.count { it == 0 } > 20)
+        assertTrue("y tiros de pared", open.winBounces.count { it >= 1 } > 20)
+        assertEquals(open.winBounces.count { it == 0 }, open.winsMeeting(Challenge(atMost = true, bounces = 0)))
+        assertEquals(open.winBounces.count { it >= 2 }, open.winsMeeting(Challenge(atMost = false, bounces = 2)))
+        assertEquals(open.wins, open.winsMeeting(Challenge.NONE))
+
+        // Con un tablón tapando la línea de tiro ya no entra ninguno sin tocar nada
+        val blocked = Difficulty.measure(level(planks = listOf(NRect(0.30f, 0.5f, 0.4f, 0.022f))))
+        assertEquals(0, blocked.winBounces.count { it == 0 })
+        assertTrue(blocked.wins > 0)
+    }
+
+    @Test
+    fun `el reto pide pocos rebotes en los stages impares y muchos en los pares`() {
+        val odd = Difficulty.challengeFor(level())
+        assertEquals("sin obstáculos se puede entrar sin tocar nada", Challenge(atMost = true, bounces = 0), odd)
+
+        val even = Difficulty.challengeFor(level().copy(stage = 2))
+        assertFalse(even.atMost)
+        assertTrue("rebotes pedidos: ${even.bounces}", even.bounces in 2..Difficulty.MAX_CHALLENGE_BOUNCES)
+
+        // El reto siempre queda al alcance: lo cumplen bastantes de los tiros que entran
+        for (challenge in listOf(odd, even)) {
+            val m = Difficulty.measure(level())
+            assertTrue(m.winsMeeting(challenge) >= m.wins * Difficulty.CHALLENGE_SHARE)
+            assertTrue("y no lo cumple cualquier tiro", m.winsMeeting(challenge) < m.wins)
+        }
+    }
+
+    @Test
+    fun `si no se puede entrar con pocos rebotes el reto pide el minimo posible`() {
+        // Tablón que tapa la línea de tiro: hay que rodearlo rebotando
+        val blocked = level(planks = listOf(NRect(0.30f, 0.5f, 0.4f, 0.022f)))
+        val challenge = Difficulty.challengeFor(blocked)
+        assertTrue(challenge.atMost)
+        assertTrue("pide ${challenge.bounces}", challenge.bounces >= 1)
+        assertTrue(Difficulty.measure(blocked).winsMeeting(challenge) >= Difficulty.MIN_CHALLENGE_WINS)
+    }
+
+    @Test
+    fun `un nivel imposible se queda sin reto`() {
+        val wall = level(planks = listOf(NRect(0f, 0.5f, 1f, 0.022f)))
+        assertEquals(Challenge.NONE, Difficulty.challengeFor(wall))
     }
 
     @Test
@@ -173,5 +273,12 @@ class DifficultyTest {
         assertEquals("2 tablones · 1 inclinado · 1 clavija", lines[1])
         val plural = full.copy(obstacles = full.obstacles.take(1), slopes = full.slopes + full.slopes, pegs = full.pegs + full.pegs)
         assertEquals("1 tablón · 2 inclinados · 2 clavijas", Difficulty.summary(plural).lines()[1])
+
+        val extras = bare.copy(
+            bumpers = listOf(NBumper(0.3f, 0.5f, 0.035f)),
+            portal = NPortal(0.3f, 0.6f, 0.7f, 0.25f, 0.045f),
+        )
+        assertEquals("1 rebotador · 1 portal", Difficulty.summary(extras).lines()[1])
+        assertEquals("2 rebotadores", Difficulty.summary(bare.copy(bumpers = extras.bumpers + extras.bumpers)).lines()[1])
     }
 }

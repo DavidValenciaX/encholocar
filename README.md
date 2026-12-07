@@ -35,6 +35,17 @@ No hace falta Android Studio: el proyecto se compila con el Gradle Wrapper inclu
 .\dev.ps1 logs    # logcat de la app
 ```
 
+### Cómo se juega
+
+- **Estrellas.** Cada nivel da hasta tres: una por encholocar, otra por hacerlo a la primera y
+  otra por cumplir el reto del nivel (entrar con pocos rebotes, o con muchos). El marcador suma
+  la mejor marca de cada stage y lleva la racha de niveles resueltos a la primera.
+- **Mundos.** Cada 10 stages son un mundo. La dificultad no sube siempre un poco más: después de
+  cada checkpoint hay un nivel de respiro y el último de cada mundo es el jefe.
+- **Elementos.** Van apareciendo de uno en uno: tablones (stage 2), tablones inclinados (6),
+  clavijas (9), viento (12), rebotadores que despiden la bola con más fuerza (14) y portales, dos
+  aros por los que la bola pasa de uno a otro (18).
+
 ### Modo dev: niveles sin generar imágenes
 
 Con `DEV_MODE=true` en `.env` (es el valor por defecto de `.env.example`), los builds debug no

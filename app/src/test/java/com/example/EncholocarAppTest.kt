@@ -264,6 +264,69 @@ class EncholocarAppTest {
     }
 
     @Test
+    fun `el marcador muestra el mundo, las estrellas y el reto del nivel`() {
+        launch()
+
+        rule.onNodeWithText("Mundo 1 · 1/10").assertIsDisplayed()
+        rule.onNodeWithText("⭐ 0").assertIsDisplayed()
+        rule.onNodeWithText(Stars.challengeLabel(LevelManager.levelFor(1).challenge)).assertIsDisplayed()
+        rule.onNodeWithText("Racha", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `el ultimo stage de un mundo se anuncia como jefe`() {
+        launch(startStage = 10)
+
+        rule.onNodeWithText("Mundo 1 · 10/10 · 👑 Jefe").assertIsDisplayed()
+        rule.onNodeWithText(Stars.challengeLabel(LevelManager.levelFor(10).challenge)).assertIsDisplayed()
+    }
+
+    /** Estrellas que hay en pantalla, según el texto de la celebración. */
+    private fun shownStars(): Int = (1..Stars.MAX).single {
+        rule.onAllNodesWithText(Stars.text(it)).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    @Test
+    fun `encholocar a la primera da al menos dos estrellas y se suman al marcador`() {
+        launch()
+        val world = rule.worldFor(1)
+
+        rule.shoot(world, robustWinningShot(world))
+        rule.waitForText("¡ENCHOLOCADO!")
+
+        rule.onNodeWithText("¡A la primera!").assertIsDisplayed()
+        val stars = shownStars()
+        assertTrue("estrellas: $stars", stars >= 2)
+        // La tercera solo si se celebra el reto, y al revés
+        val challengeMet = rule.onAllNodesWithText("¡Reto conseguido", substring = true).fetchSemanticsNodes().isNotEmpty()
+        assertEquals(challengeMet, stars == 3)
+        rule.onNodeWithText("⭐ $stars").assertIsDisplayed()
+
+        rule.onNodeWithText("Siguiente Nivel").performClick()
+        rule.waitForText("Stage: 2")
+        rule.onNodeWithText("⭐ $stars").assertIsDisplayed()
+        rule.onNodeWithText(Stars.challengeLabel(LevelManager.levelFor(2).challenge)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `encholocar despues de fallar no da la estrella de a la primera`() {
+        launch()
+        val world = rule.worldFor(1)
+
+        rule.weakShot(world)
+        rule.waitForText("Intentos: 2")
+        rule.onNodeWithText("⭐ 0").assertIsDisplayed()
+        rule.shoot(world, robustWinningShot(world))
+        rule.waitForText("¡ENCHOLOCADO!")
+
+        rule.onNodeWithText("¡A la primera!").assertDoesNotExist()
+        val stars = shownStars()
+        assertTrue("estrellas: $stars", stars in 1..2)
+        rule.onNodeWithText("⭐ $stars").assertIsDisplayed()
+        rule.onNodeWithText("seguidos a la primera", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `al llegar a un checkpoint nuevo se anuncia`() {
         launch(startStage = 5)
         val world = rule.worldFor(5)

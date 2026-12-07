@@ -205,4 +205,28 @@ class WorldTest {
         }
         assertTrue("la comparación debe incluir tiros que entran", holed > 0)
     }
+
+    @Test
+    fun `rebotadores y portales se colocan con las coordenadas del marco`() {
+        val level = LevelSpec(1, 0.5f, 0.35f, 0.08f, emptyList(),
+            bumpers = listOf(NBumper(0.4f, 0.5f, 0.035f)),
+            portal = NPortal(0.3f, 0.6f, 0.7f, 0.25f, 0.045f))
+        val world = World.of(level, 1080f, 2400f) // marco 1350x2400 desde x = -135
+
+        val bumper = world.bumpers.single()
+        assertEquals(Offset(-135f + 0.4f * 1350f, 0.5f * 2400f), bumper.center)
+        assertEquals("radio = fracción del ANCHO del marco", 0.035f * 1350f, bumper.radius, 0.01f)
+
+        val portal = world.portal!!
+        assertEquals(Offset(-135f + 0.3f * 1350f, 0.6f * 2400f), portal.a)
+        assertEquals(Offset(-135f + 0.7f * 1350f, 0.25f * 2400f), portal.b)
+        assertEquals(0.045f * 1350f, portal.radius, 0.01f)
+    }
+
+    @Test
+    fun `un nivel sin rebotadores ni portal no los lleva en el mundo`() {
+        val world = World.of(LevelSpec(1, 0.5f, 0.35f, 0.08f, emptyList()), 1080f, 2400f)
+        assertTrue(world.bumpers.isEmpty())
+        assertEquals(null, world.portal)
+    }
 }

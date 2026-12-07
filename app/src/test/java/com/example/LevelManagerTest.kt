@@ -89,7 +89,8 @@ class LevelManagerTest {
     fun `las novedades aparecen de una en una`() {
         val first = LevelManager.levelFor(1)
         assertTrue("el stage 1 es solo el agujero",
-            first.obstacles.isEmpty() && first.slopes.isEmpty() && first.pegs.isEmpty() && first.wind == 0f)
+            first.obstacles.isEmpty() && first.slopes.isEmpty() && first.pegs.isEmpty() && first.wind == 0f &&
+                first.bumpers.isEmpty() && first.portal == null)
 
         for (stage in stages) {
             val level = LevelManager.levelFor(stage)
@@ -98,6 +99,9 @@ class LevelManagerTest {
             if (stage < LevelManager.FIRST_PEG_STAGE) assertTrue("stage $stage: aún sin clavijas", level.pegs.isEmpty())
             if (stage < LevelManager.FIRST_WIND_STAGE) assertEquals("stage $stage: aún sin viento", 0f, level.wind, 0f)
             if (stage >= LevelManager.FIRST_PEG_STAGE) assertTrue("stage $stage: clavijas", level.pegs.size in 1..3)
+            if (stage < LevelManager.FIRST_BUMPER_STAGE) assertTrue("stage $stage: aún sin rebotadores", level.bumpers.isEmpty())
+            if (stage < LevelManager.FIRST_PORTAL_STAGE) assertNull("stage $stage: aún sin portal", level.portal)
+            assertTrue("stage $stage: rebotadores", level.bumpers.size <= if (stage < 25) 1 else 2)
             if (stage >= LevelManager.FIRST_WIND_STAGE) {
                 assertTrue("stage $stage: viento ${level.wind}", abs(level.wind) in 0.03f..LevelManager.MAX_WIND + 0.0001f)
             }
@@ -114,8 +118,16 @@ class LevelManagerTest {
         for (stage in LevelManager.FIRST_PEG_STAGE until LevelManager.FIRST_WIND_STAGE) {
             assertEquals("stage $stage", 1, LevelManager.levelFor(stage).pegs.size)
         }
-        assertEquals(listOf(6, 9, 12, 16), listOf(LevelManager.FIRST_SLOPE_STAGE, LevelManager.FIRST_PEG_STAGE,
-            LevelManager.FIRST_WIND_STAGE, LevelManager.FIRST_THIRD_BAR_STAGE))
+        // El rebotador y el portal se enseñan dos stages seguidos antes de empezar a alternarse
+        for (stage in LevelManager.FIRST_BUMPER_STAGE..LevelManager.FIRST_BUMPER_STAGE + 1) {
+            assertEquals("stage $stage", 1, LevelManager.levelFor(stage).bumpers.size)
+        }
+        for (stage in LevelManager.FIRST_PORTAL_STAGE..LevelManager.FIRST_PORTAL_STAGE + 1) {
+            assertTrue("stage $stage: portal", LevelManager.levelFor(stage).portal != null)
+        }
+        assertEquals(listOf(6, 9, 12, 14, 16, 18), listOf(LevelManager.FIRST_SLOPE_STAGE, LevelManager.FIRST_PEG_STAGE,
+            LevelManager.FIRST_WIND_STAGE, LevelManager.FIRST_BUMPER_STAGE, LevelManager.FIRST_THIRD_BAR_STAGE,
+            LevelManager.FIRST_PORTAL_STAGE))
     }
 
     @Test
@@ -124,6 +136,10 @@ class LevelManagerTest {
         assertTrue("niveles con dos inclinados", levels.any { it.slopes.size >= 2 })
         assertTrue("niveles con tres tablones", levels.any { it.obstacles.size == 3 })
         assertTrue("niveles con tres clavijas", levels.any { it.pegs.size == 3 })
+        assertTrue("niveles con dos rebotadores", levels.any { it.bumpers.size == 2 })
+        val late = levels.filter { it.stage >= LevelManager.FIRST_PORTAL_STAGE + 2 }
+        assertTrue("niveles tardíos con portal y sin él", late.any { it.portal != null } && late.any { it.portal == null })
+        assertTrue("y con rebotadores y sin ellos", late.any { it.bumpers.isNotEmpty() } && late.any { it.bumpers.isEmpty() })
         assertTrue("viento hacia la derecha", levels.any { it.wind > 0f })
         assertTrue("viento hacia la izquierda", levels.any { it.wind < 0f })
         assertTrue("inclinados hacia los dos lados",
@@ -156,6 +172,17 @@ class LevelManagerTest {
                 assertEquals(LevelManager.PEG_R, p.r, 0f)
                 assertTrue("stage $stage: clavija lejos de los lados (${p.u})", p.u in side..1f - side)
                 assertTrue("stage $stage: clavija en la pared (${p.v})", p.v in 0.17f..0.62f)
+            }
+            level.bumpers.forEach { b ->
+                assertEquals(LevelManager.BUMPER_R, b.r, 0f)
+                assertTrue("stage $stage: rebotador lejos de los lados (${b.u})", b.u in side..1f - side)
+                assertTrue("stage $stage: rebotador en la pared (${b.v})", b.v in 0.22f..0.60f)
+            }
+            level.portal?.let { p ->
+                assertEquals(LevelManager.PORTAL_R, p.r, 0f)
+                assertTrue("stage $stage: aros lejos de los lados", p.u1 in side..1f - side && p.u2 in side..1f - side)
+                assertTrue("stage $stage: un aro abajo (${p.v1})", p.v1 in 0.45f..0.62f)
+                assertTrue("stage $stage: y el otro arriba (${p.v2})", p.v2 in 0.18f..0.40f)
             }
         }
     }
@@ -354,7 +381,7 @@ class LevelManagerTest {
      */
     @Test
     fun `la disposicion de los niveles no cambia sin subir LAYOUT_VERSION`() {
-        assertEquals("actualiza este test junto con LAYOUT_VERSION", 4, LevelManager.LAYOUT_VERSION)
+        assertEquals("actualiza este test junto con LAYOUT_VERSION", 5, LevelManager.LAYOUT_VERSION)
 
         val s1 = LevelManager.levelFor(1)
         assertEquals(PINNED_S1_U, s1.holeU, 1e-6f)
@@ -408,22 +435,22 @@ class LevelManagerTest {
     }
 
     private companion object {
-        const val PINNED_S1_U = 0.3402773f
-        const val PINNED_S1_V = 0.39802486f
+        const val PINNED_S1_U = 0.41779247f
+        const val PINNED_S1_V = 0.36944777f
         const val PINNED_S1_R = 0.085f
-        const val PINNED_S4_U = 0.5670414f
-        const val PINNED_S4_V = 0.40579656f
+        const val PINNED_S4_U = 0.30321407f
+        const val PINNED_S4_V = 0.3282429f
         val PINNED_S4_PLANKS = listOf(
-            NRect(0.3208269f, 0.5568136f, 0.2448318f, 0.022f),
-            NRect(0.2f, 0.5934917f, 0.25103208f, 0.022f),
+            NRect(0.432691f, 0.49337566f, 0.27706724f, 0.022f),
+            NRect(0.52854127f, 0.5808617f, 0.27145875f, 0.022f),
         )
-        const val PINNED_S12_SLOPES = "[NSlope(u1=0.6065075, v1=0.59709203, u2=0.8, v2=0.6381979, h=0.022)]"
-        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.28051454, holeV=0.2939965, holeR=0.061440982, " +
-            "obstacles=[NRect(u=0.35310033, v=0.41726905, w=0.30706042, h=0.022), " +
-            "NRect(u=0.2, v=0.5343324, w=0.29146075, h=0.022), " +
-            "NRect(u=0.2, v=0.5944533, w=0.33745235, h=0.022)], slopes=[], " +
-            "pegs=[NPeg(u=0.3167525, v=0.3780477, r=0.022), NPeg(u=0.4470555, v=0.3653993, r=0.022)], " +
-            "wind=0.10634237)"
+        const val PINNED_S12_SLOPES = "[NSlope(u1=0.57131577, v1=0.63759, u2=0.7298161, v2=0.6029045, h=0.022)]"
+        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.65731007, holeV=0.28004032, holeR=0.06265943, " +
+            "obstacles=[NRect(u=0.46255073, v=0.61885065, w=0.33744928, h=0.022)], " +
+            "slopes=[NSlope(u1=0.5952646, v1=0.42250487, u2=0.8, v2=0.44708148, h=0.022), " +
+            "NSlope(u1=0.50766957, v1=0.5304345, u2=0.69860184, v2=0.49366066, h=0.022)], " +
+            "pegs=[NPeg(u=0.7616628, v=0.18046933, r=0.022), NPeg(u=0.49239415, v=0.34930766, r=0.022)], " +
+            "wind=-0.10197909, bumpers=[], portal=null, challenge=Challenge(atMost=false, bounces=3))"
     }
 
     @Test
@@ -449,5 +476,66 @@ class LevelManagerTest {
         } finally {
             pool.shutdown()
         }
+    }
+
+    @Test
+    fun `detecta rebotadores encimados o pegados a otros obstaculos`() {
+        val plank = NRect(0.30f, 0.50f, 0.25f, 0.022f) // u 0.30..0.55, v 0.50..0.522
+        fun bumper(u: Float, v: Float) = listOf(NBumper(u, v, LevelManager.BUMPER_R))
+
+        assertTrue("dentro del tablón", LevelManager.hasOverlaps(level(plank).copy(bumpers = bumper(0.40f, 0.51f))))
+        assertTrue("tan cerca que la bola se encajaría", LevelManager.hasOverlaps(level(plank).copy(bumpers = bumper(0.40f, 0.57f))))
+        assertTrue("bien separado", !LevelManager.hasOverlaps(level(plank).copy(bumpers = bumper(0.40f, 0.62f))))
+        assertTrue("pegado a una clavija",
+            LevelManager.hasOverlaps(level(pegs = listOf(NPeg(0.40f, 0.55f, 0.022f))).copy(bumpers = bumper(0.48f, 0.55f))))
+        assertTrue("dos rebotadores pegados",
+            LevelManager.hasOverlaps(level().copy(bumpers = bumper(0.40f, 0.55f) + bumper(0.49f, 0.55f))))
+        assertTrue("dos rebotadores separados",
+            !LevelManager.hasOverlaps(level().copy(bumpers = bumper(0.30f, 0.55f) + bumper(0.60f, 0.55f))))
+        assertTrue("sobre el aro del agujero", LevelManager.hasOverlaps(level().copy(bumpers = bumper(0.61f, 0.30f))))
+    }
+
+    @Test
+    fun `detecta portales con los aros juntos o pisando otra cosa`() {
+        val plank = NRect(0.30f, 0.50f, 0.25f, 0.022f)
+        fun portal(u1: Float, v1: Float, u2: Float, v2: Float) = NPortal(u1, v1, u2, v2, LevelManager.PORTAL_R)
+
+        assertTrue("portal despejado", !LevelManager.hasOverlaps(level(plank).copy(portal = portal(0.30f, 0.60f, 0.70f, 0.45f))))
+        assertTrue("un aro sobre el tablón", LevelManager.hasOverlaps(level(plank).copy(portal = portal(0.40f, 0.52f, 0.70f, 0.20f))))
+        assertTrue("da igual cuál de los dos", LevelManager.hasOverlaps(level(plank).copy(portal = portal(0.70f, 0.20f, 0.40f, 0.52f))))
+        assertTrue("los dos aros casi juntos", LevelManager.hasOverlaps(level().copy(portal = portal(0.40f, 0.55f, 0.50f, 0.55f))))
+        assertTrue("un aro sobre el agujero", LevelManager.hasOverlaps(level().copy(portal = portal(0.30f, 0.60f, 0.52f, 0.31f))))
+        assertTrue("un aro sobre un rebotador", LevelManager.hasOverlaps(
+            level().copy(portal = portal(0.30f, 0.60f, 0.70f, 0.50f), bumpers = listOf(NBumper(0.72f, 0.51f, 0.035f)))))
+    }
+
+    @Test
+    fun `cada nivel trae un reto que se puede cumplir en las dos pantallas en las que se mide`() {
+        for (stage in stages) {
+            val level = LevelManager.levelFor(stage)
+            val ref = Difficulty.measure(level)
+            val wide = Difficulty.measure(World.of(level, Difficulty.WIDE_W, Difficulty.WIDE_H))
+            for (m in listOf(ref, wide)) {
+                assertTrue("stage $stage: ${level.challenge.label} lo cumplen ${m.winsMeeting(level.challenge)} de ${m.wins}",
+                    m.winsMeeting(level.challenge) >= Difficulty.MIN_CHALLENGE_WINS)
+            }
+            assertTrue("stage $stage: rebotes pedidos ${level.challenge.bounces}",
+                level.challenge.bounces in 0..Difficulty.MAX_CHALLENGE_BOUNCES)
+        }
+    }
+
+    @Test
+    fun `los retos se alternan y casi nunca los cumple cualquier tiro`() {
+        val levels = stages.map { LevelManager.levelFor(it) }
+        val few = levels.count { it.challenge.atMost }
+        assertTrue("retos de pocos rebotes: $few de ${levels.size}", few in 35..65)
+        assertTrue("hay retos distintos", levels.map { it.challenge }.toSet().size >= 5)
+        assertEquals("el stage 1, sin obstáculos, pide no tocar nada", Challenge(atMost = true, bounces = 0), levels[0].challenge)
+
+        val trivial = levels.count { Difficulty.measure(it).let { m -> m.winsMeeting(it.challenge) == m.wins } }
+        assertTrue("retos que cumple cualquier tiro: $trivial", trivial <= 3)
+        // La mayoría sigue la alternancia: pocos rebotes en los impares, muchos en los pares
+        val alternating = levels.count { it.challenge.atMost == (it.stage % 2 == 1) }
+        assertTrue("siguen la alternancia: $alternating", alternating >= 80)
     }
 }

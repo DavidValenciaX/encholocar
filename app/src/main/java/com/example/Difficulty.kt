@@ -48,27 +48,70 @@ object Difficulty {
     const val MIN_WINS = 10
 
     /**
-     * Facilidad del stage 1 y facilidad a la que tiende el juego, que ya no baja más. El suelo es
-     * lo más difícil que el generador consigue de forma fiable con todo al máximo.
+     * Facilidad del stage 1 y facilidad a la que tiende el juego, que ya no baja más. El suelo,
+     * multiplicado por el factor de un jefe (ver [RHYTHM]), es lo más difícil que el generador
+     * consigue de forma fiable con todo al máximo.
      */
     const val START_EASE = 0.22f
-    const val FLOOR_EASE = 0.03f
+    const val FLOOR_EASE = 0.045f
+
+    /** Stages de cada mundo. El último es su jefe. */
+    const val WORLD_SIZE = 10
+
+    /**
+     * Ritmo dentro de un mundo: por cuánto se multiplica la facilidad de cada uno de sus stages.
+     * En vez de apretar un poco más en cada nivel, la dificultad va en dientes de sierra: justo
+     * después de cada checkpoint (1.º y 6.º stage del mundo) hay un respiro, y el último es el
+     * jefe, el más difícil.
+     */
+    val RHYTHM = listOf(1.15f, 1.05f, 1f, 0.9f, 0.8f, 1.25f, 1.05f, 0.95f, 0.85f, 0.65f)
+
+    /**
+     * Un reto se pone si lo cumplen al menos [MIN_CHALLENGE_WINS] tiros de la rejilla y al menos
+     * [CHALLENGE_SHARE] de los que entran, en las dos pantallas en las que se mide: que se pueda
+     * conseguir, pero no con cualquier tiro.
+     */
+    const val MIN_CHALLENGE_WINS = 5
+    const val CHALLENGE_SHARE = 0.2f
+
+    /** Nunca se piden más rebotes que estos. */
+    const val MAX_CHALLENGE_BOUNCES = 6
 
     /** Cada cuántos stages se reduce a la mitad lo que queda hasta [FLOOR_EASE]. */
     const val HALF_LIFE = 6f
 
     /** Resultado de medir un nivel. */
-    data class Measure(val shots: Int, val wins: Int) {
+    /** Resultado de medir un nivel. [winBounces]: rebotes que dio cada uno de los tiros que entran. */
+    data class Measure(val shots: Int, val wins: Int, val winBounces: List<Int> = emptyList()) {
         /** Parte de los tiros que entra, de 0 a 1. */
         val ease: Float get() = wins.toFloat() / shots
+
+        /** Tiros de los que entran que cumplen el reto. */
+        fun winsMeeting(challenge: Challenge) = winBounces.count { challenge.metBy(it) }
     }
 
+    /** Mundo al que pertenece un stage: 1 para los stages 1..10, 2 para 11..20... */
+    fun worldOf(stage: Int) = (stage.coerceAtLeast(1) - 1) / WORLD_SIZE + 1
+
+    /** Puesto del stage dentro de su mundo, de 1 a [WORLD_SIZE]. */
+    fun placeInWorld(stage: Int) = (stage.coerceAtLeast(1) - 1) % WORLD_SIZE + 1
+
+    /** El último stage de cada mundo es su jefe. */
+    fun isBoss(stage: Int) = placeInWorld(stage) == WORLD_SIZE
+
     /**
-     * Facilidad que debe tener un stage: baja deprisa al principio y cada vez más despacio, sin
-     * llegar nunca a [FLOOR_EASE]. Así la dificultad sigue subiendo siempre, pero sin escalones.
+     * Tendencia de fondo de la dificultad: baja deprisa al principio y cada vez más despacio, sin
+     * llegar nunca a [FLOOR_EASE].
+     */
+    fun baseEase(stage: Int): Float =
+        FLOOR_EASE + (START_EASE - FLOOR_EASE) * 0.5f.pow((stage.coerceAtLeast(1) - 1) / HALF_LIFE)
+
+    /**
+     * Facilidad que debe tener un stage: la tendencia de fondo ([baseEase]) con el ritmo de su
+     * mundo ([RHYTHM]) encima. Nunca más fácil que el stage 1.
      */
     fun targetEase(stage: Int): Float =
-        FLOOR_EASE + (START_EASE - FLOOR_EASE) * 0.5f.pow((stage.coerceAtLeast(1) - 1) / HALF_LIFE)
+        (baseEase(stage) * RHYTHM[placeInWorld(stage) - 1]).coerceAtMost(START_EASE)
 
     /** Mide el nivel en la pantalla de referencia. */
     fun measure(level: LevelSpec): Measure = measure(World.of(level, REF_W, REF_H))
@@ -76,16 +119,21 @@ object Difficulty {
     fun measure(world: World): Measure {
         var shots = 0
         var wins = 0
+        val bounces = mutableListOf<Int>()
         for (angle in ANGLES) {
             val rad = angle * PI / 180
             for (k in 0 until FORCES) {
                 val speed = world.maxLaunchSpeed * (MIN_FORCE + k * (1f - MIN_FORCE) / (FORCES - 1))
                 val vel = Offset((cos(rad) * speed).toFloat(), (-sin(rad) * speed).toFloat())
                 shots++
-                if (Physics.simulate(world, vel) == ShotResult.HOLED) wins++
+                val flight = Physics.fly(world, vel)
+                if (flight.result == ShotResult.HOLED) {
+                    wins++
+                    bounces += flight.bounces
+                }
             }
         }
-        return Measure(shots, wins)
+        return Measure(shots, wins, bounces)
     }
 
     /**
@@ -96,6 +144,26 @@ object Difficulty {
     fun winnableEverywhere(level: LevelSpec, onReference: Measure = measure(level)): Boolean =
         onReference.wins >= MIN_WINS && measure(World.of(level, WIDE_W, WIDE_H)).wins >= MIN_WINS
 
+    /**
+     * Reto del nivel. En los stages impares se pide entrar con pocos rebotes (el menor número
+     * que deje el reto al alcance) y en los pares con muchos (el mayor). "Al alcance" quiere decir
+     * que lo cumplen bastantes de los tiros que entran, en las dos pantallas en las que se mide
+     * ([MIN_CHALLENGE_WINS], [CHALLENGE_SHARE]). Si el reto que toca lo cumpliría cualquier tiro
+     * que entre, se pone el del otro tipo.
+     */
+    fun challengeFor(level: LevelSpec): Challenge {
+        val screens = listOf(measure(level), measure(World.of(level, WIDE_W, WIDE_H)))
+        fun reachable(c: Challenge) = screens.all {
+            it.winsMeeting(c) >= maxOf(MIN_CHALLENGE_WINS.toFloat(), it.wins * CHALLENGE_SHARE)
+        }
+        fun trivial(c: Challenge) = screens.all { it.winsMeeting(c) == it.wins }
+
+        val few = (0..MAX_CHALLENGE_BOUNCES).map { Challenge(atMost = true, bounces = it) }.firstOrNull(::reachable)
+        val many = (MAX_CHALLENGE_BOUNCES downTo 1).map { Challenge(atMost = false, bounces = it) }.firstOrNull(::reachable)
+        val (preferred, other) = if (level.stage % 2 == 0) many to few else few to many
+        return listOfNotNull(preferred, other).firstOrNull { !trivial(it) } ?: preferred ?: other ?: Challenge.NONE
+    }
+
     /** Resumen del nivel para el modo dev: lo que mide frente a lo que debería medir, y qué lleva. */
     fun summary(level: LevelSpec): String {
         fun pct(x: Float) = String.format(Locale.ROOT, "%.1f", x * 100)
@@ -103,6 +171,8 @@ object Difficulty {
             level.obstacles.size to "tablón/tablones",
             level.slopes.size to "inclinado/inclinados",
             level.pegs.size to "clavija/clavijas",
+            level.bumpers.size to "rebotador/rebotadores",
+            (if (level.portal == null) 0 else 1) to "portal/portales",
         ).filter { it.first > 0 }.joinToString(" · ") { (n, names) -> "$n ${names.split("/")[if (n == 1) 0 else 1]}" }
         return "Entra el ${pct(measure(level).ease)} % de los tiros (objetivo ${pct(targetEase(level.stage))} %)" +
             if (parts.isEmpty()) "" else "\n$parts"

@@ -21,6 +21,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -56,6 +58,11 @@ const val DEV_MODE_STATUS = "🛠️ Modo dev: boceto del nivel, sin IA"
  */
 fun devModeFor(debug: Boolean, flag: String, extra: Boolean?): Boolean =
     debug && (extra ?: flag.trim().equals("true", ignoreCase = true))
+
+/** Colores de las chispas de celebración, uno por cada tinte de [Effects.TINTS]. */
+private val SPARK_COLORS = listOf(
+    Color(0xFFF1C40F), Color(0xFFE74C3C), Color(0xFF2ECC71), Color(0xFF3498DB), Color.White,
+)
 
 /** Intentos por nivel. En modo dev no se gastan. */
 const val ATTEMPTS = 3
@@ -133,10 +140,19 @@ fun EncholocarApp(
 @Composable
 private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goTo: (Int) -> Unit) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     var screenW by remember { mutableFloatStateOf(1000f) }
     var screenH by remember { mutableFloatStateOf(2000f) }
 
     val stage = level.stage
+    // Estrellas y racha de la partida
+    var progress by remember { mutableStateOf(Progress()) }
+    // Estrellas del nivel que se acaba de ganar y lo que se celebra de él
+    var wonStars by remember { mutableIntStateOf(0) }
+    var praise by remember { mutableStateOf(emptyList<String>()) }
+    // Solo adorno: chispas de celebración y estela de la bola
+    var sparks by remember { mutableStateOf(emptyList<Spark>()) }
+    var trail by remember { mutableStateOf(emptyList<Offset>()) }
     // Se incrementa en cada reinicio para regenerar el nivel aunque el stage no cambie
     var runId by remember { mutableIntStateOf(0) }
     // Mayor checkpoint ya anunciado, para no repetir el aviso al reiniciar en él
@@ -165,6 +181,7 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
             gameState = GameState.WAITING
             attemptsLeft = ATTEMPTS
             misses = 0
+            trail = emptyList()
             if (stage == checkpointFor(stage) && stage > lastCheckpointToast) {
                 lastCheckpointToast = stage
                 toast(context, "🚩 ¡Checkpoint alcanzado! Stage $stage")
@@ -212,14 +229,29 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
                 delay(16L) // ~60fps
                 
                 val (next, result) = Physics.step(world, ball)
+                if (next.bounces > ball.bounces) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    sparks = sparks + Effects.burst(next.pos, Effects.BOUNCE_SPARKS, world.ballRadius * 0.25f, next.frames)
+                }
                 ball = next
+                trail = Effects.trail(trail, next.pos)
                 when (result) {
-                    ShotResult.HOLED -> gameState = GameState.LEVEL_CLEARED
+                    ShotResult.HOLED -> {
+                        wonStars = Stars.earned(misses, next.bounces, level.challenge)
+                        praise = Stars.praise(misses, next.bounces, level.challenge)
+                        progress = progress.afterWin(stage, wonStars, firstTry = misses == 0)
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        sparks = sparks + Effects.burst(world.hole, Effects.HOLE_SPARKS, world.ballRadius * 0.6f, stage)
+                        trail = emptyList()
+                        gameState = GameState.LEVEL_CLEARED
+                    }
                     ShotResult.FELL -> {
-                        // En modo dev se prueba el nivel las veces que haga falta
                         misses++
+                        trail = emptyList()
+                        // En modo dev se prueba el nivel las veces que haga falta
                         if (!devMode) attemptsLeft--
                         if (attemptsLeft <= 0) {
+                            progress = progress.afterGameOver()
                             gameState = GameState.GAME_OVER
                         } else {
                             ball = Ball(world.start, Offset.Zero)
@@ -229,6 +261,15 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
                     ShotResult.FLYING -> Unit
                 }
             }
+        }
+    }
+
+    // Las chispas siguen cayendo aunque el tiro haya terminado
+    val sparkling = sparks.isNotEmpty()
+    LaunchedEffect(sparkling) {
+        while (isActive && sparks.isNotEmpty()) {
+            delay(16L)
+            sparks = Effects.step(sparks, world.gravity)
         }
     }
 
@@ -300,6 +341,14 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
                     drawCircle(color = Color.White.copy(alpha = 0.35f), radius = it.radius, center = it.center,
                         style = Stroke(width = 3f))
                 }
+                world.bumpers.forEach {
+                    drawCircle(color = Color(0xFF7CFC9A).copy(alpha = 0.6f), radius = it.radius, center = it.center,
+                        style = Stroke(width = 5f))
+                }
+                world.portal?.let {
+                    drawCircle(color = Color(0xFF6FB6FF).copy(alpha = 0.7f), radius = it.radius, center = it.a, style = Stroke(width = 5f))
+                    drawCircle(color = Color(0xFFFFB25C).copy(alpha = 0.7f), radius = it.radius, center = it.b, style = Stroke(width = 5f))
+                }
             } else {
                 drawCircle(color = Color.Black, radius = world.holeRadius, center = world.hole)
                 drawCircle(color = Color.Gray, radius = world.holeRadius, center = world.hole, style = Stroke(width = 4f))
@@ -311,6 +360,20 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
                         strokeWidth = it.radius * 2, cap = StrokeCap.Round)
                 }
                 world.pegs.forEach { drawCircle(color = Color(0xFFE74C3C), radius = it.radius, center = it.center) }
+                world.bumpers.forEach {
+                    drawCircle(color = Color(0xFF2E9E4F), radius = it.radius, center = it.center)
+                    drawCircle(color = Color(0xFF7CFC9A), radius = it.radius * 0.6f, center = it.center, style = Stroke(width = 4f))
+                }
+                world.portal?.let {
+                    drawCircle(color = Color(0xFF2F7FE0), radius = it.radius * 0.85f, center = it.a, style = Stroke(width = it.radius * 0.3f))
+                    drawCircle(color = Color(0xFFF08A1C), radius = it.radius * 0.85f, center = it.b, style = Stroke(width = it.radius * 0.3f))
+                }
+            }
+
+            // Estela de la bola: más fina y transparente cuanto más vieja
+            trail.forEachIndexed { i, p ->
+                val age = (i + 1f) / (trail.size + 1f)
+                drawCircle(color = Color(0xFFF1C40F).copy(alpha = 0.35f * age), radius = world.ballRadius * age, center = p)
             }
 
             // Vector de Apuntado (Guía visual Sling-shot)
@@ -325,8 +388,16 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
                 )
             }
             
-            // Dibujar Bola
-            drawCircle(color = Color(0xFFF1C40F), radius = world.ballRadius, center = ball.pos)
+            // Dibujar Bola (al encholocar ya está dentro del agujero)
+            if (gameState != GameState.LEVEL_CLEARED) {
+                drawCircle(color = Color(0xFFF1C40F), radius = world.ballRadius, center = ball.pos)
+            }
+
+            // Chispas de celebración
+            sparks.forEach {
+                drawCircle(color = SPARK_COLORS[it.tint % SPARK_COLORS.size].copy(alpha = it.life.coerceIn(0f, 1f)),
+                    radius = world.ballRadius * 0.28f * (0.5f + it.life / 2), center = it.pos)
+            }
         }
         
         // UI Overlay
@@ -334,8 +405,18 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
             modifier = Modifier.padding(top = 40.dp, start = 20.dp)
         ) {
             Text("Stage: $stage", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            Text(attemptsLabel(attemptsLeft, devMode), color = Color.LightGray, fontSize = 18.sp)
-            Text("Checkpoint: Stage ${checkpointFor(stage)}", color = Color.LightGray, fontSize = 14.sp)
+            // En filas, para que el marcador tape lo menos posible de la pared
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(Stars.worldLabel(stage), color = Color.LightGray, fontSize = 14.sp)
+                Text("⭐ ${progress.total}" + if (progress.streak >= 2) "   🔥 Racha: ${progress.streak}" else "",
+                    color = Color(0xFFF1C40F), fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(attemptsLabel(attemptsLeft, devMode), color = Color.LightGray, fontSize = 18.sp)
+                Text("Checkpoint: Stage ${checkpointFor(stage)}", color = Color.LightGray, fontSize = 14.sp)
+            }
+            Text(Stars.challengeLabel(level.challenge), color = Color.White, fontSize = 14.sp)
+            if (gameState == GameState.MOVING) Text("Rebotes: ${ball.bounces}", color = Color.White, fontSize = 14.sp)
             windLabel(level.wind)?.let { Text(it, color = Color(0xFF7FDBFF), fontSize = 18.sp, fontWeight = FontWeight.Bold) }
             if (targetStage != stage) Text(preparingLabel(targetStage), color = Color.White, fontSize = 14.sp)
             bgStatus?.let {
@@ -362,6 +443,11 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("¡ENCHOLOCADO!", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+                    Text(Stars.text(wonStars), color = Color(0xFFF1C40F), fontSize = 44.sp)
+                    praise.forEach { Text(it, color = Color.White, fontSize = 18.sp) }
+                    if (progress.streak >= 2) {
+                        Text("🔥 ${progress.streak} seguidos a la primera", color = Color(0xFFFFB25C), fontSize = 18.sp)
+                    }
                     Spacer(Modifier.height(16.dp))
                     Button(onClick = { goTo(stage + 1) }) {
                         Text("Siguiente Nivel")
