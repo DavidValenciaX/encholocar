@@ -108,6 +108,72 @@ class EffectsTest {
     }
 
     @Test
+    fun `sin viento no hay rafagas y con mas viento hay mas, mas largas y mas rapidas`() {
+        assertTrue(Effects.gusts(0f, 0.3f).isEmpty())
+        assertTrue(Effects.gusts(0.004f, 0.3f).isEmpty())
+
+        val winds = listOf(0.03f, 0.05f, 0.08f, 0.11f, 0.14f)
+        assertEquals(listOf(1, 2, 3, 4, 5), winds.map { Effects.windLevel(it) })
+        assertEquals(listOf(2, 3, 4, 5, 6), winds.map { Effects.gusts(it, 0.3f).size })
+        val lengths = winds.map { Effects.gusts(it, 0.3f).first().length }
+        assertEquals("más largas", lengths.sorted(), lengths)
+        assertEquals(5, lengths.distinct().size)
+        val periods = winds.map { Effects.gustPeriodMillis(it) }
+        assertEquals("ciclo más corto", periods.sortedDescending(), periods)
+        assertEquals(5, periods.distinct().size)
+        assertTrue("ni frenético ni parado: $periods", periods.all { it in 1500..6000 })
+    }
+
+    @Test
+    fun `las rafagas avanzan hacia donde empuja el viento`() {
+        for (wind in listOf(0.14f, -0.14f)) {
+            val before = Effects.gusts(wind, 0.20f)
+            val after = Effects.gusts(wind, 0.21f)
+            before.zip(after).forEach { (a, b) ->
+                assertEquals(wind > 0f, a.toRight)
+                assertEquals("cada una sigue en su carril", a.v, b.v, 0f)
+                // Las que acaban de salir por un lado vuelven a entrar por el otro
+                val wrapped = kotlin.math.abs(b.u - a.u) > 0.5f
+                if (!wrapped) assertTrue("de ${a.u} a ${b.u}", if (wind > 0f) b.u > a.u else b.u < a.u)
+            }
+            assertTrue(before.zip(after).count { (a, b) -> kotlin.math.abs(b.u - a.u) <= 0.5f } >= 4)
+        }
+    }
+
+    @Test
+    fun `las rafagas entran y salen de la pantalla sin verse aparecer`() {
+        for (wind in listOf(0.03f, 0.14f, -0.08f)) for (step in 0..200) {
+            Effects.gusts(wind, step / 200f).forEach {
+                assertTrue("alpha ${it.alpha}", it.alpha in 0f..0.81f)
+                assertTrue("carril ${it.v}", it.v in 0.1f..0.9f)
+                // Mientras parte de la ráfaga queda fuera de la pantalla, casi no se ve
+                val head = if (it.toRight) it.u + it.length else it.u - it.length
+                val outside = minOf(it.u, head) < -it.length * 0.9f || maxOf(it.u, head) > 1f + it.length * 0.9f
+                if (outside) assertTrue("visible fuera: $it", it.alpha < 0.1f)
+            }
+        }
+        assertTrue("alguna se ve bien", (0..20).any { s -> Effects.gusts(0.14f, s / 20f).any { it.alpha > 0.7f } })
+    }
+
+    @Test
+    fun `el ciclo de las rafagas empalma consigo mismo`() {
+        for (wind in listOf(0.03f, -0.14f)) {
+            Effects.gusts(wind, 0f).zip(Effects.gusts(wind, 1f)).forEach { (a, b) ->
+                assertEquals(a.u, b.u, 0.001f)
+                assertEquals(a.alpha, b.alpha, 0.001f)
+            }
+        }
+    }
+
+    @Test
+    fun `las rafagas van por carriles distintos y unas llevan rizo y otras no`() {
+        val gusts = Effects.gusts(0.14f, 0.4f)
+        val lanes = gusts.map { it.v }.sorted()
+        assertTrue("carriles $lanes", lanes.zipWithNext().all { (a, b) -> b - a > 0.05f })
+        assertTrue(gusts.any { it.curl } && gusts.any { !it.curl })
+    }
+
+    @Test
     fun `los stages con viento usan varias fuerzas del indicador`() {
         val levels = (LevelManager.FIRST_WIND_STAGE..LevelManager.FIRST_WIND_STAGE + 40)
             .map { Effects.windLevel(LevelManager.levelFor(it).wind) }

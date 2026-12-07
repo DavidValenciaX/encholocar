@@ -7,6 +7,11 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -24,6 +29,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -99,6 +105,32 @@ fun WindIndicator(wind: Float, modifier: Modifier = Modifier) {
             )
         }
     }
+}
+
+/**
+ * Pinta una ráfaga de viento: un trazo ondulado que, si [Gust.curl], acaba en un rizo por delante.
+ * La forma se define con la cola en el origen y la ráfaga hacia la derecha, en unidades de su largo.
+ */
+private fun DrawScope.drawGust(gust: Gust, strokeWidth: Float) {
+    if (gust.alpha <= 0.01f) return
+    val length = gust.length * size.width
+    val dir = if (gust.toRight) 1f else -1f
+    val origin = Offset(gust.u * size.width, gust.v * size.height)
+    fun x(t: Float) = origin.x + dir * t * length
+    fun y(t: Float) = origin.y + t * length
+    val path = Path().apply {
+        moveTo(x(0f), y(0f))
+        if (gust.curl) {
+            cubicTo(x(0.30f), y(-0.10f), x(0.52f), y(0.09f), x(0.78f), y(0f))
+            cubicTo(x(0.98f), y(-0.07f), x(1.02f), y(-0.27f), x(0.88f), y(-0.28f))
+            cubicTo(x(0.78f), y(-0.29f), x(0.75f), y(-0.16f), x(0.85f), y(-0.15f))
+        } else {
+            cubicTo(x(0.25f), y(-0.09f), x(0.45f), y(-0.09f), x(0.60f), y(0f))
+            cubicTo(x(0.75f), y(0.08f), x(0.90f), y(0.05f), x(1f), y(-0.06f))
+        }
+    }
+    drawPath(path, color = WIND_COLOR.copy(alpha = gust.alpha.coerceIn(0f, 1f)),
+        style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
 
 /** Intentos por nivel. En modo dev no se gastan. */
@@ -301,6 +333,14 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
         }
     }
 
+    // Ráfagas de viento: solo adorno, en bucle mientras el nivel tenga viento
+    val gustPhase = if (Effects.windLevel(level.wind) > 0) {
+        rememberInfiniteTransition(label = "viento").animateFloat(
+            initialValue = 0f, targetValue = 1f, label = "ráfagas",
+            animationSpec = infiniteRepeatable(tween(Effects.gustPeriodMillis(level.wind), easing = LinearEasing)),
+        )
+    } else null
+
     // Las chispas siguen cayendo aunque el tiro haya terminado
     val sparkling = sparks.isNotEmpty()
     LaunchedEffect(sparkling) {
@@ -406,6 +446,9 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
                     drawCircle(color = Color(0xFFF08A1C), radius = it.radius * 0.85f, center = it.b, style = Stroke(width = it.radius * 0.3f))
                 }
             }
+
+            // Ráfagas de viento, por detrás de la bola
+            gustPhase?.let { phase -> Effects.gusts(level.wind, phase.value).forEach { drawGust(it, world.ballRadius * 0.2f) } }
 
             // Estela de la bola: más fina y transparente cuanto más vieja
             trail.forEachIndexed { i, p ->

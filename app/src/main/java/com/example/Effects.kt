@@ -4,12 +4,20 @@ import androidx.compose.ui.geometry.Offset
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
 
 /** Una chispa de celebración. [life] va de 1 (recién salida) a 0 (apagada); [tint] elige su color. */
 data class Spark(val pos: Offset, val vel: Offset, val life: Float, val tint: Int)
+
+/**
+ * Una ráfaga de viento, en fracciones de la pantalla: su cola está en ([u], [v]) y se extiende
+ * [length] (fracción del ancho) hacia donde sopla. [alpha] es lo que se ve (0 nada) y [curl]
+ * dice si acaba en rizo.
+ */
+data class Gust(val u: Float, val v: Float, val length: Float, val toRight: Boolean, val alpha: Float, val curl: Boolean)
 
 /**
  * Efectos visuales del juego: no cambian nada de la partida. Son lógica pura (sin Android) para
@@ -70,6 +78,41 @@ object Effects {
         val lit = List(WIND_LEVELS) { it < windLevel(wind) }
         return if (wind < 0f) lit.reversed() else lit
     }
+
+    /**
+     * Ráfagas de viento que cruzan la pantalla hacia donde empuja. Con [phase] de 0 a 1 se recorre
+     * un ciclo completo de la animación, que empalma consigo mismo: la fase 1 se ve igual que la 0.
+     *
+     * Cuanto más fuerte es el viento, más ráfagas hay y más largas y marcadas son; además el ciclo
+     * dura menos ([gustPeriodMillis]), así que van más rápido. Sin viento no hay ninguna.
+     */
+    fun gusts(wind: Float, phase: Float): List<Gust> {
+        val level = windLevel(wind)
+        if (level == 0) return emptyList()
+        val length = 0.16f + 0.03f * level
+        val strength = 0.3f + 0.1f * level
+        return List(level + 1) { i ->
+            // Cada ráfaga va siempre por su carril, repartidos sin que queden alineados
+            val v = 0.1f + 0.8f * fract(0.13f + i * 0.618034f)
+            // Unas dan una vuelta por ciclo y otras dos, y salen desfasadas entre sí
+            val progress = fract(phase * (1 + i % 2) + i * 0.37f)
+            // De fuera de la pantalla por un lado a fuera por el otro
+            val travelled = -length + progress * (1f + length)
+            Gust(
+                u = if (wind > 0f) travelled else 1f - travelled,
+                v = v,
+                length = length,
+                toRight = wind > 0f,
+                alpha = strength * sin(PI.toFloat() * progress),
+                curl = i % 2 == 0,
+            )
+        }
+    }
+
+    /** Lo que dura un ciclo de [gusts]: menos cuanto más fuerte sopla. */
+    fun gustPeriodMillis(wind: Float): Int = 5200 - 600 * windLevel(wind)
+
+    private fun fract(x: Float) = x - floor(x)
 
     /** Descripción del indicador para lectores de pantalla, o null si no sopla viento. */
     fun windDescription(wind: Float): String? {
