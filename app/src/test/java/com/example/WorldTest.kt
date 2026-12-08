@@ -316,4 +316,32 @@ class WorldTest {
         assertEquals(0.695f, swept.v2, 0.0001f)
         assertEquals(slope.copy(sway = null), slope.copy(sway = null).swept())
     }
+
+    @Test
+    fun `las clavijas y los rebotadores moviles van de lado a lado o de arriba abajo`() {
+        val rounds = LevelSpec(
+            stage = 40, holeU = 0.25f, holeV = 0.3f, holeR = 0.08f, obstacles = emptyList(),
+            pegs = listOf(NPeg(0.5f, 0.4f, 0.02f, NSway(0.1f, 200)), NPeg(0.3f, 0.5f, 0.02f)),
+            bumpers = listOf(NBumper(0.6f, 0.5f, 0.04f, NSway(0.1f, 200, vertical = true))),
+        )
+        val world = World.of(rounds, 900f, 1600f)
+
+        // 0.1 anchos de marco son 90 px, en horizontal o en vertical
+        assertEquals(listOf(Sway(Offset(90f, 0f), 200), null), world.pegSways)
+        assertEquals(listOf(Sway(Offset(0f, 90f), 200)), world.bumperSways)
+        assertTrue(world.moves)
+
+        val moved = world.at(50)
+        assertEquals(Offset(540f, 640f), moved.pegs[0].center)
+        assertEquals("la clavija quieta no se mueve", world.pegs[1], moved.pegs[1])
+        assertEquals(Offset(540f, 890f), moved.bumpers.single().center)
+        assertEquals(world.bumpers.single().radius, moved.bumpers.single().radius, 0f)
+        assertTrue(!moved.moves)
+
+        // Lo mismo, en coordenadas del marco: 0.1 anchos son 0.05625 de alto
+        assertEquals(0.1f, rounds.pegs[0].sway!!.du, 0f)
+        assertEquals(0f, rounds.pegs[0].sway!!.dv, 0f)
+        assertEquals(0f, rounds.bumpers[0].sway!!.du, 0f)
+        assertEquals(0.05625f, rounds.bumpers[0].sway!!.dv, 0.00001f)
+    }
 }

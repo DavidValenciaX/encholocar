@@ -345,5 +345,11 @@ class DifficultyTest {
 
         val two = one.copy(slopes = listOf(NSlope(0.3f, 0.45f, 0.45f, 0.49f, 0.022f, sway)))
         assertEquals("2 tablones · 1 inclinado · 2 móviles", Difficulty.summary(two).lines()[1])
+
+        val rounds = level().copy(
+            pegs = listOf(NPeg(0.3f, 0.5f, 0.022f, sway), NPeg(0.7f, 0.5f, 0.022f)),
+            bumpers = listOf(NBumper(0.5f, 0.55f, 0.035f, sway.copy(vertical = true))),
+        )
+        assertEquals("2 clavijas · 1 rebotador · 2 móviles", Difficulty.summary(rounds).lines()[1])
     }
 }

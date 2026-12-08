@@ -865,4 +865,63 @@ class PhysicsTest {
         }
         assertTrue("y por el camino ha chocado con el tablón", moving.bounces > 0)
     }
+
+    // ---- Clavijas y rebotadores móviles ----
+
+    /** De lado a lado: en el frame 50 está 300 px a la derecha. */
+    private val sideways = Sway(Offset(300f, 0f), period = 200)
+    /** De arriba abajo, pasando por su sitio en el frame 200: [rising] hacia arriba y [sinking] hacia abajo. */
+    private val rising = Sway(Offset(0f, 300f), period = 200, phase = 0.5f)
+    private val sinking = Sway(Offset(0f, 300f), period = 200)
+    private fun pegWorld(sway: Sway?) = world().copy(pegs = listOf(peg), pegSways = listOf(sway))
+    private fun movingBumperWorld(sway: Sway?) = world().copy(bumpers = listOf(bumper), bumperSways = listOf(sway))
+
+    @Test
+    fun `la bola choca con la clavija movil donde esta en ese momento`() {
+        val w = pegWorld(sideways)
+        fun fall(x: Float, launchedAt: Int) = Physics.step(w, Ball(Offset(x, 940f), Offset(0f, 20f), launchedAt = launchedAt)).first
+
+        assertEquals("en el frame 50 ya no está en su sitio", 20.5f, fall(500f, 49).vel.y, 0.001f)
+        assertTrue("está 300 px a la derecha", fall(800f, 49).vel.y < 0f)
+        assertTrue("en el 200 ha vuelto", fall(500f, 199).vel.y < 0f)
+        assertEquals(1, fall(500f, 199).bounces)
+    }
+
+    @Test
+    fun `una clavija que sube al encuentro de la bola la devuelve con mas fuerza, y una que baja con menos`() {
+        fun bounce(sway: Sway?) = Physics.step(pegWorld(sway), Ball(Offset(500f, 940f), Offset(0f, 20f), launchedAt = 199)).first.vel.y
+        val still = bounce(null)
+
+        assertTrue("quieta rebota hacia arriba: $still", still < 0f)
+        assertTrue("subiendo: ${bounce(rising)} frente a $still", bounce(rising) < still - 10f)
+        assertTrue("bajando: ${bounce(sinking)} frente a $still", bounce(sinking) > still + 10f)
+    }
+
+    @Test
+    fun `el rebotador movil despide la bola desde donde esta, sin pasarse de la velocidad maxima`() {
+        val w = movingBumperWorld(sideways)
+        fun fall(x: Float) = Physics.step(w, Ball(Offset(x, 920f), Offset(0f, 20f), launchedAt = 49)).first
+
+        assertEquals("por su sitio de partida no hay nada", 0, fall(500f).bounces)
+        val kicked = fall(800f)
+        assertTrue(kicked.vel.y < 0f)
+        assertEquals(1, kicked.bounces)
+
+        // Aunque suba al encuentro de una bola que viene lanzada
+        val fast = Physics.step(movingBumperWorld(rising), Ball(Offset(500f, 900f), Offset(0f, 45f), launchedAt = 199)).first
+        assertEquals(1, fast.bounces)
+        assertTrue("sale a ${fast.vel.getDistance()}", fast.vel.getDistance() <= 50f * Physics.BUMPER_MAX_SPEED + 0.01f)
+    }
+
+    @Test
+    fun `un rebotador que se aleja mas deprisa que la bola no la despide`() {
+        // La bola baja a 5 px por frame y el rebotador, a más de 9
+        val slow = Ball(Offset(500f, 935f), Offset(0f, 5f), launchedAt = 199)
+
+        val away = Physics.step(movingBumperWorld(sinking), slow).first
+        assertEquals(0, away.bounces)
+        assertEquals(Offset(0f, 5.5f), away.vel)
+
+        assertEquals("quieto, sí", 1, Physics.step(movingBumperWorld(null), slow).first.bounces)
+    }
 }

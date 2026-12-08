@@ -269,4 +269,37 @@ class LevelDrawingTest {
         assertTrue(isWall(away.at(restSlope)))
         assertTrue("sin subir ni bajar el tablón", plankReach.y == 0f && slopeReach.x > 0f && slopeReach.y > 0f)
     }
+
+    @Test
+    fun `una clavija y un rebotador moviles se pintan en el punto de su recorrido en el que estan`() {
+        val moving = World.of(LevelSpec(
+            stage = 40, holeU = 0.30f, holeV = 0.25f, holeR = 0.07f, obstacles = emptyList(),
+            pegs = listOf(NPeg(0.40f, 0.50f, 0.03f, NSway(travel = 0.25f, period = 200))),
+            bumpers = listOf(NBumper(0.70f, 0.45f, 0.04f, NSway(travel = 0.20f, period = 200, vertical = true))),
+        ), 540f, 960f)
+        fun renderAt(frame: Int): Bitmap {
+            val image = ImageBitmap(540, 960)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(540f, 960f)) {
+                drawRect(wall)
+                drawLevel(moving.at(frame), levelBrushes(AiBackground.Textures.NONE, moving.frame.width))
+            }
+            return image.asAndroidBitmap()
+        }
+        val peg = moving.pegs.single().center
+        val bumper = moving.bumpers.single().center
+        val pegReach = moving.pegSways.single()!!.reach
+        val bumperReach = moving.bumperSways.single()!!.reach
+        assertTrue("la clavija va de lado y el rebotador de arriba abajo",
+            pegReach.x > 0f && pegReach.y == 0f && bumperReach.x == 0f && bumperReach.y > 0f)
+
+        val atRest = renderAt(0)
+        assertTrue(!isWall(atRest.at(peg)) && !isWall(atRest.at(bumper)))
+        assertTrue(isWall(atRest.at(peg + pegReach)) && isWall(atRest.at(bumper + bumperReach)))
+
+        val away = renderAt(50)
+        assertTrue("la clavija se ha ido a la derecha", !isWall(away.at(peg + pegReach)) && isWall(away.at(peg)))
+        assertTrue("el rebotador ha bajado", !isWall(away.at(bumper + bumperReach)) && isWall(away.at(bumper)))
+        val green = away.at(bumper + bumperReach + Offset(moving.bumpers.single().radius * 0.8f, 0f))
+        assertTrue("y sigue siendo verde", green(green) > red(green) && green(green) > blue(green))
+    }
 }

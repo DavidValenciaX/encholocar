@@ -27,7 +27,18 @@ import kotlin.random.Random
  * Vaivén de un obstáculo móvil: se aparta hasta [travel] a cada lado de su sitio y tarda [period]
  * frames en ir y volver. [phase], de 0 a 1, dice en qué punto del ciclo está en el frame 0.
  */
-data class NSway(val travel: Float, val period: Int, val phase: Float = 0f)
+data class NSway(
+    val travel: Float, val period: Int, val phase: Float = 0f,
+    /**
+     * Solo para clavijas y rebotadores, que pueden ir de lado a lado o de arriba abajo; su
+     * recorrido se mide en anchos de marco. Un tablón siempre se mueve a lo largo de sí mismo.
+     */
+    val vertical: Boolean = false,
+) {
+    /** Lo que se aparta de su sitio una clavija o un rebotador, en u y en v. */
+    val du: Float get() = if (vertical) 0f else travel
+    val dv: Float get() = if (vertical) travel * World.FRAME_ASPECT else 0f
+}
 
 /**
  * Rectángulo en coordenadas normalizadas del marco. Con [sway] es un tablón móvil: va y viene de
@@ -63,14 +74,17 @@ data class NSlope(
     }
 }
 
-/** Clavija redonda que sobresale de la pared. [r] es fracción del ancho, como el radio del agujero. */
-data class NPeg(val u: Float, val v: Float, val r: Float)
+/**
+ * Clavija redonda que sobresale de la pared. [r] es fracción del ancho, como el radio del agujero.
+ * Con [sway] va y viene, de lado a lado o de arriba abajo.
+ */
+data class NPeg(val u: Float, val v: Float, val r: Float, val sway: NSway? = null)
 
 /**
  * Rebotador: un disco de goma que devuelve la bola con más velocidad de la que traía. [r] es
- * fracción del ancho.
+ * fracción del ancho. Con [sway] va y viene, de lado a lado o de arriba abajo.
  */
-data class NBumper(val u: Float, val v: Float, val r: Float)
+data class NBumper(val u: Float, val v: Float, val r: Float, val sway: NSway? = null)
 
 /**
  * Pareja de aros: la bola que entra por uno sale por el otro con la misma velocidad. [r] es
@@ -160,11 +174,11 @@ fun windLabel(wind: Float): String? {
 object LevelManager {
     /**
      * Versión del algoritmo de niveles. Subirla si cambia [levelFor]. Es también la semilla de las
-     * disposiciones, así que al subirla cambian todos los niveles. La 9 y la 10 se saltaron: con
-     * ellas el stage 1 no pedía entrar "sin tocar nada" o dos stages tempranos quedaban lejos de
-     * su dificultad objetivo.
+     * disposiciones, así que al subirla cambian todos los niveles. Algunas se saltaron (9, 10, 12): con
+     * ellas el stage 1 no pedía entrar "sin tocar nada", dos stages tempranos quedaban lejos de
+     * su dificultad objetivo o no salía ningún nivel con tres clavijas.
      */
-    const val LAYOUT_VERSION = 11
+    const val LAYOUT_VERSION = 13
 
     /** Altura (v) del borde del mostrador; la bola sale de encima de él. */
     const val COUNTER_V = 0.70f
@@ -198,6 +212,29 @@ object LevelManager {
      */
     const val FIRST_MOVING_PLANK_STAGE = 23
     const val FIRST_MOVING_SLOPE_STAGE = 27
+
+    /**
+     * Después se mueven también los círculos, de lado a lado o de arriba abajo: primero las
+     * clavijas sueltas (la que vigila el agujero se queda quieta) y luego los rebotadores.
+     */
+    const val FIRST_MOVING_PEG_STAGE = 33
+    const val FIRST_MOVING_BUMPER_STAGE = 37
+
+    /** Lo que se aparta de su sitio una clavija o un rebotador móvil, a cada lado, en anchos de marco. */
+    const val MIN_ROUND_TRAVEL = 0.05f
+    const val MAX_ROUND_TRAVEL = 0.10f
+
+    /** Franja de la pared (v) en la que se colocan las clavijas sueltas y los rebotadores, recorrido incluido. */
+    const val PEG_TOP_V = 0.20f
+    const val PEG_BOTTOM_V = 0.62f
+    const val BUMPER_TOP_V = 0.22f
+    const val BUMPER_BOTTOM_V = 0.60f
+
+    /** Pasada la presentación, parte de las clavijas sueltas y de los rebotadores a los que se les busca un vaivén. */
+    const val ROUND_MOVING_SHARE = 0.6f
+
+    /** Vaivenes que se le prueban a cada uno antes de dejarlo quieto. */
+    const val ROUND_SWAY_TRIES = 10
 
     /** Pasada la presentación, parte de las barras que se mueven. */
     const val MOVING_SHARE = 0.35f
@@ -351,8 +388,15 @@ object LevelManager {
     }
 
     private fun capsule(s: NSlope) = Capsule(s.u1, s.v1 * V_TO_X, s.u2, s.v2 * V_TO_X, s.h * V_TO_X / 2)
-    private fun capsule(p: NPeg) = Capsule(p.u, p.v * V_TO_X, p.u, p.v * V_TO_X, p.r)
-    private fun capsule(b: NBumper) = Capsule(b.u, b.v * V_TO_X, b.u, b.v * V_TO_X, b.r)
+    private fun capsule(p: NPeg) = round(p.u, p.v, p.r, p.sway)
+    private fun capsule(b: NBumper) = round(b.u, b.v, b.r, b.sway)
+
+    /** Un círculo; si se mueve, todo su recorrido: la cápsula que va de un extremo al otro. */
+    private fun round(u: Float, v: Float, r: Float, sway: NSway?): Capsule {
+        val du = sway?.du ?: 0f
+        val dv = sway?.dv ?: 0f
+        return Capsule(u - du, (v - dv) * V_TO_X, u + du, (v + dv) * V_TO_X, r)
+    }
     private fun mouths(p: NPortal) = listOf(
         Capsule(p.u1, p.v1 * V_TO_X, p.u1, p.v1 * V_TO_X, p.r),
         Capsule(p.u2, p.v2 * V_TO_X, p.u2, p.v2 * V_TO_X, p.r),
@@ -404,8 +448,8 @@ object LevelManager {
      *  - los dos aros de un portal casi juntos, o uno de ellos pisando un obstáculo;
      *  - cualquier elemento pisando el agujero o su aro pintado.
      *
-     * Un obstáculo móvil cuenta por todo su recorrido ([NRect.swept], [NSlope.swept]): así no
-     * pisa ni encajona nada en ningún momento.
+     * Un obstáculo móvil cuenta por todo su recorrido ([NRect.swept], [NSlope.swept], y la
+     * cápsula que barre una clavija o un rebotador): así no pisa ni encajona nada en ningún momento.
      */
     fun hasOverlaps(level: LevelSpec): Boolean {
         val planks = level.obstacles.map { it.swept() }
@@ -447,8 +491,9 @@ object LevelManager {
      * [FIRST_PEG_STAGE], viento desde el [FIRST_WIND_STAGE], rebotadores desde el
      * [FIRST_BUMPER_STAGE], una tercera barra desde el [FIRST_THIRD_BAR_STAGE], portales desde
      * el [FIRST_PORTAL_STAGE], una figura geométrica nueva por mundo desde el [FIRST_SHAPE_STAGE],
-     * tablones móviles desde el [FIRST_MOVING_PLANK_STAGE] e inclinados móviles desde el
-     * [FIRST_MOVING_SLOPE_STAGE].
+     * tablones móviles desde el [FIRST_MOVING_PLANK_STAGE], inclinados móviles desde el
+     * [FIRST_MOVING_SLOPE_STAGE], clavijas móviles desde el [FIRST_MOVING_PEG_STAGE] y rebotadores
+     * móviles desde el [FIRST_MOVING_BUMPER_STAGE].
      *
      * Cómo de exigentes son lo decide [intensity], de 0 a 1: con más intensidad el agujero es más
      * pequeño, está más alto (más lejos) y más hacia un lado; las barras son más anchas y están
@@ -492,6 +537,8 @@ object LevelManager {
             val moving = when {
                 stage < FIRST_MOVING_PLANK_STAGE -> false
                 introducesMovingPlank(stage) || introducesMovingSlope(stage) -> i == 0
+                // Al presentar un círculo móvil, nada más se mueve
+                introducesMovingPeg(stage) || introducesMovingBumper(stage) -> false
                 // Hasta que se presentan los inclinados móviles, solo se mueven los horizontales
                 stage < FIRST_MOVING_SLOPE_STAGE -> !inclined && rnd.nextFloat() < MOVING_SHARE
                 else -> rnd.nextFloat() < MOVING_SHARE
@@ -531,11 +578,13 @@ object LevelManager {
             stage < FIRST_PEG_STAGE -> 0
             stage < FIRST_WIND_STAGE -> 1
             stage < 20 -> 1 + rnd.nextInt(2)
+            // Para presentar la clavija móvil hace falta una suelta
+            introducesMovingPeg(stage) -> 2 + rnd.nextInt(2)
             else -> 1 + rnd.nextInt(3)
         }
         repeat(pegCount) { i ->
             pegs += if (i > 0) {
-                NPeg(range(SIDE_MARGIN, 1f - SIDE_MARGIN), range(0.20f, 0.62f), PEG_R)
+                NPeg(range(SIDE_MARGIN, 1f - SIDE_MARGIN), range(PEG_TOP_V, PEG_BOTTOM_V), PEG_R)
             } else {
                 val angle = range(0f, 2 * PI.toFloat())
                 val dist = holeR * HOLE_RING + PEG_R + range(0.03f, 0.10f)
@@ -553,10 +602,11 @@ object LevelManager {
         val bumperCount = when {
             stage < FIRST_BUMPER_STAGE -> 0
             stage < FIRST_BUMPER_STAGE + 2 -> 1
+            introducesMovingBumper(stage) -> 1 + rnd.nextInt(2)
             else -> rnd.nextInt(if (stage < 25) 2 else 3)
         }
         val bumpers = List(bumperCount) {
-            NBumper(range(SIDE_MARGIN, 1f - SIDE_MARGIN), range(0.22f, 0.60f), BUMPER_R)
+            NBumper(range(SIDE_MARGIN, 1f - SIDE_MARGIN), range(BUMPER_TOP_V, BUMPER_BOTTOM_V), BUMPER_R)
         }
         val hasPortal = stage >= FIRST_PORTAL_STAGE && (stage < FIRST_PORTAL_STAGE + 2 || rnd.nextFloat() < 0.35f)
         // Un aro abajo, al alcance de un tiro flojo, y el otro arriba, a la altura del agujero
@@ -575,10 +625,52 @@ object LevelManager {
         }
         // Cada figura ocupa el sitio de una clavija suelta, para no llenar la pared; la que vigila
         // el agujero se queda
-        val keptPegs = pegs.dropLast(shapeCount.coerceAtMost((pegs.size - 1).coerceAtLeast(0)))
-        val base = LevelSpec(stage, holeU, holeV, holeR, planks, slopes, keptPegs, wind, bumpers, portal)
+        // (y al presentar la clavija móvil se quedan todas)
+        val keptPegs = if (introducesMovingPeg(stage)) pegs else
+            pegs.dropLast(shapeCount.coerceAtMost((pegs.size - 1).coerceAtLeast(0)))
+        val still = LevelSpec(stage, holeU, holeV, holeR, planks, slopes, keptPegs, wind, bumpers, portal)
         // Si lo demás ya se pisa, la candidata se va a descartar: no hace falta colocar nada
-        if (shapeCount == 0 || hasOverlaps(base)) return base
+        if (hasOverlaps(still)) return still
+
+        // Clavijas sueltas y rebotadores móviles. Primero se colocan quietos y después, a los que
+        // les toca moverse, se les busca un vaivén que quepa: de lado a lado o de arriba abajo, sin
+        // salirse de su zona ni acercarse a nada. Si no cabe ninguno, se quedan quietos
+        var base = still
+        fun fittingSway(u: Float, v: Float, top: Float, bottom: Float, with: (NSway) -> LevelSpec): NSway? {
+            repeat(ROUND_SWAY_TRIES) {
+                val sway = NSway(range(MIN_ROUND_TRAVEL, MAX_ROUND_TRAVEL),
+                    rnd.nextInt(MIN_SWAY_PERIOD, MAX_SWAY_PERIOD + 1), rnd.nextFloat(), rnd.nextBoolean())
+                val inside = u - sway.du >= SIDE_MARGIN && u + sway.du <= 1f - SIDE_MARGIN &&
+                    v - sway.dv >= top && v + sway.dv <= bottom
+                if (inside && !hasOverlaps(with(sway))) return sway
+            }
+            return null
+        }
+        // Un stage que presenta un círculo móvil no vale sin él: se descarta poniendo una clavija en el agujero
+        fun discarded() = still.copy(pegs = still.pegs + NPeg(holeU, holeV, PEG_R))
+        if (stage >= FIRST_MOVING_PEG_STAGE && !introducesMovingBumper(stage)) {
+            for (i in 1 until base.pegs.size) { // la que vigila el agujero se queda quieta
+                val wanted = if (introducesMovingPeg(stage)) i == 1 else rnd.nextFloat() < ROUND_MOVING_SHARE
+                if (!wanted) continue
+                val peg = base.pegs[i]
+                val current = base
+                fun with(sway: NSway) = current.copy(pegs = current.pegs.mapIndexed { j, p -> if (j == i) peg.copy(sway = sway) else p })
+                val sway = fittingSway(peg.u, peg.v, PEG_TOP_V, PEG_BOTTOM_V, ::with)
+                if (sway != null) base = with(sway) else if (introducesMovingPeg(stage)) return discarded()
+            }
+        }
+        if (stage >= FIRST_MOVING_BUMPER_STAGE) {
+            for (i in base.bumpers.indices) {
+                val wanted = if (introducesMovingBumper(stage)) i == 0 else rnd.nextFloat() < ROUND_MOVING_SHARE
+                if (!wanted) continue
+                val bumper = base.bumpers[i]
+                val current = base
+                fun with(sway: NSway) = current.copy(bumpers = current.bumpers.mapIndexed { j, b -> if (j == i) bumper.copy(sway = sway) else b })
+                val sway = fittingSway(bumper.u, bumper.v, BUMPER_TOP_V, BUMPER_BOTTOM_V, ::with)
+                if (sway != null) base = with(sway) else if (introducesMovingBumper(stage)) return discarded()
+            }
+        }
+        if (shapeCount == 0) return base
 
         // A cada figura se le busca un sitio libre, en vez de tirar la candidata entera si el
         // primero no vale: con la pared llena casi ninguna pasaría
@@ -609,6 +701,12 @@ object LevelManager {
 
     /** ¿Es uno de los dos stages en los que se presentan los inclinados móviles? */
     fun introducesMovingSlope(stage: Int) = stage in FIRST_MOVING_SLOPE_STAGE..FIRST_MOVING_SLOPE_STAGE + 1
+
+    /** ¿Es uno de los dos stages en los que se presentan las clavijas móviles? */
+    fun introducesMovingPeg(stage: Int) = stage in FIRST_MOVING_PEG_STAGE..FIRST_MOVING_PEG_STAGE + 1
+
+    /** ¿Es uno de los dos stages en los que se presentan los rebotadores móviles? */
+    fun introducesMovingBumper(stage: Int) = stage in FIRST_MOVING_BUMPER_STAGE..FIRST_MOVING_BUMPER_STAGE + 1
 
     /** ¿Es uno de los dos stages en los que se presenta una figura nueva? */
     fun introducesShape(stage: Int): Boolean =
@@ -664,15 +762,19 @@ data class World(
     val portal: Portal? = null,
     val shapes: List<Polygon> = emptyList(),
     /**
-     * Vaivén de cada tablón de [obstacles] y de cada inclinado de [slopes], en el mismo orden;
-     * null (o sin entrada) para los que están quietos. [obstacles] y [slopes] guardan el sitio
-     * alrededor del cual se mueven.
+     * Vaivén de cada tablón de [obstacles], cada inclinado de [slopes], cada clavija de [pegs] y
+     * cada rebotador de [bumpers], en el mismo orden; null (o sin entrada) para los que están
+     * quietos. Esas listas guardan el sitio alrededor del cual se mueve cada uno.
      */
     val plankSways: List<Sway?> = emptyList(),
     val slopeSways: List<Sway?> = emptyList(),
+    val pegSways: List<Sway?> = emptyList(),
+    val bumperSways: List<Sway?> = emptyList(),
 ) {
     /** ¿Tiene algún obstáculo móvil? */
-    val moves: Boolean get() = plankSways.any { it != null } || slopeSways.any { it != null }
+    val moves: Boolean
+        get() = plankSways.any { it != null } || slopeSways.any { it != null } ||
+            pegSways.any { it != null } || bumperSways.any { it != null }
 
     /**
      * El mundo tal y como está en el frame [frame] del reloj del juego: cada obstáculo móvil en el
@@ -683,8 +785,12 @@ data class World(
         slopes = slopes.mapIndexed { i, s ->
             slopeSways.getOrNull(i)?.offset(frame)?.let { Slope(s.a + it, s.b + it, s.radius) } ?: s
         },
+        pegs = pegs.mapIndexed { i, p -> pegSways.getOrNull(i)?.let { Peg(p.center + it.offset(frame), p.radius) } ?: p },
+        bumpers = bumpers.mapIndexed { i, b -> bumperSways.getOrNull(i)?.let { Peg(b.center + it.offset(frame), b.radius) } ?: b },
         plankSways = emptyList(),
         slopeSways = emptyList(),
+        pegSways = emptyList(),
+        bumperSways = emptyList(),
     )
 
     companion object {
@@ -701,6 +807,10 @@ data class World(
             val frame = Rect(Offset((screenW - frameW) / 2, (screenH - frameH) / 2),
                 Size(frameW, frameH))
             fun at(u: Float, v: Float) = Offset(frame.left + u * frameW, frame.top + v * frameH)
+            // El recorrido de un círculo va en anchos de marco, sea horizontal o vertical
+            fun roundSway(sway: NSway?) = sway?.let {
+                Sway(if (it.vertical) Offset(0f, it.travel * frameW) else Offset(it.travel * frameW, 0f), it.period, it.phase)
+            }
             // Las constantes físicas se pensaron para un marco de 2400 px de alto
             val unit = frameH / 2400f
             val gravity = 0.4f * unit
@@ -726,6 +836,8 @@ data class World(
                 plankSways = level.obstacles.map { p ->
                     p.sway?.let { Sway(Offset(it.travel * frameW, 0f), it.period, it.phase) }
                 },
+                pegSways = level.pegs.map { roundSway(it.sway) },
+                bumperSways = level.bumpers.map { roundSway(it.sway) },
                 slopeSways = level.slopes.map { s ->
                     s.sway?.let {
                         val (du, dv) = s.along(it.travel)
@@ -924,8 +1036,11 @@ object Physics {
             bounceOff(pos, vel, Offset(x, (obs.top + obs.bottom) / 2), radius + r, accel, sway?.velocity(time) ?: Offset.Zero)
                 ?.let { if (it.vel != vel) hits++; pos = it.pos; vel = it.vel }
         }
-        for (peg in world.pegs) {
-            bounceOff(pos, vel, peg.center, peg.radius + r, accel)
+        for (i in world.pegs.indices) {
+            val peg = world.pegs[i]
+            val sway = world.pegSways.getOrNull(i)
+            val center = if (sway == null) peg.center else peg.center + sway.offset(time)
+            bounceOff(pos, vel, center, peg.radius + r, accel, sway?.velocity(time) ?: Offset.Zero)
                 ?.let { if (it.vel != vel) hits++; pos = it.pos; vel = it.vel }
         }
         for (i in world.slopes.indices) {
@@ -949,14 +1064,19 @@ object Physics {
         }
         if (hits > wallHits && !ball.touching) bounces++
         var bumped = false
-        for (bumper in world.bumpers) {
-            val d = pos - bumper.center
+        for (i in world.bumpers.indices) {
+            val bumper = world.bumpers[i]
+            val sway = world.bumperSways.getOrNull(i)
+            val center = if (sway == null) bumper.center else bumper.center + sway.offset(time)
+            // Si se mueve, el choque se mide respecto a él: uno que viene hacia la bola la alcanza
+            val surface = sway?.velocity(time) ?: Offset.Zero
+            val d = pos - center
             val dist = d.getDistance()
             val minDist = bumper.radius + r
             if (dist >= minDist) continue
             val n = if (dist > 0.0001f) d / dist else Offset(0f, -1f)
-            pos = bumper.center + n * minDist
-            val into = -(vel.x * n.x + vel.y * n.y)
+            pos = center + n * minDist
+            val into = -((vel.x - surface.x) * n.x + (vel.y - surface.y) * n.y)
             if (into <= 0f) continue // ya se aleja
             val out = maxOf(into * BUMPER_BOUNCE, world.maxLaunchSpeed * BUMPER_KICK)
             vel += n * (into + out)

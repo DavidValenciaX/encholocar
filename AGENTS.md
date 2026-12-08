@@ -130,7 +130,10 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   mira `hasOverlaps`. Dónde está cada uno lo dice el reloj del juego (`Ball.clock`,
   `World.at(frame)`): la física y el dibujo usan el mismo frame. Como un tiro entra o no según
   cuándo se lance, `Difficulty.measure` lanza cada tiro de la rejilla en un frame distinto
-  (`launchFrame`). Un movimiento nuevo (otra dirección, giros, otro tipo de elemento) necesita su
+  (`launchFrame`). Las clavijas sueltas y los rebotadores también se mueven, de lado a lado o de
+  arriba abajo (`NSway.vertical`); su recorrido es una cápsula y, como avanzan de frente y empujan
+  la bola, es `hasOverlaps` quien garantiza que a lo largo de todo él la bola cabe entre el círculo
+  y cualquier otra cosa. La clavija que vigila el agujero no se mueve. Un movimiento nuevo (otra dirección, giros, otro tipo de elemento) necesita su
   propia zona barrida en `hasOverlaps` y, si no es a lo largo de una cara, comprobar que no aplasta
   la bola contra otro obstáculo o contra la pared.
 - **El viento se tiene que notar, y no puede sujetar la bola.** Va de `LevelManager.MIN_WIND` a
