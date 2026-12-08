@@ -76,9 +76,8 @@ private val SPARK_COLORS = listOf(
 
 private val WIND_COLOR = Color(0xFF7FDBFF)
 
-/** Las ráfagas van casi blancas, con un borde azul oscuro que las separa de los fondos claros. */
+/** Las ráfagas van casi blancas, sin borde. */
 private val GUST_COLOR = Color(0xFFF2FBFF)
-private val GUST_EDGE_COLOR = Color(0xFF0B2A3C)
 
 /**
  * Indicador del viento: una fila de flechas que apuntan hacia donde empuja. Cuanto más fuerte
@@ -113,7 +112,7 @@ fun WindIndicator(wind: Float, modifier: Modifier = Modifier) {
 
 /**
  * Pinta una ráfaga de viento: una cinta clara y afilada ([Effects.gustOutline]) de [width] px en
- * su parte más gruesa, con un borde oscuro tenue para que se distinga sobre cualquier fondo.
+ * su parte más gruesa.
  */
 private fun DrawScope.drawGust(gust: Gust, width: Float) {
     if (gust.alpha <= 0.01f) return
@@ -130,10 +129,7 @@ private fun DrawScope.drawGust(gust: Gust, width: Float) {
         }
         close()
     }
-    val alpha = gust.alpha.coerceIn(0f, 1f)
-    drawPath(path, color = GUST_EDGE_COLOR.copy(alpha = alpha * 0.45f),
-        style = Stroke(width = width * 0.5f, join = StrokeJoin.Round))
-    drawPath(path, color = GUST_COLOR.copy(alpha = alpha))
+    drawPath(path, color = GUST_COLOR.copy(alpha = gust.alpha.coerceIn(0f, 1f)))
 }
 
 /** Intentos por nivel. En modo dev no se gastan. */
