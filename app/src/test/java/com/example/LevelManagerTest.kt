@@ -410,7 +410,7 @@ class LevelManagerTest {
      */
     @Test
     fun `la disposicion de los niveles no cambia sin subir LAYOUT_VERSION`() {
-        assertEquals("actualiza este test junto con LAYOUT_VERSION", 14, LevelManager.LAYOUT_VERSION)
+        assertEquals("actualiza este test junto con LAYOUT_VERSION", 24, LevelManager.LAYOUT_VERSION)
 
         val s1 = LevelManager.levelFor(1)
         assertEquals(PINNED_S1_U, s1.holeU, 1e-6f)
@@ -422,7 +422,7 @@ class LevelManagerTest {
         assertEquals(PINNED_S4_V, s4.holeV, 1e-6f)
         assertEquals(PINNED_S4_PLANKS, s4.obstacles)
 
-        // Stages con las formas nuevas: tablón inclinado, y tres tablones con clavijas y viento
+        // Stages con las formas nuevas: tablón inclinado, y tres tablones con clavija y viento
         assertEquals(PINNED_S6_SLOPES, LevelManager.levelFor(6).slopes.toString())
         assertEquals(PINNED_S20, LevelManager.levelFor(20).toString())
         // Y el primero con una figura geométrica
@@ -433,6 +433,9 @@ class LevelManagerTest {
         assertEquals(PINNED_S33_PEG, LevelManager.levelFor(33).pegs[1].toString())
         // Y el primero con la clavija guardiana en órbita
         assertEquals(PINNED_S43_PEG, LevelManager.levelFor(43).pegs[0].toString())
+        // Y los que estrenan la cruz y la estrella
+        assertEquals(PINNED_S71_SHAPES, LevelManager.levelFor(71).shapes.toString())
+        assertEquals(PINNED_S81_SHAPES, LevelManager.levelFor(81).shapes.toString())
     }
 
     @Test
@@ -472,29 +475,30 @@ class LevelManagerTest {
     }
 
     private companion object {
-        const val PINNED_S1_U = 0.63391733f
-        const val PINNED_S1_V = 0.33777356f
+        const val PINNED_S1_U = 0.41910106f
+        const val PINNED_S1_V = 0.40658486f
         const val PINNED_S1_R = 0.085f
-        const val PINNED_S4_U = 0.5513969f
-        const val PINNED_S4_V = 0.35045332f
+        const val PINNED_S4_U = 0.52158314f
+        const val PINNED_S4_V = 0.37532103f
         val PINNED_S4_PLANKS = listOf(
-            NRect(0.2823345f, 0.50228107f, 0.2698091f, 0.022f),
-            NRect(0.43300292f, 0.57760006f, 0.24275084f, 0.022f),
+            NRect(0.25075227f, 0.49641055f, 0.21730539f, 0.022f),
+            NRect(0.5801831f, 0.62310624f, 0.21981691f, 0.022f),
         )
-        const val PINNED_S6_SLOPES = "[NSlope(u1=0.59574115, v1=0.5534326, u2=0.72119343, v2=0.51086044, h=0.022, sway=null)]"
-        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.32990888, holeV=0.2662416, holeR=0.065344825, " +
-            "obstacles=[NRect(u=0.2, v=0.5174063, w=0.3020547, h=0.022, sway=null), " +
-            "NRect(u=0.4632709, v=0.5838461, w=0.27016088, h=0.022, sway=null)], " +
-            "slopes=[NSlope(u1=0.3808958, v1=0.37979847, u2=0.5846666, v2=0.4353338, h=0.022, sway=null)], " +
-            "pegs=[NPeg(u=0.2, v=0.21931419, r=0.022, sway=null, orbit=null), " +
-            "NPeg(u=0.7227398, v=0.32269096, r=0.022, sway=null, orbit=null)], wind=-0.25895372, " +
+        const val PINNED_S6_SLOPES = "[NSlope(u1=0.6500545, v1=0.5055581, u2=0.8, v2=0.55220217, h=0.022, sway=null)]"
+        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.7527113, holeV=0.2932029, holeR=0.065344825, " +
+            "obstacles=[NRect(u=0.5003316, v=0.42586288, w=0.29966843, h=0.022, sway=null), " +
+            "NRect(u=0.5248314, v=0.5262462, w=0.27516863, h=0.022, sway=null), " +
+            "NRect(u=0.5231054, v=0.5882133, w=0.2768946, h=0.022, sway=null)], slopes=[], " +
+            "pegs=[NPeg(u=0.57276714, v=0.24959442, r=0.022, sway=null, orbit=null)], wind=-0.27320302, " +
             "bumpers=[], portal=null, challenge=Challenge(atMost=false, bounces=3), shapes=[])"
-        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.4359022, v=0.35166198, r=0.050034277, angle=40.7284)]"
-        const val PINNED_S23_SWAY = "NSway(travel=0.11951499, period=264, phase=0.118112385, vertical=false)"
-        const val PINNED_S33_PEG = "NPeg(u=0.6537928, v=0.366096, r=0.022, " +
-            "sway=NSway(travel=0.058989145, period=222, phase=0.045239747, vertical=true), orbit=null)"
-        const val PINNED_S43_PEG = "NPeg(u=0.394207, v=0.408361, r=0.022, sway=null, " +
-            "orbit=NOrbit(u=0.47399145, v=0.33498642, period=404, clockwise=false))"
+        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.31413463, v=0.32911244, r=0.057631854, angle=166.13191)]"
+        const val PINNED_S23_SWAY = "NSway(travel=0.09472152, period=201, phase=0.03147304, vertical=false)"
+        const val PINNED_S33_PEG = "NPeg(u=0.78554475, v=0.36812907, r=0.022, " +
+            "sway=NSway(travel=0.08591637, period=231, phase=0.6868484, vertical=true), orbit=null)"
+        const val PINNED_S43_PEG = "NPeg(u=0.34225202, v=0.21834433, r=0.022, sway=null, " +
+            "orbit=NOrbit(u=0.43260425, v=0.3032141, period=403, clockwise=false))"
+        const val PINNED_S71_SHAPES = "[NShape(kind=CROSS, u=0.2692592, v=0.32786897, r=0.06390048, angle=119.729324)]"
+        const val PINNED_S81_SHAPES = "[NShape(kind=STAR, u=0.49836498, v=0.304927, r=0.053871304, angle=322.64297)]"
     }
 
     @Test
@@ -586,20 +590,54 @@ class LevelManagerTest {
     // ---- Figuras geométricas ----
 
     @Test
-    fun `todas las figuras son convexas y su vertice mas lejano esta a distancia 1 del centro`() {
-        assertEquals(listOf("triángulo", "rombo", "trapecio", "romboide", "pentágono"), ShapeKind.entries.map { it.label })
-        assertEquals(listOf(3, 4, 4, 4, 5), ShapeKind.entries.map { it.outline.size })
+    fun `las figuras son convexas salvo la cruz y la estrella, y su vertice mas lejano esta a distancia 1 del centro`() {
+        assertEquals(listOf("triángulo", "rombo", "trapecio", "romboide", "pentágono", "cruz", "estrella"), ShapeKind.entries.map { it.label })
+        assertEquals(listOf(3, 4, 4, 4, 5, 12, 10), ShapeKind.entries.map { it.outline.size })
+        assertEquals(listOf(ShapeKind.CROSS, ShapeKind.STAR), ShapeKind.entries.filter { it.concave })
         for (kind in ShapeKind.entries) {
             val pts = kind.outline
             assertEquals("${kind.label}: tamaño", 1f, pts.maxOf { (x, y) -> kotlin.math.hypot(x, y) }, 0.02f)
-            // Convexa: al recorrerla, todos los giros son hacia el mismo lado
+            // Al recorrerla, los giros hacia un lado son esquinas y los giros hacia el otro, entrantes
             val turns = pts.indices.map { i ->
                 val (ax, ay) = pts[i]
                 val (bx, by) = pts[(i + 1) % pts.size]
                 val (cx, cy) = pts[(i + 2) % pts.size]
                 (bx - ax) * (cy - by) - (by - ay) * (cx - bx)
             }
-            assertTrue("${kind.label}: giros $turns", turns.all { it > 0.01f } || turns.all { it < -0.01f })
+            assertTrue("${kind.label}: ningún vértice de más, en línea con sus vecinos: $turns", turns.all { kotlin.math.abs(it) > 0.01f })
+            val notches = minOf(turns.count { it > 0 }, turns.count { it < 0 })
+            assertEquals("${kind.label}: entrantes", when (kind) { ShapeKind.CROSS -> 4; ShapeKind.STAR -> 5; else -> 0 }, notches)
+        }
+    }
+
+    @Test
+    fun `la cruz y la estrella son gruesas - con entrantes menos hondos que anchos y el centro macizo`() {
+        val cross = ShapeKind.CROSS.outline
+        // Sin girar, la cruz tiene cuatro brazos iguales a lo largo de los ejes
+        val arm = cross.maxOf { it.first }
+        val half = cross.minOf { kotlin.math.abs(it.first) }
+        assertEquals("simétrica", cross.map { (x, y) -> -x to -y }.toSet(), cross.toSet())
+        assertEquals("los cuatro brazos iguales", cross.map { (x, y) -> y to -x }.toSet(), cross.toSet())
+        assertTrue("brazos anchos: medio ancho $half de un largo $arm", half > arm * 0.35f)
+        assertTrue("el rincón no es más hondo que el ancho del brazo", arm - half <= 2 * half)
+
+        val star = ShapeKind.STAR.outline
+        val radii = star.map { (x, y) -> kotlin.math.hypot(x, y) }
+        assertEquals("puntas y entrantes se alternan", listOf(1f, 0.5f), radii.take(2).map { Math.round(it * 100) / 100f })
+        radii.forEachIndexed { i, d -> assertEquals("vértice $i", if (i % 2 == 0) 1f else 0.5f, d, 0.001f) }
+        assertEquals("sin girar, una punta mira hacia arriba", 0f, star[0].first, 0.001f)
+        assertEquals(-1f, star[0].second, 0.001f)
+
+        // El círculo con el que hasOverlaps tapa el centro de una figura cabe dentro de las dos
+        for (kind in listOf(ShapeKind.CROSS, ShapeKind.STAR)) {
+            val pts = kind.outline
+            val toSide = pts.indices.minOf { i ->
+                val (ax, ay) = pts[i]
+                val (bx, by) = pts[(i + 1) % pts.size]
+                val t = (-(ax * (bx - ax) + ay * (by - ay)) / ((bx - ax) * (bx - ax) + (by - ay) * (by - ay))).coerceIn(0f, 1f)
+                kotlin.math.hypot(ax + (bx - ax) * t, ay + (by - ay) * t)
+            }
+            assertTrue("${kind.label}: del centro al lado más cercano hay $toSide", toSide > 0.3f)
         }
     }
 
@@ -633,10 +671,14 @@ class LevelManagerTest {
         assertEquals(listOf(ShapeKind.TRIANGLE), LevelManager.shapeKindsFor(21))
         assertEquals(listOf(ShapeKind.TRIANGLE), LevelManager.shapeKindsFor(30))
         assertEquals(listOf(ShapeKind.TRIANGLE, ShapeKind.RHOMBUS), LevelManager.shapeKindsFor(31))
-        assertEquals(ShapeKind.entries.toList(), LevelManager.shapeKindsFor(61))
+        assertEquals(ShapeKind.entries.take(5), LevelManager.shapeKindsFor(61))
+        assertEquals("la cruz llega en el mundo 8", ShapeKind.CROSS, LevelManager.shapeKindsFor(71).last())
+        assertEquals(ShapeKind.CROSS, LevelManager.shapeKindsFor(80).last())
+        assertEquals("y la estrella en el 9", ShapeKind.STAR, LevelManager.shapeKindsFor(81).last())
+        assertEquals(ShapeKind.entries.toList(), LevelManager.shapeKindsFor(81))
         assertEquals(ShapeKind.entries.toList(), LevelManager.shapeKindsFor(5000))
 
-        assertEquals(listOf(21, 22, 31, 32, 41, 42, 51, 52, 61, 62), (1..200).filter { LevelManager.introducesShape(it) })
+        assertEquals(listOf(21, 22, 31, 32, 41, 42, 51, 52, 61, 62, 71, 72, 81, 82), (1..200).filter { LevelManager.introducesShape(it) })
 
         for (stage in stages) {
             val level = LevelManager.levelFor(stage)
@@ -652,7 +694,7 @@ class LevelManagerTest {
     }
 
     @Test
-    fun `a la larga salen las cinco figuras, niveles con dos y niveles sin ninguna`() {
+    fun `a la larga salen las siete figuras, niveles con dos y niveles sin ninguna`() {
         val late = (LevelManager.FIRST_SHAPE_STAGE..100).map { LevelManager.levelFor(it) }
         assertEquals(ShapeKind.entries.toSet(), late.flatMap { it.shapes }.map { it.kind }.toSet())
         assertTrue(late.any { it.shapes.size == 2 })
@@ -699,6 +741,43 @@ class LevelManagerTest {
             level().copy(shapes = square(0.40f, 0.55f), portal = NPortal(0.41f, 0.56f, 0.70f, 0.45f, 0.045f))))
         assertTrue("junto a un rebotador", LevelManager.hasOverlaps(
             level().copy(shapes = square(0.40f, 0.55f), bumpers = listOf(NBumper(0.49f, 0.55f, 0.035f)))))
+    }
+
+    @Test
+    fun `nada se mete en los entrantes de una cruz o de una estrella`() {
+        for (kind in listOf(ShapeKind.CROSS, ShapeKind.STAR)) for (angle in listOf(0f, 20f, 45f)) {
+            val shape = NShape(kind, 0.40f, 0.55f, LevelManager.MAX_SHAPE_R, angle)
+            val alone = level().copy(shapes = listOf(shape))
+            assertTrue("${kind.label} sola", !LevelManager.hasOverlaps(alone))
+
+            // El fondo de cada entrante: el vértice que queda más cerca del centro que sus vecinos
+            val pts = shape.vertices()
+            fun far(i: Int) = pts[i.mod(pts.size)].let { (u, v) -> kotlin.math.hypot(u - shape.u, (v - shape.v) / World.FRAME_ASPECT) }
+            val notches = pts.indices.filter { far(it) < far(it - 1) && far(it) < far(it + 1) }
+            assertEquals("${kind.label}: entrantes", if (kind == ShapeKind.CROSS) 4 else 5, notches.size)
+            for (i in notches) {
+                // Una clavija pequeña justo fuera del fondo del entrante, entre los dos brazos
+                val (u, v) = pts[i]
+                val out = 1f + 0.02f / far(i)
+                val peg = NPeg(shape.u + (u - shape.u) * out, shape.v + (v - shape.v) * out, 0.008f)
+                assertTrue("${kind.label} girada $angle°: clavija en el entrante $i",
+                    LevelManager.hasOverlaps(alone.copy(pegs = listOf(peg))))
+            }
+            assertTrue("${kind.label}: una clavija dentro, en el centro",
+                LevelManager.hasOverlaps(alone.copy(pegs = listOf(NPeg(shape.u, shape.v, 0.008f)))))
+            assertTrue("${kind.label}: una clavija lejos no molesta",
+                !LevelManager.hasOverlaps(alone.copy(pegs = listOf(NPeg(0.75f, 0.55f, 0.008f)))))
+        }
+    }
+
+    @Test
+    fun `los stages que estrenan la cruz y la estrella las traen, y se pueden ganar`() {
+        for ((stage, kind) in listOf(71 to ShapeKind.CROSS, 72 to ShapeKind.CROSS, 81 to ShapeKind.STAR, 82 to ShapeKind.STAR)) {
+            val level = LevelManager.levelFor(stage)
+            assertEquals("stage $stage", listOf(kind), level.shapes.map { it.kind })
+            assertTrue("stage $stage: sin solapes", !LevelManager.hasOverlaps(level))
+            assertTrue("stage $stage: algún tiro entra", Difficulty.measure(level).wins > 0)
+        }
     }
 
     // ---- Obstáculos móviles ----

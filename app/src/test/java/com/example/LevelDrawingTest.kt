@@ -237,6 +237,39 @@ class LevelDrawingTest {
     }
 
     @Test
+    fun `la cruz y la estrella se pintan con sus brazos y puntas, y la pared a la vista en los entrantes`() {
+        for (kind in listOf(ShapeKind.CROSS, ShapeKind.STAR)) for (angle in listOf(0f, 30f)) {
+            val spec = NShape(kind, 0.50f, 0.42f, 0.15f, angle)
+            val notched = World.of(LevelSpec(30, 0.30f, 0.20f, 0.05f, emptyList(), shapes = listOf(spec)), 540f, 960f)
+            val shape = notched.shapes.single()
+            val image = ImageBitmap(540, 960)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(540f, 960f)) {
+                drawRect(wall)
+                drawLevel(notched, levelBrushes(AiBackground.Textures.NONE, notched.frame.width))
+            }
+            val bitmap = image.asAndroidBitmap()
+            val center = shape.points.reduce { a, b -> a + b } / shape.points.size.toFloat()
+            fun far(i: Int) = (shape.points[i.mod(shape.points.size)] - center).getDistance()
+            val what = "${kind.label} girada $angle°"
+
+            assertTrue("$what: centro", isPlainWood(bitmap.at(center)))
+            for (i in shape.points.indices) {
+                val p = shape.points[i]
+                if (far(i) < far(i - 1) && far(i) < far(i + 1)) {
+                    // Fondo de un entrante: madera hacia dentro, pared hacia fuera (más allá de la sombra)
+                    assertTrue("$what: madera por dentro del entrante $i", isPlainWood(bitmap.at(center + (p - center) * 0.8f)))
+                    val outside = bitmap.at(center + (p - center) * (1f + 22f / far(i)))
+                    assertTrue("$what: fuera del entrante $i no hay madera", !isPlainWood(outside))
+                } else {
+                    assertTrue("$what: madera en la punta $i", isPlainWood(bitmap.at(center + (p - center) * 0.85f)))
+                }
+            }
+            // Más allá de las puntas, pared limpia
+            assertTrue(isWall(bitmap.at(center - Offset(0f, far(0) + 20f))))
+        }
+    }
+
+    @Test
     fun `un obstaculo movil se pinta en el punto de su recorrido en el que esta`() {
         val moving = World.of(LevelSpec(
             stage = 30, holeU = 0.30f, holeV = 0.25f, holeR = 0.07f,

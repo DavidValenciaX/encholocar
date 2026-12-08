@@ -129,17 +129,41 @@ private fun regularOutline(sides: Int) = List(sides) {
     cos(a).toFloat() to sin(a).toFloat()
 }
 
+/** Cruz griega: cuatro brazos iguales de medio ancho [CROSS_HALF_WIDTH], con las esquinas de las puntas a distancia 1. */
+private const val CROSS_HALF_WIDTH = 0.36f
+private fun crossOutline(): List<Pair<Float, Float>> {
+    val a = CROSS_HALF_WIDTH
+    val l = sqrt(1f - a * a)
+    return listOf(
+        -a to -l, a to -l, a to -a, l to -a, l to a, a to a,
+        a to l, -a to l, -a to a, -l to a, -l to -a, -a to -a,
+    )
+}
+
+/** Estrella de [points] puntas a distancia 1, con los entrantes a distancia [inner] del centro. */
+private fun starOutline(points: Int, inner: Float) = List(points * 2) {
+    val a = (-90.0 + it * 180.0 / points) * PI / 180
+    val d = if (it % 2 == 0) 1f else inner
+    (cos(a) * d).toFloat() to (sin(a) * d).toFloat()
+}
+
 /**
- * Figuras geométricas que hacen de obstáculo. Todas son convexas: la bola siempre rebota o resbala
- * hacia fuera, sin rincones en los que encajarse. [outline] son sus vértices alrededor del centro,
- * con el más lejano a distancia 1.
+ * Figuras geométricas que hacen de obstáculo. [outline] son sus vértices alrededor del centro, en
+ * orden, con el más lejano a distancia 1.
+ *
+ * Las cinco primeras son convexas: la bola siempre rebota o resbala hacia fuera. La cruz y la
+ * estrella tienen entrantes ([concave]): la bola puede tocarlas con dos lados a la vez (lo resuelve
+ * [Physics.step]) y quedarse posada en un entrante que mire hacia arriba, con lo que pierde el
+ * intento igual que posada en un tablón. Son gruesas a propósito, con entrantes poco hondos.
  */
-enum class ShapeKind(val label: String, val plural: String, val outline: List<Pair<Float, Float>>) {
+enum class ShapeKind(val label: String, val plural: String, val outline: List<Pair<Float, Float>>, val concave: Boolean = false) {
     TRIANGLE("triángulo", "triángulos", regularOutline(3)),
     RHOMBUS("rombo", "rombos", listOf(0f to -1f, 0.6f to 0f, 0f to 1f, -0.6f to 0f)),
     TRAPEZOID("trapecio", "trapecios", listOf(-0.55f to -0.5f, 0.55f to -0.5f, 0.87f to 0.5f, -0.87f to 0.5f)),
     RHOMBOID("romboide", "romboides", listOf(-0.5f to -0.45f, 0.9f to -0.45f, 0.5f to 0.45f, -0.9f to 0.45f)),
     PENTAGON("pentágono", "pentágonos", regularOutline(5)),
+    CROSS("cruz", "cruces", crossOutline(), concave = true),
+    STAR("estrella", "estrellas", starOutline(5, 0.5f), concave = true),
 }
 
 /**
@@ -188,8 +212,10 @@ object LevelManager {
      * disposiciones, así que al subirla cambian todos los niveles. Algunas se saltaron (9, 10, 12): con
      * ellas el stage 1 no pedía entrar "sin tocar nada", dos stages tempranos quedaban lejos de
      * su dificultad objetivo o no salía ningún nivel con tres clavijas.
+     * También de la 15 a la 23: los guardianes en órbita salen en pocos niveles, y con esas semillas
+     * no había ningún rebotador en órbita pasada su presentación, o el agujero no se esquinaba.
      */
-    const val LAYOUT_VERSION = 14
+    const val LAYOUT_VERSION = 24
 
     /** Altura (v) del borde del mostrador; la bola sale de encima de él. */
     const val COUNTER_V = 0.70f
@@ -1014,6 +1040,14 @@ object Physics {
     const val BOUNCE = 0.8f
 
     /**
+     * Contactos de la bola con una misma figura que se resuelven en un frame: dos lados de un
+     * entrante y una vuelta más por si al salir del segundo vuelve a pisar el primero. Un contacto
+     * solo cuenta a partir del segundo si la bola se hunde más de [SHAPE_SLOP] radios.
+     */
+    const val SHAPE_CONTACTS = 3
+    const val SHAPE_SLOP = 0.001f
+
+    /**
      * Un rebotador devuelve la bola con [BUMPER_BOUNCE] veces la velocidad del choque, y como
      * mínimo con [BUMPER_KICK] veces la velocidad máxima de lanzamiento. La bola nunca sale de él
      * más rápida que [BUMPER_MAX_SPEED] veces esa velocidad máxima, para que no se embale.
@@ -1167,15 +1201,24 @@ object Physics {
                 ?.let { if (it.vel != vel) hits++; pos = it.pos; vel = it.vel }
         }
         for (shape in world.shapes) {
-            val edge = closestOnPolygon(shape.points, pos)
-            // Un tiro muy rápido puede meter el centro de la bola dentro de la figura en un solo
-            // frame: se saca por el lado más cercano antes de rebotar
-            val from = if (!isInside(shape.points, pos)) pos else {
-                val out = edge - pos
-                val depth = out.getDistance()
-                edge + (if (depth > 0.0001f) out / depth else Offset(0f, -1f)) * 0.01f
+            // En el entrante de una cruz o de una estrella la bola toca dos lados a la vez: al
+            // sacarla del más cercano puede seguir hundida en el otro, así que se repite. En una
+            // figura convexa la segunda vuelta nunca encuentra nada
+            for (contact in 0 until SHAPE_CONTACTS) {
+                val edge = closestOnPolygon(shape.points, pos)
+                val inside = isInside(shape.points, pos)
+                if (contact > 0 && !inside && (pos - edge).getDistance() > r * (1f - SHAPE_SLOP)) break
+                // Un tiro muy rápido puede meter el centro de la bola dentro de la figura en un solo
+                // frame: se saca por el lado más cercano antes de rebotar
+                val from = if (!inside) pos else {
+                    val out = edge - pos
+                    val depth = out.getDistance()
+                    edge + (if (depth > 0.0001f) out / depth else Offset(0f, -1f)) * 0.01f
+                }
+                val hit = bounceOff(from, vel, edge, r, accel) ?: break
+                if (hit.vel != vel) hits++
+                pos = hit.pos; vel = hit.vel
             }
-            bounceOff(from, vel, edge, r, accel)?.let { if (it.vel != vel) hits++; pos = it.pos; vel = it.vel }
         }
         if (hits > wallHits && !ball.touching) bounces++
         var bumped = false

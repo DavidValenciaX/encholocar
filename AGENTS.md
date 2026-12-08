@@ -120,10 +120,15 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   detecta elementos encimados o tan juntos que la bola se quedaría encajada. Si añades un tipo de
   elemento nuevo, inclúyelo en esa comprobación, dale material en `Sprites` y píntalo en
   `drawLevel` (`LevelDrawing.kt`), con su test en `LevelDrawingTest`.
-- **Las figuras geométricas son convexas.** `ShapeKind` lleva los vértices de cada una y la
+- **Figuras geométricas, con y sin entrantes.** `ShapeKind` lleva los vértices de cada una y la
   física las trata como polígonos (`Polygon`). Se estrenan una por mundo desde
-  `LevelManager.FIRST_SHAPE_STAGE`. Una figura con entrantes (cruz, estrella) necesita además
-  comprobar que la bola no se queda encajada en sus rincones: no basta con añadirla a `ShapeKind`.
+  `LevelManager.FIRST_SHAPE_STAGE`. Las cinco primeras son convexas; la cruz y la estrella tienen
+  entrantes (`concave`). En un entrante la bola toca dos lados a la vez, y `Physics.step` los
+  resuelve en el mismo frame (`SHAPE_CONTACTS`) contando un solo rebote. Una bola posada en un
+  entrante que mira hacia arriba se para y pierde el intento, como sobre un tablón: es un
+  resultado válido, y `Difficulty.measure` ya lo cuenta. Una figura nueva con entrantes debe ser
+  gruesa (entrantes poco hondos) y pasar los tests de entrantes de `PhysicsTest`. Las figuras no
+  se mueven ni giran: una que gire necesita su zona barrida en `hasOverlaps`.
 - **Los obstáculos móviles van y vienen por una línea que ya ocupan.** Un tablón horizontal se
   mueve de lado a lado y uno inclinado se desliza siguiendo su inclinación (`NSway` en `NRect` y
   `NSlope`), así que su recorrido es un tablón quieto más grande (`swept()`), y eso es lo que

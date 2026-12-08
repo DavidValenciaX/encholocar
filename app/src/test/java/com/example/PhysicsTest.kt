@@ -751,6 +751,94 @@ class PhysicsTest {
         assertTrue("sin esperar al límite de tiempo", resting.frames < Physics.MAX_SHOT_FRAMES)
     }
 
+    // ---- Figuras con entrantes: cruz y estrella ----
+
+    /** Una figura de [ShapeKind] en píxeles: centrada en [center], con sus puntas a [size] px y girada [angle] grados. */
+    private fun figure(kind: ShapeKind, size: Float, angle: Float = 0f, center: Offset = Offset(500f, 1100f)): Polygon {
+        val a = angle * Math.PI.toFloat() / 180f
+        return Polygon(kind.outline.map { (x, y) ->
+            center + Offset(x * kotlin.math.cos(a) - y * kotlin.math.sin(a), x * kotlin.math.sin(a) + y * kotlin.math.cos(a)) * size
+        })
+    }
+
+    /** Distancia de [p] al contorno de la figura; negativa si está dentro. */
+    private fun distanceTo(shape: Polygon, p: Offset): Float {
+        var best = Float.MAX_VALUE
+        var inside = false
+        for (i in shape.points.indices) {
+            val a = shape.points[i]
+            val b = shape.points[(i + 1) % shape.points.size]
+            val ab = b - a
+            val t = (((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / (ab.x * ab.x + ab.y * ab.y)).coerceIn(0f, 1f)
+            best = minOf(best, (p - (a + ab * t)).getDistance())
+            if ((a.y > p.y) != (b.y > p.y) && p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y)) inside = !inside
+        }
+        return if (inside) -best else best
+    }
+
+    private val notched = listOf(ShapeKind.CROSS, ShapeKind.STAR)
+
+    @Test
+    fun `en un entrante la bola toca dos lados a la vez y no se hunde en ninguno`() {
+        // Cruz grande: la bola (30 px) cabe en el rincón entre el brazo de arriba y el de la derecha
+        val cross = figure(ShapeKind.CROSS, 300f)
+        val corner = cross.points[2] // rincón de arriba a la derecha: suelo a la derecha, pared a la izquierda
+        // Llega en diagonal y en un frame se mete 8 px en el suelo y 8 px en la pared
+        val (ball, _) = step(shapeWorld(cross), corner + Offset(42f, -42f), Offset(-20f, 19.5f))
+
+        assertEquals("apoyada en el suelo del rincón", corner.y - 30f, ball.pos.y, 0.05f)
+        assertEquals("y en su pared", corner.x + 30f, ball.pos.x, 0.05f)
+        assertTrue("sale del rincón: ${ball.vel}", ball.vel.x > 0f && ball.vel.y < 0f)
+        assertEquals("un solo rebote, aunque toque dos lados", 1, ball.bounces)
+    }
+
+    @Test
+    fun `una bola que cae sobre una cruz o una estrella nunca queda dentro y el tiro termina pronto`() {
+        // Tamaños como los del juego (de 1.7 a 2.5 radios de bola) y uno grande, en el que la bola cabe en el entrante
+        for (kind in notched) for (size in listOf(52f, 75f, 300f)) for (angle in 0 until 360 step 15) {
+            val shape = figure(kind, size, angle.toFloat())
+            for (dx in -8..8) {
+                val what = "${kind.label} de $size px girada $angle°, bola soltada a ${dx * size / 8} px del centro"
+                var ball = Ball(Offset(500f + dx * size / 8f, 1100f - size - 150f), Offset.Zero)
+                var result = ShotResult.FLYING
+                while (result == ShotResult.FLYING) {
+                    val (next, r) = Physics.step(shapeWorld(shape), ball)
+                    ball = next; result = r
+                    assertTrue("$what: frame ${ball.frames}, hundida ${30f - distanceTo(shape, ball.pos)} px",
+                        distanceTo(shape, ball.pos) > 29f)
+                }
+                assertTrue("$what: ${ball.frames} frames", ball.frames < 600)
+                // Botando sobre una cara plana desde esa altura da unos 18; más sería contar de más en los entrantes
+                assertTrue("$what: ${ball.bounces} rebotes", ball.bounces <= if (size < 100f) 30 else 60)
+            }
+        }
+    }
+
+    @Test
+    fun `posada en un entrante que mira hacia arriba la bola se para y pierde el intento`() {
+        // La estrella con una punta hacia abajo tiene un entrante justo arriba; la cruz en aspa, también
+        for ((kind, angle) in listOf(ShapeKind.STAR to 36f, ShapeKind.CROSS to 45f)) for (size in listOf(52f, 75f, 300f)) {
+            val shape = figure(kind, size, angle)
+            // Se deja la bola quieta casi tocando el fondo del entrante
+            var y = 1100f - size - 40f
+            while (distanceTo(shape, Offset(500f, y + 3f)) > 30f) y += 1f
+            var ball = Ball(Offset(500f, y), Offset.Zero)
+            var result = ShotResult.FLYING
+            while (result == ShotResult.FLYING) {
+                val (next, r) = Physics.step(shapeWorld(shape), ball)
+                ball = next; result = r
+                assertTrue("no se hunde", distanceTo(shape, ball.pos) > 29.9f)
+            }
+            val what = "${kind.label} de $size px"
+            assertEquals(what, ShotResult.FELL, result)
+            assertEquals("$what: sigue en el entrante", y, ball.pos.y, 4f)
+            assertEquals("$what: sin irse de lado", 500f, ball.pos.x, 2f)
+            assertTrue("$what: parada en ${ball.frames} frames, no por el límite de tiempo", ball.frames < 100)
+            assertEquals("$what: bien quieta", Physics.REST_FRAMES, ball.stillFrames)
+            // Mientras se asienta se mece de un lado al otro y suma algún rebote: da igual, ese tiro ya no entra
+        }
+    }
+
     // ---- Obstáculos móviles ----
 
     private val movingPlank = Rect(400f, 1000f, 600f, 1040f)
