@@ -288,11 +288,108 @@ class EffectsTest {
     }
 
     @Test
-    fun `las rafagas van por carriles distintos y unas llevan rizo y otras no`() {
+    fun `las rafagas van por carriles distintos y alternan todos los dibujos`() {
         val gusts = Effects.gusts(0.40f, 0.4f)
         val lanes = gusts.map { it.v }.sorted()
         assertTrue("carriles $lanes", lanes.zipWithNext().all { (a, b) -> b - a > 0.05f })
-        assertTrue(gusts.any { it.curl } && gusts.any { !it.curl })
+        assertEquals(GustShape.entries.toSet(), gusts.map { it.shape }.toSet())
+        assertEquals("la más floja ya alterna dos", 2, Effects.gusts(0.03f, 0.4f).map { it.shape }.toSet().size)
+    }
+
+    @Test
+    fun `cada rafaga se va trazando desde la cola y despues se borra por la cola`() {
+        // La primera ráfaga da una vuelta por ciclo empezando en la fase 0
+        val steps = (0..199).map { Effects.gusts(0.40f, it / 200f).first() } +
+            Effects.gusts(0.40f, 0.9999f).first()
+        steps.forEach { assertTrue("tramo de ${it.from} a ${it.to}", 0f <= it.from && it.from <= it.to && it.to <= 1f) }
+        assertEquals("nunca se destraza", steps.map { it.to }.sorted(), steps.map { it.to })
+        assertEquals("nunca se desborra", steps.map { it.from }.sorted(), steps.map { it.from })
+        assertEquals("empieza sin nada trazado", 0f, steps.first().to, 0f)
+        assertEquals("acaba borrada del todo", 1f, steps.last().from, 0.001f)
+        assertTrue("se llega a ver entera", steps.any { it.from == 0f && it.to == 1f })
+        assertTrue("se ve a medio trazar", steps.any { it.from == 0f && it.to in 0.2f..0.8f })
+        assertTrue("se ve a medio borrar", steps.any { it.to == 1f && it.from in 0.2f..0.8f })
+    }
+
+    @Test
+    fun `el dibujo de cada rafaga va de la cola en el origen hasta cerca de su largo`() {
+        for (shape in GustShape.entries) {
+            val line = Effects.gustLine(shape)
+            assertEquals("$shape nace en el origen", 0f, line.first().getDistance(), 0f)
+            assertTrue("$shape ocupa su largo: ${line.maxOf { it.x }}", line.maxOf { it.x } in 0.9f..1.001f)
+            assertTrue("$shape no retrocede más allá de la cola", line.minOf { it.x } >= 0f)
+            assertTrue("$shape no se sale de su carril", line.all { kotlin.math.abs(it.y) < 0.3f })
+            val steps = line.zipWithNext { a, b -> (b - a).getDistance() }
+            assertTrue("$shape sin saltos: ${steps.max()}", steps.max() < 0.05f)
+        }
+    }
+
+    @Test
+    fun `la onda no se cruza, el bucle y el rizo dan la vuelta`() {
+        // Vueltas que da la dirección del trazo a lo largo del dibujo
+        fun turns(shape: GustShape): Float {
+            val angles = Effects.gustLine(shape).zipWithNext { a, b -> kotlin.math.atan2(b.y - a.y, b.x - a.x) }
+            return angles.zipWithNext { a, b ->
+                var d = b - a
+                while (d > Math.PI) d -= 2 * Math.PI.toFloat()
+                while (d < -Math.PI) d += 2 * Math.PI.toFloat()
+                d
+            }.sum() / (2 * Math.PI.toFloat())
+        }
+        assertEquals("la onda acaba mirando hacia donde empezó", 0f, turns(GustShape.STREAK), 0.05f)
+        assertTrue("la onda siempre avanza", Effects.gustLine(GustShape.STREAK).zipWithNext().all { (a, b) -> b.x > a.x })
+        // En pantalla la y crece hacia abajo: girar hacia arriba yendo a la derecha es negativo
+        assertEquals("el bucle da una vuelta completa hacia arriba", -1f, turns(GustShape.LOOP), 0.05f)
+        assertTrue("el rizo da más de una vuelta: ${turns(GustShape.CURL)}", turns(GustShape.CURL) < -1.3f)
+        val curl = Effects.gustLine(GustShape.CURL)
+        assertTrue("el rizo acaba vuelto hacia dentro", curl.last().x < curl.maxOf { it.x } - 0.05f)
+    }
+
+    @Test
+    fun `el contorno de la rafaga es una cinta afilada en las dos puntas`() {
+        val width = 0.06f
+        for (shape in GustShape.entries) {
+            val outline = Effects.gustOutline(shape, 0f, 1f, width)
+            val half = outline.size / 2
+            // Un lado de ida y el otro de vuelta: el punto i tiene enfrente al último menos i
+            val widths = (0 until half).map { (outline[it] - outline[outline.lastIndex - it]).getDistance() }
+            assertEquals("$shape nace en punta", 0f, widths.first(), 0.001f)
+            assertEquals("$shape acaba en punta", 0f, widths.last(), 0.001f)
+            assertEquals("$shape llega a su grosor", width, widths.max(), width * 0.02f)
+            val thickest = widths.indexOf(widths.max())
+            assertTrue("$shape engorda hacia la cabeza: $thickest de $half", thickest > half / 2)
+            assertEquals("engorda sin altibajos", widths.take(thickest + 1).sorted(), widths.take(thickest + 1))
+            assertEquals("y se afila igual", widths.drop(thickest).sortedDescending(), widths.drop(thickest))
+            val line = Effects.gustLine(shape)
+            assertEquals("la punta de la cola está en el eje", 0f, (outline.first() - line.first()).getDistance(), 0.001f)
+            assertEquals("y la de la cabeza también", 0f, (outline[half - 1] - line.last()).getDistance(), 0.001f)
+        }
+    }
+
+    @Test
+    fun `el contorno solo cubre el tramo trazado`() {
+        val whole = Effects.gustOutline(GustShape.STREAK, 0f, 1f, 0.06f)
+        val firstHalf = Effects.gustOutline(GustShape.STREAK, 0f, 0.5f, 0.06f)
+        val secondHalf = Effects.gustOutline(GustShape.STREAK, 0.5f, 1f, 0.06f)
+        assertEquals("siempre con los mismos puntos", whole.size, firstHalf.size)
+        assertTrue("la mitad de la cola no llega a la cabeza", firstHalf.maxOf { it.x } < 0.6f)
+        assertEquals(0f, firstHalf.minOf { it.x }, 0.01f)
+        assertTrue("la mitad de la cabeza no toca la cola", secondHalf.minOf { it.x } > 0.4f)
+        assertEquals(1f, secondHalf.maxOf { it.x }, 0.01f)
+        assertEquals("fuera de 0 a 1 se recorta", whole, Effects.gustOutline(GustShape.STREAK, -1f, 2f, 0.06f))
+    }
+
+    @Test
+    fun `sin tramo que pintar no hay contorno`() {
+        for (shape in GustShape.entries) {
+            assertTrue(Effects.gustOutline(shape, 0f, 0f, 0.06f).isEmpty())
+            assertTrue(Effects.gustOutline(shape, 1f, 1f, 0.06f).isEmpty())
+            assertTrue("un tramo mínimo", Effects.gustOutline(shape, 0.5f, 0.51f, 0.06f).isEmpty())
+            assertTrue("al revés", Effects.gustOutline(shape, 0.8f, 0.2f, 0.06f).isEmpty())
+            assertTrue("sin grosor", Effects.gustOutline(shape, 0f, 1f, 0f).isEmpty())
+        }
+        // Lo que devuelve gusts en los extremos del ciclo tampoco pinta nada
+        Effects.gusts(0.40f, 0f).first().let { assertTrue(Effects.gustOutline(it.shape, it.from, it.to, 0.06f).isEmpty()) }
     }
 
     @Test

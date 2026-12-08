@@ -76,6 +76,10 @@ private val SPARK_COLORS = listOf(
 
 private val WIND_COLOR = Color(0xFF7FDBFF)
 
+/** Las ráfagas van casi blancas, con un borde azul oscuro que las separa de los fondos claros. */
+private val GUST_COLOR = Color(0xFFF2FBFF)
+private val GUST_EDGE_COLOR = Color(0xFF0B2A3C)
+
 /**
  * Indicador del viento: una fila de flechas que apuntan hacia donde empuja. Cuanto más fuerte
  * sopla, más flechas se encienden ([Effects.windArrows]); las demás quedan apagadas de fondo.
@@ -108,29 +112,28 @@ fun WindIndicator(wind: Float, modifier: Modifier = Modifier) {
 }
 
 /**
- * Pinta una ráfaga de viento: un trazo ondulado que, si [Gust.curl], acaba en un rizo por delante.
- * La forma se define con la cola en el origen y la ráfaga hacia la derecha, en unidades de su largo.
+ * Pinta una ráfaga de viento: una cinta clara y afilada ([Effects.gustOutline]) de [width] px en
+ * su parte más gruesa, con un borde oscuro tenue para que se distinga sobre cualquier fondo.
  */
-private fun DrawScope.drawGust(gust: Gust, strokeWidth: Float) {
+private fun DrawScope.drawGust(gust: Gust, width: Float) {
     if (gust.alpha <= 0.01f) return
     val length = gust.length * size.width
+    val outline = Effects.gustOutline(gust.shape, gust.from, gust.to, width / length)
+    if (outline.isEmpty()) return
     val dir = if (gust.toRight) 1f else -1f
     val origin = Offset(gust.u * size.width, gust.v * size.height)
-    fun x(t: Float) = origin.x + dir * t * length
-    fun y(t: Float) = origin.y + t * length
     val path = Path().apply {
-        moveTo(x(0f), y(0f))
-        if (gust.curl) {
-            cubicTo(x(0.30f), y(-0.10f), x(0.52f), y(0.09f), x(0.78f), y(0f))
-            cubicTo(x(0.98f), y(-0.07f), x(1.02f), y(-0.27f), x(0.88f), y(-0.28f))
-            cubicTo(x(0.78f), y(-0.29f), x(0.75f), y(-0.16f), x(0.85f), y(-0.15f))
-        } else {
-            cubicTo(x(0.25f), y(-0.09f), x(0.45f), y(-0.09f), x(0.60f), y(0f))
-            cubicTo(x(0.75f), y(0.08f), x(0.90f), y(0.05f), x(1f), y(-0.06f))
+        outline.forEachIndexed { i, p ->
+            val x = origin.x + dir * p.x * length
+            val y = origin.y + p.y * length
+            if (i == 0) moveTo(x, y) else lineTo(x, y)
         }
+        close()
     }
-    drawPath(path, color = WIND_COLOR.copy(alpha = gust.alpha.coerceIn(0f, 1f)),
-        style = Stroke(width = strokeWidth, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    val alpha = gust.alpha.coerceIn(0f, 1f)
+    drawPath(path, color = GUST_EDGE_COLOR.copy(alpha = alpha * 0.45f),
+        style = Stroke(width = width * 0.5f, join = StrokeJoin.Round))
+    drawPath(path, color = GUST_COLOR.copy(alpha = alpha))
 }
 
 /** Intentos por nivel. En modo dev no se gastan. */
@@ -448,7 +451,7 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
             }
 
             // Ráfagas de viento, por detrás de la bola
-            gustPhase?.let { phase -> Effects.gusts(level.wind, phase.value).forEach { drawGust(it, world.ballRadius * 0.2f) } }
+            gustPhase?.let { phase -> Effects.gusts(level.wind, phase.value).forEach { drawGust(it, world.ballRadius * 0.6f) } }
 
             // Estela de la bola: más fina y transparente cuanto más vieja
             trail.forEachIndexed { i, p ->

@@ -6,6 +6,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
@@ -13,12 +14,19 @@ import kotlin.random.Random
 /** Una chispa de celebración. [life] va de 1 (recién salida) a 0 (apagada); [tint] elige su color. */
 data class Spark(val pos: Offset, val vel: Offset, val life: Float, val tint: Int)
 
+/** Dibujo de una ráfaga: una onda suave, un bucle a mitad de camino o un rizo en espiral al final. */
+enum class GustShape { STREAK, LOOP, CURL }
+
 /**
  * Una ráfaga de viento, en fracciones de la pantalla: su cola está en ([u], [v]) y se extiende
- * [length] (fracción del ancho) hacia donde sopla. [alpha] es lo que se ve (0 nada) y [curl]
- * dice si acaba en rizo.
+ * [length] (fracción del ancho) hacia donde sopla. [alpha] es lo que se ve (0 nada) y [shape] su
+ * dibujo, del que solo se pinta el tramo de [from] a [to] (fracciones de su recorrido): la ráfaga
+ * se va trazando desde la cola y después se borra por el mismo extremo.
  */
-data class Gust(val u: Float, val v: Float, val length: Float, val toRight: Boolean, val alpha: Float, val curl: Boolean)
+data class Gust(
+    val u: Float, val v: Float, val length: Float, val toRight: Boolean, val alpha: Float,
+    val shape: GustShape, val from: Float, val to: Float,
+)
 
 /** Círculo del brillo de la bola: desplazamiento y radio en fracciones del radio de la bola. */
 data class BallShade(val offset: Offset, val radius: Float, val color: Color)
@@ -139,8 +147,8 @@ object Effects {
     fun gusts(wind: Float, phase: Float): List<Gust> {
         val level = windLevel(wind)
         if (level == 0) return emptyList()
-        val length = 0.16f + 0.03f * level
-        val strength = 0.3f + 0.1f * level
+        val length = 0.24f + 0.03f * level
+        val strength = 0.5f + 0.06f * level
         return List(level + 1) { i ->
             // Cada ráfaga va siempre por su carril, repartidos sin que queden alineados
             val v = 0.1f + 0.8f * fract(0.13f + i * 0.618034f)
@@ -154,10 +162,97 @@ object Effects {
                 length = length,
                 toRight = wind > 0f,
                 alpha = strength * sin(PI.toFloat() * progress),
-                curl = i % 2 == 0,
+                shape = GustShape.entries[i % GustShape.entries.size],
+                // Se traza al entrar y se borra desde la cola al salir
+                from = smooth((progress - 0.6f) / 0.4f),
+                to = smooth(progress / 0.35f),
             )
         }
     }
+
+    /** Puntos con los que se muestrea el eje de cada dibujo y el contorno de cada ráfaga. */
+    private const val GUST_SAMPLES = 96
+    private const val OUTLINE_STEPS = 56
+
+    /** Tramo mínimo que se pinta: por debajo no queda más que un punto. */
+    private const val MIN_GUST_SPAN = 0.02f
+
+    /**
+     * Punto [t] (de 0 en la cola a 1 en la punta) del eje de [shape], con la ráfaga hacia la
+     * derecha y en unidades de su largo; la y crece hacia abajo, como en pantalla.
+     */
+    private fun gustPoint(shape: GustShape, t: Float): Offset = when (shape) {
+        GustShape.STREAK -> Offset(t, -0.05f * sin(2 * PI.toFloat() * t))
+        GustShape.LOOP -> {
+            // Avanza recto y, a mitad de camino, da una vuelta completa por encima de su línea
+            val angle = 2 * PI.toFloat() * smooth((t - 0.15f) / 0.7f)
+            Offset(t + 0.14f * sin(angle), -0.14f * (1f - cos(angle)))
+        }
+        GustShape.CURL -> if (t < 0.55f) {
+            val s = t / 0.55f
+            Offset(0.8f * s, 0.03f * sin(PI.toFloat() * s) * sin(PI.toFloat() * s))
+        } else {
+            // Vuelta y media en espiral, cerrándose hacia dentro
+            val s = (t - 0.55f) / 0.45f
+            val angle = 3 * PI.toFloat() * s
+            val radius = 0.14f * (1f - 0.65f * s)
+            Offset(0.8f + radius * sin(angle), -0.14f + radius * cos(angle))
+        }
+    }
+
+    private val GUST_LINES = GustShape.entries.associateWith { shape ->
+        List(GUST_SAMPLES + 1) { gustPoint(shape, it / GUST_SAMPLES.toFloat()) }
+    }
+
+    /** Distancia recorrida por el eje hasta cada uno de sus puntos. */
+    private val GUST_DISTANCES = GUST_LINES.mapValues { (_, line) ->
+        line.zipWithNext().runningFold(0f) { sum, (a, b) -> sum + (b - a).getDistance() }
+    }
+
+    /** Eje del dibujo de [shape] de la cola a la punta, en unidades del largo de la ráfaga. */
+    fun gustLine(shape: GustShape): List<Offset> = GUST_LINES.getValue(shape)
+
+    /**
+     * Contorno cerrado de una ráfaga con forma de cinta: nace en punta, engorda hasta [width] algo
+     * más allá de la mitad y vuelve a afilarse. Solo cubre el tramo de [from] a [to] del recorrido
+     * de [shape]. Va en las mismas unidades que [gustLine]; si el tramo es demasiado corto para
+     * verse, no hay contorno.
+     */
+    fun gustOutline(shape: GustShape, from: Float, to: Float, width: Float): List<Offset> {
+        val start = from.coerceIn(0f, 1f)
+        val end = to.coerceIn(0f, 1f)
+        if (end - start < MIN_GUST_SPAN || width <= 0f) return emptyList()
+        val line = GUST_LINES.getValue(shape)
+        val distances = GUST_DISTANCES.getValue(shape)
+        val total = distances.last()
+
+        // Puntos del eje a distancias iguales dentro del tramo visible
+        var segment = 0
+        val axis = List(OUTLINE_STEPS + 1) { k ->
+            val d = (start + (end - start) * k / OUTLINE_STEPS) * total
+            while (segment < line.size - 2 && distances[segment + 1] < d) segment++
+            val span = distances[segment + 1] - distances[segment]
+            val f = if (span > 0f) ((d - distances[segment]) / span).coerceIn(0f, 1f) else 0f
+            line[segment] + (line[segment + 1] - line[segment]) * f
+        }
+        val left = ArrayList<Offset>(axis.size)
+        val right = ArrayList<Offset>(axis.size)
+        axis.forEachIndexed { k, p ->
+            val tangent = axis[minOf(k + 1, axis.lastIndex)] - axis[maxOf(k - 1, 0)]
+            val norm = tangent.getDistance()
+            val normal = if (norm > 0f) Offset(-tangent.y / norm, tangent.x / norm) else Offset.Zero
+            val half = width / 2f * gustTaper(k / OUTLINE_STEPS.toFloat())
+            left += p + normal * half
+            right += p - normal * half
+        }
+        return left + right.asReversed()
+    }
+
+    /** Grosor de la cinta (0 a 1) a lo largo del tramo visible: afilada en los extremos. */
+    private fun gustTaper(s: Float): Float = sin(PI.toFloat() * s.pow(1.3f)).coerceAtLeast(0f).pow(0.8f)
+
+    /** Transición suave de 0 a 1 mientras [x] va de 0 a 1; fuera de ahí se queda en el extremo. */
+    private fun smooth(x: Float): Float = x.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
 
     /** Lo que dura un ciclo de [gusts]: menos cuanto más fuerte sopla. */
     fun gustPeriodMillis(wind: Float): Int = 5200 - 600 * windLevel(wind)
