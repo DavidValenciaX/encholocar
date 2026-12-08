@@ -177,7 +177,8 @@ class LevelManagerTest {
             level.bumpers.forEach { b ->
                 assertEquals(LevelManager.BUMPER_R, b.r, 0f)
                 assertTrue("stage $stage: rebotador lejos de los lados (${b.u})", b.u in side..1f - side)
-                assertTrue("stage $stage: rebotador en la pared (${b.v})", b.v in 0.22f..0.60f)
+                // (uno en órbita va por donde le lleve la vuelta al agujero: tiene su propio test)
+                assertTrue("stage $stage: rebotador en la pared (${b.v})", b.orbit != null || b.v in 0.22f..0.60f)
             }
             level.portal?.let { p ->
                 assertEquals(LevelManager.PORTAL_R, p.r, 0f)
@@ -409,7 +410,7 @@ class LevelManagerTest {
      */
     @Test
     fun `la disposicion de los niveles no cambia sin subir LAYOUT_VERSION`() {
-        assertEquals("actualiza este test junto con LAYOUT_VERSION", 13, LevelManager.LAYOUT_VERSION)
+        assertEquals("actualiza este test junto con LAYOUT_VERSION", 14, LevelManager.LAYOUT_VERSION)
 
         val s1 = LevelManager.levelFor(1)
         assertEquals(PINNED_S1_U, s1.holeU, 1e-6f)
@@ -430,6 +431,8 @@ class LevelManagerTest {
         assertEquals(PINNED_S23_SWAY, LevelManager.levelFor(23).obstacles.first().sway.toString())
         // Y el primero con una clavija móvil
         assertEquals(PINNED_S33_PEG, LevelManager.levelFor(33).pegs[1].toString())
+        // Y el primero con la clavija guardiana en órbita
+        assertEquals(PINNED_S43_PEG, LevelManager.levelFor(43).pegs[0].toString())
     }
 
     @Test
@@ -469,27 +472,29 @@ class LevelManagerTest {
     }
 
     private companion object {
-        const val PINNED_S1_U = 0.42949933f
-        const val PINNED_S1_V = 0.33388337f
+        const val PINNED_S1_U = 0.63391733f
+        const val PINNED_S1_V = 0.33777356f
         const val PINNED_S1_R = 0.085f
-        const val PINNED_S4_U = 0.3338433f
-        const val PINNED_S4_V = 0.3226864f
+        const val PINNED_S4_U = 0.5513969f
+        const val PINNED_S4_V = 0.35045332f
         val PINNED_S4_PLANKS = listOf(
-            NRect(0.5275134f, 0.44787514f, 0.27248663f, 0.022f),
-            NRect(0.54310524f, 0.5887866f, 0.2568948f, 0.022f),
+            NRect(0.2823345f, 0.50228107f, 0.2698091f, 0.022f),
+            NRect(0.43300292f, 0.57760006f, 0.24275084f, 0.022f),
         )
-        const val PINNED_S6_SLOPES = "[NSlope(u1=0.52468663, v1=0.4811522, u2=0.6564371, v2=0.53460747, h=0.022, sway=null)]"
-        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.77790415, holeV=0.34806734, holeR=0.059918474, " +
-            "obstacles=[NRect(u=0.51581526, v=0.49265563, w=0.28418478, h=0.022, sway=null), " +
-            "NRect(u=0.42338908, v=0.5437984, w=0.332358, h=0.022, sway=null), " +
-            "NRect(u=0.41698056, v=0.6243447, w=0.3617252, h=0.022, sway=null)], slopes=[], " +
-            "pegs=[NPeg(u=0.5792888, v=0.31676266, r=0.022, sway=null)], wind=-0.3010877, " +
-            "bumpers=[NBumper(u=0.20146617, v=0.55065775, r=0.035, sway=null)], portal=null, " +
-            "challenge=Challenge(atMost=false, bounces=4), shapes=[])"
-        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.573317, v=0.41385472, r=0.059065286, angle=223.10649)]"
-        const val PINNED_S23_SWAY = "NSway(travel=0.09913178, period=203, phase=0.29007357, vertical=false)"
-        const val PINNED_S33_PEG = "NPeg(u=0.33010966, v=0.525683, r=0.022, " +
-            "sway=NSway(travel=0.0922685, period=266, phase=0.7051692, vertical=true))"
+        const val PINNED_S6_SLOPES = "[NSlope(u1=0.59574115, v1=0.5534326, u2=0.72119343, v2=0.51086044, h=0.022, sway=null)]"
+        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.32990888, holeV=0.2662416, holeR=0.065344825, " +
+            "obstacles=[NRect(u=0.2, v=0.5174063, w=0.3020547, h=0.022, sway=null), " +
+            "NRect(u=0.4632709, v=0.5838461, w=0.27016088, h=0.022, sway=null)], " +
+            "slopes=[NSlope(u1=0.3808958, v1=0.37979847, u2=0.5846666, v2=0.4353338, h=0.022, sway=null)], " +
+            "pegs=[NPeg(u=0.2, v=0.21931419, r=0.022, sway=null, orbit=null), " +
+            "NPeg(u=0.7227398, v=0.32269096, r=0.022, sway=null, orbit=null)], wind=-0.25895372, " +
+            "bumpers=[], portal=null, challenge=Challenge(atMost=false, bounces=3), shapes=[])"
+        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.4359022, v=0.35166198, r=0.050034277, angle=40.7284)]"
+        const val PINNED_S23_SWAY = "NSway(travel=0.11951499, period=264, phase=0.118112385, vertical=false)"
+        const val PINNED_S33_PEG = "NPeg(u=0.6537928, v=0.366096, r=0.022, " +
+            "sway=NSway(travel=0.058989145, period=222, phase=0.045239747, vertical=true), orbit=null)"
+        const val PINNED_S43_PEG = "NPeg(u=0.394207, v=0.408361, r=0.022, sway=null, " +
+            "orbit=NOrbit(u=0.47399145, v=0.33498642, period=404, clockwise=false))"
     }
 
     @Test
@@ -699,7 +704,7 @@ class LevelManagerTest {
     // ---- Obstáculos móviles ----
 
     private fun movers(level: LevelSpec) = level.obstacles.count { it.sway != null } + level.slopes.count { it.sway != null } +
-        level.pegs.count { it.sway != null } + level.bumpers.count { it.sway != null }
+        level.pegs.count { it.sway != null || it.orbit != null } + level.bumpers.count { it.sway != null || it.orbit != null }
 
     @Test
     fun `los obstaculos moviles se estrenan de uno en uno - primero los tablones y despues los inclinados`() {
@@ -883,5 +888,101 @@ class LevelManagerTest {
         assertTrue(!LevelManager.hasOverlaps(level().copy(bumpers = listOf(bumper), portal = portal)))
         assertTrue(LevelManager.hasOverlaps(
             level().copy(bumpers = listOf(bumper.copy(sway = NSway(0.30f, 240, vertical = true))), portal = portal)))
+    }
+
+    // ---- Guardianes en órbita ----
+
+    private fun orbiters(level: LevelSpec) = level.pegs.count { it.orbit != null } + level.bumpers.count { it.orbit != null }
+
+    @Test
+    fun `la clavija guardiana empieza a orbitar en el 43 y el rebotador guardian en el 47, cada uno solo`() {
+        assertEquals(43, LevelManager.FIRST_ORBIT_PEG_STAGE)
+        assertEquals(47, LevelManager.FIRST_ORBIT_BUMPER_STAGE)
+        assertEquals(listOf(43, 44), (1..200).filter { LevelManager.introducesOrbitingPeg(it) })
+        assertEquals(listOf(47, 48), (1..200).filter { LevelManager.introducesOrbitingBumper(it) })
+        assertTrue("no coinciden con el estreno de una figura",
+            (1..200).none { LevelManager.introducesShape(it) && (LevelManager.introducesOrbitingPeg(it) || LevelManager.introducesOrbitingBumper(it)) })
+
+        for (stage in stages) {
+            val level = LevelManager.levelFor(stage)
+            if (stage < LevelManager.FIRST_ORBIT_PEG_STAGE) assertEquals("stage $stage: aún sin órbitas", 0, orbiters(level))
+            if (stage < LevelManager.FIRST_ORBIT_BUMPER_STAGE) assertTrue("stage $stage: aún sin rebotadores en órbita", level.bumpers.none { it.orbit != null })
+            assertTrue("stage $stage: como mucho un guardián en órbita", orbiters(level) <= 1)
+            assertTrue("stage $stage: solo orbita la clavija que vigila el agujero", level.pegs.drop(1).none { it.orbit != null })
+            if (LevelManager.introducesOrbitingPeg(stage)) {
+                assertTrue("stage $stage: presenta la clavija en órbita", level.pegs.first().orbit != null)
+                assertEquals("stage $stage: ella sola", 1, movers(level))
+            }
+            if (LevelManager.introducesOrbitingBumper(stage)) {
+                assertTrue("stage $stage: presenta el rebotador en órbita", level.bumpers.first().orbit != null)
+                assertEquals("stage $stage: él solo", 1, movers(level))
+            }
+        }
+    }
+
+    @Test
+    fun `la orbita rodea el agujero sin pisar su aro y cabe entera en la pared`() {
+        val side = LevelManager.SIDE_MARGIN
+        var seen = 0
+        fun check(level: LevelSpec, what: String, u: Float, v: Float, r: Float, orbit: NOrbit?, sway: NSway?) {
+            if (orbit == null) return
+            seen++
+            val where = "stage ${level.stage}: $what"
+            assertEquals("$where gira alrededor del agujero", level.holeU to level.holeV, orbit.u to orbit.v)
+            assertTrue("$where o gira o va y viene", sway == null)
+            assertTrue("$where periodo ${orbit.period}", orbit.period in LevelManager.MIN_ORBIT_PERIOD..LevelManager.MAX_ORBIT_PERIOD)
+            val d = orbit.radius(u, v)
+            val clearance = d - r - level.holeR * LevelManager.HOLE_RING
+            assertTrue("$where a $clearance del aro",
+                clearance in LevelManager.MIN_ORBIT_CLEARANCE - 0.0005f..LevelManager.MAX_ORBIT_CLEARANCE + 0.0005f)
+            assertTrue("$where lejos de los lados (${level.holeU - d}..${level.holeU + d})",
+                level.holeU - d >= side - 0.0001f && level.holeU + d <= 1f - side + 0.0001f)
+            val dv = d * World.FRAME_ASPECT
+            assertTrue("$where en la pared (${level.holeV - dv}..${level.holeV + dv})",
+                level.holeV - dv >= LevelManager.ORBIT_TOP_V - 0.0001f && level.holeV + dv <= LevelManager.PEG_BOTTOM_V + 0.0001f)
+        }
+        for (stage in stages) {
+            val level = LevelManager.levelFor(stage)
+            level.pegs.forEach { check(level, "clavija", it.u, it.v, it.r, it.orbit, it.sway) }
+            level.bumpers.forEach { check(level, "rebotador", it.u, it.v, it.r, it.orbit, it.sway) }
+        }
+        assertTrue("hay órbitas de sobra para que el test diga algo: $seen", seen >= 8)
+    }
+
+    @Test
+    fun `a la larga orbitan clavijas y rebotadores, en los dos sentidos, y hay niveles sin guardian en orbita`() {
+        val late = (LevelManager.FIRST_ORBIT_BUMPER_STAGE + 2..100).map { LevelManager.levelFor(it) }
+        assertTrue("clavijas", late.any { l -> l.pegs.any { it.orbit != null } })
+        assertTrue("rebotadores", late.any { l -> l.bumpers.any { it.orbit != null } })
+        assertTrue("sin órbita", late.any { orbiters(it) == 0 })
+        val all = stages.map { LevelManager.levelFor(it) }
+        assertEquals("en los dos sentidos", setOf(true, false),
+            all.flatMap { l -> l.pegs.map { it.orbit } + l.bumpers.map { it.orbit } }.mapNotNull { it?.clockwise }.toSet())
+    }
+
+    @Test
+    fun `un guardian en orbita cuenta por toda la vuelta al buscar elementos encimados`() {
+        // Agujero en (0.5, 0.3) con radio 0.07: el aro llega a 0.105 anchos del centro
+        val orbit = NOrbit(0.5f, 0.3f, 300)
+        val guard = NPeg(0.65f, 0.30f, 0.022f)
+        fun both(orbiting: Boolean, vararg planks: NRect, pegs: List<NPeg> = emptyList()) =
+            level(*planks, pegs = listOf(if (orbiting) guard.copy(orbit = orbit) else guard) + pegs)
+
+        assertTrue("la órbita sola rodea el aro sin tocarlo", !LevelManager.hasOverlaps(both(true)))
+        assertTrue("demasiado pegada al aro", LevelManager.hasOverlaps(level(pegs = listOf(NPeg(0.63f, 0.30f, 0.022f, orbit = orbit)))))
+
+        val across = listOf(NPeg(0.35f, 0.30f, 0.022f)) // al otro lado del agujero, a la misma distancia
+        assertTrue("quieta, la otra clavija le queda lejos", !LevelManager.hasOverlaps(both(false, pegs = across)))
+        assertTrue("en órbita, pasa por encima de ella", LevelManager.hasOverlaps(both(true, pegs = across)))
+
+        val below = NRect(0.40f, 0.42f, 0.20f, 0.022f)
+        assertTrue(!LevelManager.hasOverlaps(both(false, below)))
+        assertTrue("la vuelta baja hasta dejar la bola sin sitio sobre el tablón", LevelManager.hasOverlaps(both(true, below)))
+        assertTrue("con el tablón más abajo, cabe", !LevelManager.hasOverlaps(both(true, below.copy(v = 0.46f))))
+
+        val bumper = NBumper(0.5f, 0.3f - 0.17f * World.FRAME_ASPECT, 0.035f, orbit = orbit)
+        assertTrue(!LevelManager.hasOverlaps(level().copy(bumpers = listOf(bumper))))
+        assertTrue("un aro del portal en el camino del rebotador", LevelManager.hasOverlaps(
+            level().copy(bumpers = listOf(bumper), portal = NPortal(0.67f, 0.30f, 0.30f, 0.60f, 0.045f))))
     }
 }

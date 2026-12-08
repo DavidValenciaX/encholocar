@@ -327,8 +327,8 @@ class WorldTest {
         val world = World.of(rounds, 900f, 1600f)
 
         // 0.1 anchos de marco son 90 px, en horizontal o en vertical
-        assertEquals(listOf(Sway(Offset(90f, 0f), 200), null), world.pegSways)
-        assertEquals(listOf(Sway(Offset(0f, 90f), 200)), world.bumperSways)
+        assertEquals(listOf(Sway(Offset(90f, 0f), 200), null), world.pegMotions)
+        assertEquals(listOf(Sway(Offset(0f, 90f), 200)), world.bumperMotions)
         assertTrue(world.moves)
 
         val moved = world.at(50)
@@ -343,5 +343,34 @@ class WorldTest {
         assertEquals(0f, rounds.pegs[0].sway!!.dv, 0f)
         assertEquals(0f, rounds.bumpers[0].sway!!.du, 0f)
         assertEquals(0.05625f, rounds.bumpers[0].sway!!.dv, 0.00001f)
+    }
+
+    @Test
+    fun `un guardian en orbita gira alrededor del agujero desde donde esta colocado`() {
+        // En un marco de 900x1600 el agujero queda en (450, 640)
+        val orbit = NOrbit(0.5f, 0.4f, period = 200)
+        val guarded = LevelSpec(
+            stage = 50, holeU = 0.5f, holeV = 0.4f, holeR = 0.06f, obstacles = emptyList(),
+            pegs = listOf(NPeg(0.6f, 0.4f, 0.02f, orbit = orbit), NPeg(0.3f, 0.6f, 0.02f)),
+            bumpers = listOf(NBumper(0.5f, 0.31f, 0.04f, orbit = orbit.copy(clockwise = false))),
+        )
+        val world = World.of(guarded, 900f, 1600f)
+
+        assertEquals(listOf(Orbit(Offset(90f, 0f), 200), null), world.pegMotions)
+        assertEquals(listOf(Orbit(Offset(0f, -144f), 200, clockwise = false)), world.bumperMotions)
+        assertTrue(world.moves)
+        // El radio se mide en anchos de marco: 0.09 de alto son 0.16 anchos
+        assertEquals(0.1f, orbit.radius(0.6f, 0.4f), 0.0001f)
+        assertEquals(0.16f, orbit.radius(0.5f, 0.31f), 0.0001f)
+
+        // Un cuarto de vuelta: la clavija, que estaba a la derecha, queda debajo; el rebotador, que
+        // estaba arriba y gira al revés, a la izquierda
+        val quarter = world.at(50)
+        assertEquals(450f, quarter.pegs[0].center.x, 0.01f)
+        assertEquals(730f, quarter.pegs[0].center.y, 0.01f)
+        assertEquals(306f, quarter.bumpers[0].center.x, 0.01f)
+        assertEquals(640f, quarter.bumpers[0].center.y, 0.01f)
+        assertEquals("la clavija suelta no se mueve", world.pegs[1], quarter.pegs[1])
+        assertTrue(!quarter.moves)
     }
 }

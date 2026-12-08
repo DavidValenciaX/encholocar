@@ -133,7 +133,12 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   (`launchFrame`). Las clavijas sueltas y los rebotadores también se mueven, de lado a lado o de
   arriba abajo (`NSway.vertical`); su recorrido es una cápsula y, como avanzan de frente y empujan
   la bola, es `hasOverlaps` quien garantiza que a lo largo de todo él la bola cabe entre el círculo
-  y cualquier otra cosa. La clavija que vigila el agujero no se mueve. Un movimiento nuevo (otra dirección, giros, otro tipo de elemento) necesita su
+  y cualquier otra cosa.
+- **Guardianes en órbita.** La clavija que vigila el agujero, o un rebotador, puede dar vueltas a
+  su alrededor (`NOrbit`; en píxeles, `Orbit`, que junto con `Sway` es un `Motion`). Como mucho uno
+  por nivel, y solo si la vuelta entera cabe en la pared: lejos de los lados, por debajo de
+  `ORBIT_TOP_V` y sin acercarse a nada (`hasOverlaps` la trata como un anillo). Si no cabe, el
+  guardián se queda quieto; la clavija guardiana nunca lleva vaivén. Un movimiento nuevo (otra dirección, giros, otro tipo de elemento) necesita su
   propia zona barrida en `hasOverlaps` y, si no es a lo largo de una cara, comprobar que no aplasta
   la bola contra otro obstáculo o contra la pared.
 - **El viento se tiene que notar, y no puede sujetar la bola.** Va de `LevelManager.MIN_WIND` a

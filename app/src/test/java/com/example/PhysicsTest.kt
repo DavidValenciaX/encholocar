@@ -873,8 +873,8 @@ class PhysicsTest {
     /** De arriba abajo, pasando por su sitio en el frame 200: [rising] hacia arriba y [sinking] hacia abajo. */
     private val rising = Sway(Offset(0f, 300f), period = 200, phase = 0.5f)
     private val sinking = Sway(Offset(0f, 300f), period = 200)
-    private fun pegWorld(sway: Sway?) = world().copy(pegs = listOf(peg), pegSways = listOf(sway))
-    private fun movingBumperWorld(sway: Sway?) = world().copy(bumpers = listOf(bumper), bumperSways = listOf(sway))
+    private fun pegWorld(sway: Sway?) = world().copy(pegs = listOf(peg), pegMotions = listOf(sway))
+    private fun movingBumperWorld(sway: Sway?) = world().copy(bumpers = listOf(bumper), bumperMotions = listOf(sway))
 
     @Test
     fun `la bola choca con la clavija movil donde esta en ese momento`() {
@@ -923,5 +923,55 @@ class PhysicsTest {
         assertEquals(Offset(0f, 5.5f), away.vel)
 
         assertEquals("quieto, sí", 1, Physics.step(movingBumperWorld(null), slow).first.bounces)
+    }
+
+    // ---- Guardianes en órbita ----
+
+    /** Da vueltas alrededor de (500, 1200), 200 px por debajo de su sitio, una cada 200 frames. */
+    private val orbit = Orbit(arm = Offset(0f, -200f), period = 200)
+
+    @Test
+    fun `una orbita da la vuelta al centro sin cambiar de distancia`() {
+        assertEquals(Offset.Zero, orbit.offset(0))
+        // En el sentido de las agujas del reloj: de arriba a la derecha, abajo, la izquierda y arriba otra vez
+        fun place(frame: Int) = orbit.arm + orbit.offset(frame)
+        assertEquals(200f, place(50).x, 0.01f); assertEquals(0f, place(50).y, 0.01f)
+        assertEquals(0f, place(100).x, 0.01f); assertEquals(200f, place(100).y, 0.01f)
+        assertEquals(-200f, place(150).x, 0.01f); assertEquals(0f, place(150).y, 0.01f)
+        for (frame in 0..400) {
+            assertEquals("frame $frame: siempre a la misma distancia", 200f, place(frame).getDistance(), 0.01f)
+            assertEquals(place(frame).x, place(frame + 200).x, 0.01f)
+            assertEquals("a velocidad constante", 2 * Math.PI.toFloat() * 200f / 200f, orbit.velocity(frame).getDistance(), 0.01f)
+        }
+        // Al revés: de arriba a la izquierda
+        assertEquals(-200f, (orbit.arm + orbit.copy(clockwise = false).offset(50)).x, 0.01f)
+        assertEquals("un reloj que lleva horas en marcha no pierde precisión",
+            place(37).x, place(37 + 200 * 100_000).x, 0.01f)
+    }
+
+    @Test
+    fun `la bola choca con la clavija en orbita donde esta en ese momento`() {
+        val w = world().copy(pegs = listOf(peg), pegMotions = listOf(orbit))
+        fun fall(pos: Offset, launchedAt: Int) = Physics.step(w, Ball(pos, Offset(0f, 20f), launchedAt = launchedAt)).first
+
+        // Frame 50: un cuarto de vuelta, la clavija está a la derecha del centro, en (700, 1200)
+        assertEquals("en su sitio de partida ya no hay nada", 20.5f, fall(Offset(500f, 940f), 49).vel.y, 0.001f)
+        val hit = fall(Offset(700f, 1140f), 49)
+        assertEquals(1, hit.bounces)
+        assertTrue(hit.vel.y < 20f)
+        assertEquals("y a la vuelta completa está otra vez arriba", 1, fall(Offset(500f, 940f), 199).bounces)
+    }
+
+    @Test
+    fun `el rebotador en orbita despide la bola desde donde esta`() {
+        val w = world().copy(bumpers = listOf(bumper), bumperMotions = listOf(orbit.copy(clockwise = false)))
+        fun fall(pos: Offset) = Physics.step(w, Ball(pos, Offset(0f, 20f), launchedAt = 49)).first
+
+        // Al revés, un cuarto de vuelta lo deja a la izquierda del centro, en (300, 1200)
+        assertEquals(0, fall(Offset(500f, 920f)).bounces)
+        assertEquals(0, fall(Offset(700f, 1120f)).bounces)
+        val kicked = fall(Offset(300f, 1120f))
+        assertEquals(1, kicked.bounces)
+        assertTrue(kicked.vel.y < 0f)
     }
 }

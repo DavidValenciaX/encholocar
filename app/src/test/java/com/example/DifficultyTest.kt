@@ -351,5 +351,19 @@ class DifficultyTest {
             bumpers = listOf(NBumper(0.5f, 0.55f, 0.035f, sway.copy(vertical = true))),
         )
         assertEquals("2 clavijas · 1 rebotador · 2 móviles", Difficulty.summary(rounds).lines()[1])
+
+        val orbit = NOrbit(0.5f, 0.35f, 300)
+        val guarded = level().copy(pegs = listOf(NPeg(0.66f, 0.35f, 0.022f, orbit = orbit), NPeg(0.3f, 0.6f, 0.022f)))
+        assertEquals("2 clavijas · 1 móvil", Difficulty.summary(guarded).lines()[1])
+    }
+
+    @Test
+    fun `una clavija en orbita alrededor del agujero lo hace mas dificil`() {
+        val open = Difficulty.measure(level())
+        val guarded = Difficulty.measure(level().copy(pegs = listOf(NPeg(0.66f, 0.35f, 0.022f, orbit = NOrbit(0.5f, 0.35f, 300)))))
+
+        assertEquals(open.shots, guarded.shots)
+        assertTrue("con guardián ${guarded.wins}, sin él ${open.wins}", guarded.wins < open.wins)
+        assertTrue("pero se puede ganar", guarded.wins >= Difficulty.MIN_WINS)
     }
 }

@@ -287,8 +287,8 @@ class LevelDrawingTest {
         }
         val peg = moving.pegs.single().center
         val bumper = moving.bumpers.single().center
-        val pegReach = moving.pegSways.single()!!.reach
-        val bumperReach = moving.bumperSways.single()!!.reach
+        val pegReach = (moving.pegMotions.single() as Sway).reach
+        val bumperReach = (moving.bumperMotions.single() as Sway).reach
         assertTrue("la clavija va de lado y el rebotador de arriba abajo",
             pegReach.x > 0f && pegReach.y == 0f && bumperReach.x == 0f && bumperReach.y > 0f)
 
@@ -301,5 +301,34 @@ class LevelDrawingTest {
         assertTrue("el rebotador ha bajado", !isWall(away.at(bumper + bumperReach)) && isWall(away.at(bumper)))
         val green = away.at(bumper + bumperReach + Offset(moving.bumpers.single().radius * 0.8f, 0f))
         assertTrue("y sigue siendo verde", green(green) > red(green) && green(green) > blue(green))
+    }
+
+    @Test
+    fun `un guardian en orbita se pinta en el punto de la vuelta en el que esta`() {
+        val orbit = NOrbit(0.50f, 0.40f, period = 200)
+        val guarded = World.of(LevelSpec(
+            stage = 50, holeU = 0.50f, holeV = 0.40f, holeR = 0.06f, obstacles = emptyList(),
+            pegs = listOf(NPeg(0.70f, 0.40f, 0.03f, orbit = orbit)),
+        ), 540f, 960f)
+        fun renderAt(frame: Int): Bitmap {
+            val image = ImageBitmap(540, 960)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(540f, 960f)) {
+                drawRect(wall)
+                drawLevel(guarded.at(frame), levelBrushes(AiBackground.Textures.NONE, guarded.frame.width))
+            }
+            return image.asAndroidBitmap()
+        }
+        val radius = guarded.pegs.single().center.x - guarded.hole.x
+        val right = guarded.hole + Offset(radius, 0f)
+        val below = guarded.hole + Offset(0f, radius)
+        val left = guarded.hole - Offset(radius, 0f)
+
+        val start = renderAt(0)
+        assertTrue(!isWall(start.at(right)) && isWall(start.at(below)) && isWall(start.at(left)))
+        val quarter = renderAt(50)
+        assertTrue("un cuarto de vuelta: debajo del agujero", isWall(quarter.at(right)) && !isWall(quarter.at(below)))
+        val half = renderAt(100)
+        assertTrue("media vuelta: al otro lado", isWall(half.at(below)) && !isWall(half.at(left)))
+        assertTrue("el agujero sigue en su sitio", luma(half.at(guarded.hole)) < 40f)
     }
 }
