@@ -242,7 +242,31 @@ object BackgroundPrompts {
      * coordenadas [ymin, xmin, ymax, xmax] en 0..1000 (el mismo orden que usa FLUX), así que se
      * añaden al texto: en pruebas redujo los huecos y repisas de más.
      */
-    fun gemini(level: LevelSpec): String {
+    fun gemini(level: LevelSpec): String =
+        sketchProse(level) +
+            "Exact layout, as boxes [ymin, xmin, ymax, xmax] on a 0-1000 grid of the image: " +
+            elementsFor(level).joinToString("; ") { "${it.id} ${it.box}: ${it.desc}" } + ". " +
+            "These boxes are only instructions: never draw boxes, outlines, labels or coordinates. " +
+            "Besides hole_1 there must be no other hole or opening, and besides the listed planks " +
+            "no other plank or shelf may cross the wall." +
+            (if (level.slopes.isEmpty() && level.pegs.isEmpty()) "" else
+                " Besides the listed ramps and pegs there must be no other tilted board, peg or knob.") +
+            (if (level.bumpers.isEmpty() && level.portal == null) "" else
+                " Besides the listed bumpers and hoops there must be no other bumper, ring or hoop.") +
+            if (level.shapes.isEmpty()) "" else
+                " Besides the listed shapes there must be no other wooden block on the wall."
+
+    /**
+     * Prompt para FLUX.2 klein (Cloudflare Workers AI): solo el boceto y su descripción. Este
+     * modelo no entiende cajas de coordenadas, así que no se le envían: el boceto manda.
+     */
+    fun klein(level: LevelSpec): String =
+        sketchProse(level) +
+            "There is exactly one hole in the whole image, and nothing crosses the wall except " +
+            "what the sketch shows."
+
+    /** Qué es cada cosa del boceto y cómo debe quedar; común a los modelos que lo "editan". */
+    private fun sketchProse(level: LevelSpec): String {
         val obstacles = if (level.obstacles.isEmpty()) "" else
             "Each light-tan horizontal bar is a short, separate wooden plank floating in front of " +
                 "the wall: keep every one at exactly its position, length and thickness, with both " +
@@ -279,17 +303,6 @@ object BackgroundPrompts {
             "do not add other holes or targets. " +
             obstacles + slopes + pegs + bumpers + hoops + shapes +
             "Add booth details at the sides (prizes, lights, decorations) without " +
-            "covering the target. No balls anywhere, no hands, no readable text or numbers. " +
-            "Exact layout, as boxes [ymin, xmin, ymax, xmax] on a 0-1000 grid of the image: " +
-            elementsFor(level).joinToString("; ") { "${it.id} ${it.box}: ${it.desc}" } + ". " +
-            "These boxes are only instructions: never draw boxes, outlines, labels or coordinates. " +
-            "Besides hole_1 there must be no other hole or opening, and besides the listed planks " +
-            "no other plank or shelf may cross the wall." +
-            (if (level.slopes.isEmpty() && level.pegs.isEmpty()) "" else
-                " Besides the listed ramps and pegs there must be no other tilted board, peg or knob.") +
-            (if (level.bumpers.isEmpty() && level.portal == null) "" else
-                " Besides the listed bumpers and hoops there must be no other bumper, ring or hoop.") +
-            if (level.shapes.isEmpty()) "" else
-                " Besides the listed shapes there must be no other wooden block on the wall."
+            "covering the target. No balls anywhere, no hands, no readable text or numbers. "
     }
 }

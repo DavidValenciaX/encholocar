@@ -52,6 +52,17 @@ class AiBackgroundFallbackTest {
     private val fluxPolls = ArrayDeque<String>()
     private val fluxImages = ArrayDeque<ByteArray>()
     private var gemini: () -> MockResponse = { geminiImage(goodImage()) }
+    private var cloudflare: () -> MockResponse = { cloudflareImage(goodImage()) }
+    private val cloudflarePath = "/cf/acct_test/ai/run/@cf/black-forest-labs/flux-2-klein-4b"
+
+    private fun cloudflareImage(png: ByteArray) = json(
+        """{"result": {"image": "${Base64.getEncoder().encodeToString(png)}"}, "success": true, "errors": [], "messages": []}"""
+    )
+
+    /** Cloudflare va el primero de la cadena, pero solo en los tests que lo activan. */
+    private fun enableCloudflare(account: String = "acct_test") {
+        AiBackground.config = AiBackground.config.copy(cloudflareAccount = account, cloudflareToken = "cf_test")
+    }
     private var sample: () -> MockResponse = { MockResponse().setBody(Buffer().write(fluxImages.removeFirst())) }
 
     private fun json(body: String, code: Int = 200) =
@@ -88,6 +99,7 @@ class AiBackgroundFallbackTest {
                     "/poll" -> json(fluxPolls.removeFirstOrNull() ?: """{"status": "Pending"}""")
                     "/sample" -> sample()
                     "/gemini" -> gemini()
+                    cloudflarePath -> cloudflare()
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -96,6 +108,9 @@ class AiBackgroundFallbackTest {
         AiBackground.config = AiBackground.Config(
             bflUrl = server.url("/v1").toString(),
             geminiUrl = server.url("/gemini").toString(),
+            cloudflareUrl = server.url("/cf").toString(),
+            cloudflareAccount = "acct_test",
+            cloudflareToken = "", // desactivado salvo en sus tests: el resto prueban FLUX 3 y Gemini
             bflKey = "bfl_test",
             geminiKey = "gemini_test",
             pollIntervalMs = 5,
@@ -302,12 +317,20 @@ class AiBackgroundFallbackTest {
     }
 
     @Test
-    fun `el atajo de depuracion salta FLUX 3`() {
-        AiBackground.debugSkipProviders = 1
-
+    fun `el atajo de depuracion salta los primeros modelos de la cadena`() {
+        enableCloudflare()
+        AiBackground.debugSkipProviders = 1 // salta Cloudflare
+        fluxPolls += ready()
+        fluxImages += goodImage()
         assertNotNull(generate())
+        assertEquals(0, count(cloudflarePath))
+        assertEquals(1, count("/v1/flux-3-image"))
+        assertEquals(0, count("/gemini"))
 
-        assertEquals(0, count("/v1/flux-3-image"))
+        AiBackground.debugSkipProviders = 2 // salta también FLUX 3
+        assertNotNull(generate())
+        assertEquals(0, count(cloudflarePath))
+        assertEquals(1, count("/v1/flux-3-image"))
         assertEquals(1, count("/gemini"))
     }
 
@@ -516,5 +539,136 @@ class AiBackgroundFallbackTest {
 
         val plain = AiBackground.sketch(level.copy(shapes = emptyList())).asAndroidBitmap()
         assertEquals(wall, plain.getPixel((0.5f * plain.width).toInt(), (0.55f * plain.height).toInt()))
+    }
+
+    // ---- Cloudflare Workers AI (FLUX.2 klein), primer modelo de la cadena ----
+
+    /** El PNG que viaja dentro del cuerpo multipart (el decodificador ignora lo que venga detrás). */
+    private fun pngInside(body: ByteArray): Bitmap {
+        val signature = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())
+        val start = (0..body.size - 4).first { i -> signature.indices.all { body[i + it] == signature[it] } }
+        return BitmapFactory.decodeByteArray(body, start, body.size - start)
+    }
+
+    @Test
+    fun `Cloudflare funciona - envia prompt y boceto en multipart y no llama a los demas`() {
+        enableCloudflare()
+
+        assertNotNull(generate())
+
+        assertEquals(1, count(cloudflarePath))
+        assertEquals(0, count("/v1/flux-3-image"))
+        assertEquals(0, count("/gemini"))
+        assertNotNull("el fondo queda en caché", cached())
+
+        val request = requests.single()
+        assertEquals("Bearer cf_test", request.getHeader("Authorization"))
+        assertTrue(request.getHeader("Content-Type")!!.startsWith("multipart/form-data"))
+        val bytes = request.body.readByteArray()
+        val body = String(bytes, Charsets.ISO_8859_1)
+        assertTrue("prompt", "name=\"prompt\"" in body && BackgroundPrompts.klein(level) in body)
+        assertTrue("boceto como imagen de referencia", "name=\"input_image_0\"" in body)
+        fun field(name: String) = body.substringAfter("name=\"$name\"").substringAfter("\r\n\r\n").substringBefore("\r\n")
+        assertEquals("576", field("width"))
+        assertEquals("1024", field("height"))
+        assertTrue("los pasos de klein son fijos: no se envían", "name=\"steps\"" !in body)
+    }
+
+    @Test
+    fun `el boceto para Cloudflare cabe en su limite de 512 px y lleva el agujero en su sitio`() {
+        enableCloudflare()
+        generate()
+
+        val sketch = pngInside(requests.single().body.readByteArray())
+        assertEquals(288, sketch.width)
+        assertEquals(512, sketch.height)
+        assertTrue("límite de Cloudflare", sketch.width <= 512 && sketch.height <= 512)
+        val pixels = IntArray(sketch.width * sketch.height)
+        sketch.getPixels(pixels, 0, sketch.width, 0, 0, sketch.width, sketch.height)
+        assertTrue(HoleCheck.darkFraction(pixels, sketch.width, sketch.height, level) >= HoleCheck.MIN_DARK_FRACTION)
+    }
+
+    @Test
+    fun `si Cloudflare agota la cuota gratuita se pasa a FLUX 3 sin reintentar`() {
+        enableCloudflare()
+        cloudflare = { json("""{"result": null, "success": false, "errors": [{"code": 4006, "message": "daily free allocation used up"}]}""", code = 429) }
+        fluxPolls += ready()
+        fluxImages += goodImage()
+
+        assertNotNull(generate())
+
+        assertEquals(1, count(cloudflarePath))
+        assertEquals(1, count("/v1/flux-3-image"))
+        assertEquals(0, count("/gemini"))
+    }
+
+    @Test
+    fun `si la imagen de Cloudflare deja el agujero fuera de sitio reintenta una vez y pasa a FLUX 3`() {
+        enableCloudflare()
+        cloudflare = { cloudflareImage(misplacedImage()) }
+        fluxPolls += ready()
+        fluxImages += goodImage()
+
+        assertNotNull(generate())
+
+        assertEquals(2, count(cloudflarePath))
+        assertEquals(1, count("/v1/flux-3-image"))
+    }
+
+    @Test
+    fun `una respuesta de Cloudflare sin imagen cuenta como fallo`() {
+        enableCloudflare()
+        cloudflare = { json("""{"result": {}, "success": true, "errors": []}""") }
+        fluxPolls += ready()
+        fluxImages += goodImage()
+
+        assertNotNull(generate())
+
+        assertEquals(1, count(cloudflarePath))
+        assertEquals(1, count("/v1/flux-3-image"))
+    }
+
+    @Test
+    fun `Cloudflare tambien vale si responde con la imagen sin envoltorio`() {
+        enableCloudflare()
+        cloudflare = { json("""{"image": "${Base64.getEncoder().encodeToString(goodImage())}"}""") }
+
+        assertNotNull(generate())
+
+        assertEquals(0, count("/v1/flux-3-image"))
+    }
+
+    @Test
+    fun `sin id de cuenta o sin token Cloudflare se omite`() {
+        for (account in listOf("", GenerationChain.KEY_PLACEHOLDER)) {
+            enableCloudflare(account)
+            fluxPolls += ready()
+            fluxImages += goodImage()
+            assertNotNull(generate())
+        }
+        AiBackground.config = AiBackground.config.copy(cloudflareAccount = "acct_test", cloudflareToken = GenerationChain.KEY_PLACEHOLDER)
+        fluxPolls += ready()
+        fluxImages += goodImage()
+        assertNotNull(generate())
+
+        assertEquals(0, requests.count { it.path!!.startsWith("/cf") })
+        assertEquals(3, count("/v1/flux-3-image"))
+    }
+
+    @Test
+    fun `si fallan los tres modelos el error es el del ultimo`() {
+        enableCloudflare()
+        cloudflare = { json("""{"success": false, "errors": [{"message": "cf caido"}]}""", code = 500) }
+        fluxSubmit = { json("""{"detail": "Insufficient credits"}""", code = 402) }
+        gemini = { json("""{"error": {"message": "quota exceeded"}}""", code = 429) }
+
+        try {
+            generate()
+            fail("debía fallar")
+        } catch (e: IllegalStateException) {
+            assertEquals("HTTP 429: quota exceeded", e.message)
+        }
+        assertEquals(1, count(cloudflarePath))
+        assertNull(cached())
     }
 }

@@ -67,6 +67,9 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
 - **Nunca se llama a las APIs reales en un test.** Cuestan dinero y hacen el test inestable. La red
   se simula con `MockWebServer`, apuntando `AiBackground.config` a su URL, y se restaura
   `AiBackground.config = AiBackground.Config()` en el `@After`.
+  Al crear un `AiBackground.Config` en un test, da valor a **todas** las claves (vacías si el
+  modelo no interviene, p. ej. `cloudflareToken = ""`): las que no pongas toman la clave real de
+  `.env` y el test llamaría a la API de verdad.
 - **Tests con Android**: Robolectric con `@RunWith(RobolectricTestRunner::class)`,
   `@Config(sdk = [36])` y `@GraphicsMode(GraphicsMode.Mode.NATIVE)`. La interfaz se prueba con
   `createComposeRule()`.

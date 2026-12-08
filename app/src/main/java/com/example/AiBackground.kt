@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -25,7 +26,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Genera el fondo de cada nivel con IA y lo guarda en caché por stage.
  *
- * Se prueban dos modelos en orden (ver [providers]): si el principal falla o su imagen no deja
+ * Se prueban tres modelos en orden (ver [providers]): si el principal falla o su imagen no deja
  * el agujero en su sitio, se pasa al de reserva. La lógica de la cadena está en [GenerationChain].
  *
  * PROTOTIPO: las API keys van dentro del APK (BuildConfig) y se pueden extraer.
@@ -43,12 +44,21 @@ object AiBackground {
     private const val CACHE_DIR = "backgrounds_l${LevelManager.LAYOUT_VERSION}_p$PROMPT_VERSION"
     private const val GEMINI_MODEL = "gemini-3.1-flash-image"
     private val JSON = "application/json".toMediaType()
+    private val PNG = "image/png".toMediaType()
+    /** Cloudflare exige imágenes de entrada de 512 px como mucho: el boceto va a 288x512 (9:16). */
+    const val CLOUDFLARE_SKETCH_W = 288
+    const val CLOUDFLARE_SKETCH_H = 512
 
     /** Direcciones y claves de las APIs. Los tests lo sustituyen para apuntar a un servidor falso. */
     data class Config(
         val bflUrl: String = "https://api.bfl.ai/v1",
         val geminiUrl: String =
             "https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL:generateContent",
+        val cloudflareUrl: String = "https://api.cloudflare.com/client/v4/accounts",
+        val cloudflareModel: String = "@cf/black-forest-labs/flux-2-klein-4b",
+        /** Cloudflare necesita las dos cosas: el id de la cuenta y un token con permiso de Workers AI. */
+        val cloudflareAccount: String = BuildConfig.CLOUDFLARE_ACCOUNT_ID,
+        val cloudflareToken: String = BuildConfig.CLOUDFLARE_API_TOKEN,
         val bflKey: String = BuildConfig.BFL_API_KEY,
         val geminiKey: String = BuildConfig.GEMINI_API_KEY,
         /** Cada cuánto se consulta si FLUX ha terminado. */
@@ -65,16 +75,26 @@ object AiBackground {
         .build()
 
     /**
-     * Orden de preferencia, según una comparación con 6 niveles (dic. 2026):
-     *  1. FLUX 3 Image, boceto + cajas: agujero y tablones exactos, sin huecos ni tablones de más;
+     * Orden de preferencia:
+     *  1. FLUX.2 klein 4B en Cloudflare Workers AI, solo boceto: ~$0.0012 por imagen y con una
+     *     cuota diaria gratuita (10 000 "neurons", unas 90 imágenes). Es el más barato con mucha
+     *     diferencia; su calidad con estos niveles está sin comparar.
+     * Los dos siguientes, según una comparación con 6 niveles (dic. 2026):
+     *  2. FLUX 3 Image, boceto + cajas: agujero y tablones exactos, sin huecos ni tablones de más;
      *     ~35 s y ~$0.048 por imagen.
-     *  2. Gemini 3.1 Flash Image, boceto + cajas en el texto: ~10 s y ~$0.067; menos fiel al nivel.
+     *  3. Gemini 3.1 Flash Image, boceto + cajas en el texto: ~10 s y ~$0.067; menos fiel al nivel.
      * FLUX 3 Image Klein se descartó: es rápido y barato, pero al jugar se ven artefactos, líneas
      * irregulares y personajes deformes.
      */
     private fun providers(level: LevelSpec, sketch: String): List<GenerationChain.Provider> {
         val cfg = config
+        // Sin id de cuenta no se puede llamar a Cloudflare: se trata como si faltara la clave
+        val accountMissing = cfg.cloudflareAccount.isBlank() || cfg.cloudflareAccount == GenerationChain.KEY_PLACEHOLDER
         return listOf(
+            GenerationChain.Provider(
+                "FLUX.2 klein (Cloudflare)", "CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID",
+                if (accountMissing) "" else cfg.cloudflareToken, attempts = 2,
+            ) { token -> requestCloudflare(cfg, token, level) },
             GenerationChain.Provider("FLUX 3", "BFL_API_KEY", cfg.bflKey, attempts = 2) { key ->
                 requestBfl(cfg, "flux-3-image", key, level, sketch)
             },
@@ -86,7 +106,7 @@ object AiBackground {
 
     /**
      * Solo para pruebas (MainActivity lo fija en builds debug): salta los N primeros modelos de
-     * la cadena para ejercitar el de reserva.
+     * la cadena para ejercitar los de reserva (1 salta Cloudflare; 2, también FLUX 3).
      */
     var debugSkipProviders = 0
 
@@ -109,8 +129,8 @@ object AiBackground {
     fun sketch(level: LevelSpec): ImageBitmap = sketchBitmap(level, 1080, 1920).asImageBitmap()
 
     /** Boceto en PNG, como se envía a los modelos. */
-    private fun sketchFor(level: LevelSpec): ByteArray {
-        val bmp = sketchBitmap(level, 576, 1024)
+    private fun sketchFor(level: LevelSpec, w: Int = 576, h: Int = 1024): ByteArray {
+        val bmp = sketchBitmap(level, w, h)
         return ByteArrayOutputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it); it.toByteArray() }
             .also { bmp.recycle() }
     }
@@ -211,6 +231,30 @@ object AiBackground {
             }
             text
         }
+
+    /**
+     * FLUX.2 klein en Cloudflare Workers AI: una sola llamada multipart con el prompt y el boceto
+     * como imagen de referencia ("input_image_0"); la imagen llega en base64. Los pasos son fijos (4).
+     */
+    private fun requestCloudflare(cfg: Config, token: String, level: LevelSpec): ByteArray {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("prompt", BackgroundPrompts.klein(level))
+            .addFormDataPart("input_image_0", "sketch.png",
+                sketchFor(level, CLOUDFLARE_SKETCH_W, CLOUDFLARE_SKETCH_H).toRequestBody(PNG))
+            .addFormDataPart("width", "576")
+            .addFormDataPart("height", "1024")
+            .build()
+        val text = call(
+            Request.Builder()
+                .url("${cfg.cloudflareUrl}/${cfg.cloudflareAccount}/ai/run/${cfg.cloudflareModel}")
+                .header("Authorization", "Bearer $token").post(form).build()
+        ) { it.getJSONArray("errors").getJSONObject(0).getString("message") }
+
+        val json = JSONObject(text)
+        val b64 = (json.optJSONObject("result") ?: json).optString("image")
+        if (b64.isEmpty()) throw IllegalStateException("La respuesta no trae imagen: ${text.take(300)}")
+        return Base64.decode(b64, Base64.DEFAULT)
+    }
 
     /**
      * FLUX 3 Image (Black Forest Labs): boceto como imagen de referencia + cajas en el

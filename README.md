@@ -20,7 +20,7 @@ No hace falta Android Studio: el proyecto se compila con el Gradle Wrapper inclu
    sdk.dir=C:/Users/<usuario>/AppData/Local/Android/Sdk
    ```
 
-2. Copia `.env.example` a `.env` y rellena `BFL_API_KEY` (FLUX 3, modelo principal de los fondos) y `GEMINI_API_KEY` (modelo de reserva). Con una sola de las dos también funciona.
+2. Copia `.env.example` a `.env` y rellena las claves de los modelos que vayas a usar para los fondos, que se prueban en este orden: `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` (FLUX.2 klein en Cloudflare Workers AI, el más barato), `BFL_API_KEY` (FLUX 3) y `GEMINI_API_KEY`. Los que no tengan clave se saltan.
 3. Acepta las licencias, instala la imagen del emulador y crea el AVD:
 
    ```powershell

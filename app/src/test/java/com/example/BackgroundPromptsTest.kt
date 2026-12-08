@@ -370,4 +370,28 @@ class BackgroundPromptsTest {
             assertTrue("no debe hablar de figuras", "shape_" !in prompt && "polygon" !in prompt && "wooden block" !in prompt)
         }
     }
+
+    @Test
+    fun `el prompt de klein describe el boceto sin cajas ni coordenadas`() {
+        for (stage in listOf(1, 2, 4, 12, 25, 40, 77)) {
+            val level = LevelManager.levelFor(stage)
+            val klein = BackgroundPrompts.klein(level)
+
+            assertTrue("stage $stage: parte del boceto", klein.startsWith("Turn this rough color sketch"))
+            assertTrue("stage $stage: el tema del stage", BackgroundPrompts.themeFor(stage).mural in klein)
+            assertTrue("stage $stage: un único agujero", "one and only target" in klein && "exactly one hole" in klein)
+            // Este modelo no entiende cajas: nombrarlas solo sirve para que las pinte
+            for (banned in listOf("hole_1", "wall_1", "[", "]", "0-1000", "bbox", "ref_image"))
+                assertTrue("stage $stage: no debe llevar '$banned'", banned !in klein)
+            assertTrue("stage $stage: más corto que el de Gemini", klein.length < BackgroundPrompts.gemini(level).length)
+        }
+    }
+
+    @Test
+    fun `el prompt de klein solo habla de los elementos que tiene el nivel`() {
+        val plain = LevelManager.levelFor(1)
+        assertTrue("light-tan horizontal bar" !in BackgroundPrompts.klein(plain))
+        assertTrue("light-tan horizontal bar" in BackgroundPrompts.klein(LevelManager.levelFor(2)))
+        assertTrue("sin personas ni animales", "without people, faces, characters or animals" in BackgroundPrompts.klein(plain))
+    }
 }

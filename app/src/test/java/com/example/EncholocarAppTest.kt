@@ -64,7 +64,7 @@ private const val PHONE = "w411dp-h914dp-xxhdpi"
 
 /** Sin claves, la generación del fondo falla al instante y los tests no tocan la red. */
 private fun disableAi() {
-    AiBackground.config = AiBackground.Config(bflKey = "", geminiKey = "")
+    AiBackground.config = AiBackground.Config(cloudflareToken = "", bflKey = "", geminiKey = "")
 }
 
 private fun ComposeTestRule.waitForText(text: String, substring: Boolean = false, timeoutMs: Long = 20_000) =
@@ -758,7 +758,7 @@ class EncholocarAppBackgroundTest {
         }
         server.start()
         AiBackground.config = AiBackground.Config(
-            geminiUrl = server.url("/gemini").toString(), bflKey = "", geminiKey = "gemini_test",
+            geminiUrl = server.url("/gemini").toString(), cloudflareToken = "", bflKey = "", geminiKey = "gemini_test",
         )
     }
 
