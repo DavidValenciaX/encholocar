@@ -281,4 +281,15 @@ class DifficultyTest {
         assertEquals("1 rebotador · 1 portal", Difficulty.summary(extras).lines()[1])
         assertEquals("2 rebotadores", Difficulty.summary(bare.copy(bumpers = extras.bumpers + extras.bumpers)).lines()[1])
     }
+
+    @Test
+    fun `una figura en la linea de tiro lo hace mas dificil y sale en el resumen`() {
+        val open = Difficulty.measure(level()).ease
+        val shape = NShape(ShapeKind.PENTAGON, 0.5f, 0.55f, 0.065f, 0f)
+        val blocked = level().copy(shapes = listOf(shape))
+
+        assertTrue("con figura ${Difficulty.measure(blocked).ease}, sin ella $open", Difficulty.measure(blocked).ease < open * 0.9f)
+        assertEquals("1 figura", Difficulty.summary(blocked).lines()[1])
+        assertEquals("2 figuras", Difficulty.summary(blocked.copy(shapes = listOf(shape, shape.copy(u = 0.3f)))).lines()[1])
+    }
 }

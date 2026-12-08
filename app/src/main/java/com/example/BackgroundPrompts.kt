@@ -111,8 +111,17 @@ object BackgroundPrompts {
     /**
      * Elementos del nivel con sus cajas, en el formato de FLUX 3: pared, agujero, tablones
      * horizontales (plank), tablones inclinados (ramp), clavijas (peg), rebotadores (bumper),
-     * los dos aros del portal (hoop) y mostrador.
+     * los dos aros del portal (hoop), figuras geométricas (shape) y mostrador.
      */
+    /** Nombre en inglés de cada figura, para los prompts. */
+    fun shapeName(kind: ShapeKind) = when (kind) {
+        ShapeKind.TRIANGLE -> "triangle"
+        ShapeKind.RHOMBUS -> "diamond (rhombus)"
+        ShapeKind.TRAPEZOID -> "trapezoid"
+        ShapeKind.RHOMBOID -> "slanted parallelogram"
+        ShapeKind.PENTAGON -> "regular pentagon"
+    }
+
     fun elementsFor(level: LevelSpec): List<Element> {
         // holeR es fracción del ancho; en un marco 9:16 ocupa menos fracción del alto
         val rv = level.holeR * World.FRAME_ASPECT
@@ -165,6 +174,17 @@ object BackgroundPrompts {
                 "a thin orange metal hoop fixed flat against the wall, a ring filling this box " +
                     "exactly, with the painted wall visible through its middle; not a hole")
         }
+        level.shapes.forEachIndexed { i, s ->
+            val points = s.vertices()
+            val corners = points.joinToString(", ") { (u, v) ->
+                "(${(u * 1000).roundToInt()}, ${(v * 1000).roundToInt()})"
+            }
+            elements += Element("shape_${i + 1}",
+                box(points.minOf { it.first }, points.minOf { it.second }, points.maxOf { it.first }, points.maxOf { it.second }),
+                "a flat solid wooden block cut in the shape of a ${shapeName(s.kind)}, floating in " +
+                    "front of the wall, with straight edges and its ${points.size} corners exactly at " +
+                    "(x, y) = $corners on the 0-1000 grid; solid wood, not a hole, nothing resting on it")
+        }
         elements += Element("counter_1", box(0f, LevelManager.COUNTER_V, 1f, 1f),
             "plain wooden counter seen from the player's side, empty")
         return elements
@@ -191,6 +211,10 @@ object BackgroundPrompts {
         val bumpers = if (level.bumpers.isEmpty()) "" else
             "Exactly ${level.bumpers.size} round green rubber bumper(s)" + tags("bumper", level.bumpers.size) +
                 " are mounted on the wall, and no other bumpers. "
+        val shapes = if (level.shapes.isEmpty()) "" else
+            "Exactly ${level.shapes.size} flat wooden block(s) with straight edges float in front of the wall:" +
+                level.shapes.mapIndexed { i, s -> " a ${shapeName(s.kind)} <shape_${i + 1}>" }.joinToString(",") +
+                ", each with exactly the shape, size and rotation shown, and no other blocks. "
         val hoops = if (level.portal == null) "" else
             "Two thin metal hoops are fixed flat against the wall, a blue one <hoop_1> and an " +
                 "orange one <hoop_2>; the wall shows through them and they are not holes. "
@@ -199,7 +223,7 @@ object BackgroundPrompts {
             "of a carnival \"ball toss\" game, ${themeFor(level.stage).booth}. " +
             "The player stands at the counter <counter_1> looking at the back wall <wall_1>. " +
             "The wall has exactly one target, the round black hole <hole_1>; there are no other " +
-            "holes, openings or targets anywhere. " + planks + ramps + pegs + bumpers + hoops +
+            "holes, openings or targets anywhere. " + planks + ramps + pegs + bumpers + hoops + shapes +
             "The whole wall is one painted mural: ${themeFor(level.stage).mural}. It is a landscape " +
             "without any people, faces, characters or animals, and nothing in it is repeated. " +
             "Prizes and lights only at the sides. No people in front of the booth, no balls " +
@@ -233,6 +257,11 @@ object BackgroundPrompts {
         val bumpers = if (level.bumpers.isEmpty()) "" else
             "Each green disc is a round green rubber pinball bumper mounted on the wall: keep " +
                 "every one at exactly its position and size, as solid rubber and never as a hole. "
+        val shapes = if (level.shapes.isEmpty()) "" else
+            "Each light-tan polygon with straight edges is a flat solid wooden block floating in " +
+                "front of the wall (" + level.shapes.joinToString(", ") { "a ${shapeName(it.kind)}" } +
+                "): keep every one with exactly its shape, corners, size and rotation, as solid " +
+                "wood and never as a hole. "
         val hoops = if (level.portal == null) "" else
             "The blue ring and the orange ring are two thin metal hoops fixed flat against the " +
                 "wall: keep each at exactly its position and size, with the painted wall visible " +
@@ -248,7 +277,7 @@ object BackgroundPrompts {
             "The black disk with the red ring is the one and only target: render it as a dark round " +
             "hole cut through the painted board at EXACTLY that position and size. Do not move it, " +
             "do not add other holes or targets. " +
-            obstacles + slopes + pegs + bumpers + hoops +
+            obstacles + slopes + pegs + bumpers + hoops + shapes +
             "Add booth details at the sides (prizes, lights, decorations) without " +
             "covering the target. No balls anywhere, no hands, no readable text or numbers. " +
             "Exact layout, as boxes [ymin, xmin, ymax, xmax] on a 0-1000 grid of the image: " +
@@ -258,7 +287,9 @@ object BackgroundPrompts {
             "no other plank or shelf may cross the wall." +
             (if (level.slopes.isEmpty() && level.pegs.isEmpty()) "" else
                 " Besides the listed ramps and pegs there must be no other tilted board, peg or knob.") +
-            if (level.bumpers.isEmpty() && level.portal == null) "" else
-                " Besides the listed bumpers and hoops there must be no other bumper, ring or hoop."
+            (if (level.bumpers.isEmpty() && level.portal == null) "" else
+                " Besides the listed bumpers and hoops there must be no other bumper, ring or hoop.") +
+            if (level.shapes.isEmpty()) "" else
+                " Besides the listed shapes there must be no other wooden block on the wall."
     }
 }

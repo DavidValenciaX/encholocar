@@ -35,7 +35,7 @@ object AiBackground {
     private const val TAG = "Encholocar"
     // Cambiar PROMPT_VERSION invalida los fondos guardados (p. ej. al cambiar prompts o modelos).
     // También se invalidan al cambiar LevelManager.LAYOUT_VERSION: el agujero estaría en otro sitio.
-    private const val PROMPT_VERSION = 10
+    private const val PROMPT_VERSION = 11
     /** Colores del boceto para los rebotadores y los dos aros del portal. */
     const val BUMPER_COLOR = 0xFF2E9E4F.toInt()
     const val PORTAL_COLOR_A = 0xFF2F7FE0.toInt()
@@ -140,6 +140,13 @@ object AiBackground {
             c.drawLine(it.u1 * w, it.v1 * h, it.u2 * w, it.v2 * h, p)
         }
         level.pegs.forEach { c.drawCircle(it.u * w, it.v * h, it.r * w, p) }
+        // Figuras geométricas: bloques de madera del mismo color, con sus lados rectos
+        level.shapes.forEach { shape ->
+            val path = android.graphics.Path()
+            shape.vertices().forEachIndexed { i, (u, v) -> if (i == 0) path.moveTo(u * w, v * h) else path.lineTo(u * w, v * h) }
+            path.close()
+            c.drawPath(path, p)
+        }
         // Rebotadores: discos verdes, para que no se confundan con las clavijas ni con el agujero
         p.color = BUMPER_COLOR
         level.bumpers.forEach { c.drawCircle(it.u * w, it.v * h, it.r * w, p) }

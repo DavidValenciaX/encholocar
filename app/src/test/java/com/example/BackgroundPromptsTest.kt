@@ -319,4 +319,55 @@ class BackgroundPromptsTest {
         assertTrue("hoop" !in BackgroundPrompts.flux(onlyBumper) && "bumper" in BackgroundPrompts.flux(onlyBumper))
         assertTrue("blue ring" !in BackgroundPrompts.gemini(onlyBumper))
     }
+
+    private val withShapes = mixed.copy(shapes = listOf(
+        NShape(ShapeKind.TRIANGLE, 0.4f, 0.35f, 0.06f, 0f),
+        NShape(ShapeKind.RHOMBOID, 0.7f, 0.5f, 0.05f, 30f),
+    ))
+
+    @Test
+    fun `cada figura lleva la caja que la contiene, su nombre y sus esquinas`() {
+        val elements = BackgroundPrompts.elementsFor(withShapes)
+        assertEquals(
+            listOf("wall_1", "hole_1", "plank_1", "ramp_1", "ramp_2", "peg_1", "shape_1", "shape_2", "counter_1"),
+            elements.map { it.id },
+        )
+        withShapes.shapes.zip(elements.filter { it.id.startsWith("shape_") }).forEach { (s, e) ->
+            val (top, left, bottom, right) = e.box
+            val pts = s.vertices()
+            assertEquals(pts.minOf { it.first } * 1000, left.toFloat(), 1f)
+            assertEquals(pts.maxOf { it.first } * 1000, right.toFloat(), 1f)
+            assertEquals(pts.minOf { it.second } * 1000, top.toFloat(), 1f)
+            assertEquals(pts.maxOf { it.second } * 1000, bottom.toFloat(), 1f)
+            assertTrue(BackgroundPrompts.shapeName(s.kind) in e.desc)
+            assertTrue("${pts.size} corners" in e.desc && "not a hole" in e.desc)
+            // Cada esquina, en la rejilla 0-1000, como (x, y)
+            pts.forEach { (u, v) ->
+                assertTrue(e.desc, "(${Math.round(u * 1000)}, ${Math.round(v * 1000)})" in e.desc)
+            }
+        }
+        assertTrue("cut in the shape of a triangle" in elements.first { it.id == "shape_1" }.desc)
+    }
+
+    @Test
+    fun `cada figura tiene un nombre distinto en los prompts`() {
+        val names = ShapeKind.entries.map { BackgroundPrompts.shapeName(it) }
+        assertEquals(ShapeKind.entries.size, names.toSet().size)
+        assertEquals(listOf("triangle", "diamond (rhombus)", "trapezoid", "slanted parallelogram", "regular pentagon"), names)
+    }
+
+    @Test
+    fun `los prompts hablan de las figuras solo si el nivel las lleva`() {
+        val flux = BackgroundPrompts.flux(withShapes)
+        assertTrue("Exactly 2 flat wooden block(s) with straight edges float in front of the wall: " +
+            "a triangle <shape_1>, a slanted parallelogram <shape_2>, each with exactly the shape" in flux)
+        val gemini = BackgroundPrompts.gemini(withShapes)
+        assertTrue("Each light-tan polygon with straight edges is a flat solid wooden block" in gemini)
+        assertTrue("(a triangle, a slanted parallelogram)" in gemini)
+        assertTrue("no other wooden block on the wall" in gemini)
+
+        for (prompt in listOf(BackgroundPrompts.flux(mixed), BackgroundPrompts.gemini(mixed))) {
+            assertTrue("no debe hablar de figuras", "shape_" !in prompt && "polygon" !in prompt && "wooden block" !in prompt)
+        }
+    }
 }

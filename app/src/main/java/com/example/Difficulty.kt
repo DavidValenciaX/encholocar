@@ -173,6 +173,7 @@ object Difficulty {
             level.pegs.size to "clavija/clavijas",
             level.bumpers.size to "rebotador/rebotadores",
             (if (level.portal == null) 0 else 1) to "portal/portales",
+            level.shapes.size to "figura/figuras",
         ).filter { it.first > 0 }.joinToString(" · ") { (n, names) -> "$n ${names.split("/")[if (n == 1) 0 else 1]}" }
         return "Entra el ${pct(measure(level).ease)} % de los tiros (objetivo ${pct(targetEase(level.stage))} %)" +
             if (parts.isEmpty()) "" else "\n$parts"

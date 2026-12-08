@@ -664,4 +664,90 @@ class PhysicsTest {
         assertTrue("el tiro acaba pronto: ${ended.frames} frames", ended.frames < 300)
         assertTrue(ended.pos.y > 2000f)
     }
+
+    // ---- Figuras geométricas ----
+
+    /** Cuadrado de 200 px con la cara de arriba en y = 1000. */
+    private val square = Polygon(listOf(Offset(400f, 1000f), Offset(600f, 1000f), Offset(600f, 1200f), Offset(400f, 1200f)))
+
+    /** Triángulo con la punta hacia arriba: sus caras laterales miran en diagonal. */
+    private val triangle = Polygon(listOf(Offset(500f, 1000f), Offset(600f, 1200f), Offset(400f, 1200f)))
+    private fun shapeWorld(shape: Polygon) = world().copy(shapes = listOf(shape))
+
+    @Test
+    fun `la bola rebota en la cara de una figura`() {
+        val (ball, result) = step(shapeWorld(square), Offset(500f, 960f), Offset(0f, 20f))
+
+        assertEquals(ShotResult.FLYING, result)
+        assertEquals("queda apoyada en la cara de arriba", 970f, ball.pos.y, 0.01f)
+        assertTrue("sale hacia arriba, perdiendo velocidad: ${ball.vel.y}", ball.vel.y < 0 && ball.vel.y > -20.5f)
+        assertEquals("sin desviarse de lado", 0f, ball.vel.x, 0.001f)
+        assertEquals(1, ball.bounces)
+    }
+
+    @Test
+    fun `una cara inclinada desvia la bola hacia su lado`() {
+        // Caen en vertical sobre las dos caras laterales del triángulo
+        val right = step(shapeWorld(triangle), Offset(560f, 1040f), Offset(0f, 20f)).first
+        val left = step(shapeWorld(triangle), Offset(440f, 1040f), Offset(0f, 20f)).first
+
+        assertTrue("la cara derecha la manda a la derecha", right.vel.x > 3f)
+        assertTrue("y la izquierda a la izquierda", left.vel.x < -3f)
+        assertEquals(right.vel.x, -left.vel.x, 0.01f)
+        assertEquals(right.vel.y, left.vel.y, 0.01f)
+    }
+
+    @Test
+    fun `en una esquina la bola rebota en la direccion de la esquina`() {
+        // Llega en diagonal a la esquina superior izquierda del cuadrado
+        val (ball, _) = step(shapeWorld(square), Offset(370f, 970f), Offset(10f, 10f))
+
+        assertEquals("queda tocando la esquina", 30f, (ball.pos - Offset(400f, 1000f)).getDistance(), 0.01f)
+        assertTrue("sale hacia arriba y a la izquierda", ball.vel.x < 0 && ball.vel.y < 0)
+    }
+
+    @Test
+    fun `una bola muy rapida no atraviesa la figura ni se queda dentro`() {
+        // En un frame el centro acabaría 15 px dentro del cuadrado
+        val (ball, _) = step(shapeWorld(square), Offset(500f, 965f), Offset(0f, 50f))
+
+        assertEquals("sale por la cara por la que entró", 970f, ball.pos.y, 0.5f)
+        assertTrue(ball.vel.y < 0)
+
+        // Y en un tiro entero contra una figura fina nunca aparece al otro lado sin rodearla
+        val thin = Polygon(listOf(Offset(300f, 1000f), Offset(700f, 1000f), Offset(700f, 1040f), Offset(300f, 1040f)))
+        var flying = Ball(Offset(500f, 700f), Offset(0f, 50f))
+        repeat(40) {
+            flying = Physics.step(shapeWorld(thin), flying).first
+            assertTrue("frame $it: la bola está en y=${flying.pos.y}", flying.pos.y < 1000f)
+        }
+    }
+
+    @Test
+    fun `una figura que la bola no toca no cambia nada`() {
+        val free = step(world(), Offset(200f, 1000f), Offset(5f, 20f)).first
+        val near = step(shapeWorld(square), Offset(200f, 1000f), Offset(5f, 20f)).first
+        assertEquals(free, near)
+    }
+
+    @Test
+    fun `la bola resbala por un triangulo y cae, pero posada en una cara plana pierde el intento`() {
+        var sliding = Ball(Offset(530f, 900f), Offset.Zero)
+        var result = ShotResult.FLYING
+        while (result == ShotResult.FLYING) {
+            val (next, r) = Physics.step(shapeWorld(triangle), sliding)
+            sliding = next; result = r
+        }
+        assertTrue("acabó cayendo por abajo, a la derecha", sliding.pos.y > 2000f && sliding.pos.x > 530f)
+
+        var resting = Ball(Offset(500f, 900f), Offset.Zero)
+        result = ShotResult.FLYING
+        while (result == ShotResult.FLYING) {
+            val (next, r) = Physics.step(shapeWorld(square), resting)
+            resting = next; result = r
+        }
+        assertEquals(ShotResult.FELL, result)
+        assertTrue("se paró encima: y=${resting.pos.y}", resting.pos.y < 1000f)
+        assertTrue("sin esperar al límite de tiempo", resting.frames < Physics.MAX_SHOT_FRAMES)
+    }
 }

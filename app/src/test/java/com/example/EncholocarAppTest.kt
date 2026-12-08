@@ -563,6 +563,20 @@ class EncholocarAppTest {
     }
 
     @Test
+    fun `un stage con figuras se abre, las cuenta en el resumen y se puede jugar`() {
+        val stage = LevelManager.FIRST_SHAPE_STAGE
+        launch(startStage = stage, devMode = true)
+
+        val summary = Difficulty.summary(LevelManager.levelFor(stage))
+        assertTrue(summary, "1 figura" in summary)
+        rule.waitForText(summary)
+        val world = rule.worldFor(stage)
+        assertEquals(1, world.shapes.size)
+        rule.weakShot(world)
+        rule.waitForText("Fallos: 1")
+    }
+
+    @Test
     fun `en modo dev se salta de stage adelante y atras sin tener que ganar`() {
         launch(devMode = true)
         rule.waitForText(DEV_MODE_STATUS)

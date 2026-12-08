@@ -410,7 +410,7 @@ class LevelManagerTest {
      */
     @Test
     fun `la disposicion de los niveles no cambia sin subir LAYOUT_VERSION`() {
-        assertEquals("actualiza este test junto con LAYOUT_VERSION", 7, LevelManager.LAYOUT_VERSION)
+        assertEquals("actualiza este test junto con LAYOUT_VERSION", 8, LevelManager.LAYOUT_VERSION)
 
         val s1 = LevelManager.levelFor(1)
         assertEquals(PINNED_S1_U, s1.holeU, 1e-6f)
@@ -425,6 +425,8 @@ class LevelManagerTest {
         // Stages con las formas nuevas: tablón inclinado, y tres tablones con clavijas y viento
         assertEquals(PINNED_S12_SLOPES, LevelManager.levelFor(12).slopes.toString())
         assertEquals(PINNED_S20, LevelManager.levelFor(20).toString())
+        // Y el primero con una figura geométrica
+        assertEquals(PINNED_S21_SHAPES, LevelManager.levelFor(21).shapes.toString())
     }
 
     @Test
@@ -464,22 +466,25 @@ class LevelManagerTest {
     }
 
     private companion object {
-        const val PINNED_S1_U = 0.40894106f
-        const val PINNED_S1_V = 0.37691367f
+        const val PINNED_S1_U = 0.60418034f
+        const val PINNED_S1_V = 0.38099203f
         const val PINNED_S1_R = 0.085f
-        const val PINNED_S4_U = 0.4882123f
-        const val PINNED_S4_V = 0.36780056f
+        const val PINNED_S4_U = 0.41511703f
+        const val PINNED_S4_V = 0.32635066f
         val PINNED_S4_PLANKS = listOf(
-            NRect(0.45612085f, 0.52918154f, 0.21047793f, 0.022f),
-            NRect(0.40740842f, 0.60527724f, 0.21917224f, 0.022f),
+            NRect(0.5689979f, 0.4492788f, 0.2310021f, 0.022f),
+            NRect(0.5005513f, 0.604341f, 0.20590052f, 0.022f),
         )
-        const val PINNED_S12_SLOPES = "[NSlope(u1=0.19999999, v1=0.5467122, u2=0.33716065, v2=0.60093194, h=0.022)]"
-        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.3390186, holeV=0.28162885, holeR=0.05787078, " +
-            "obstacles=[NRect(u=0.2, v=0.4069339, w=0.3033086, h=0.022), " +
-            "NRect(u=0.2833026, v=0.623058, w=0.34079394, h=0.022)], " +
-            "slopes=[NSlope(u1=0.33260664, v1=0.5540845, u2=0.54116964, v2=0.4981794, h=0.022)], " +
-            "pegs=[NPeg(u=0.2, v=0.24071875, r=0.022)], " +
-            "wind=0.36232242, bumpers=[], portal=null, challenge=Challenge(atMost=false, bounces=2))"
+        const val PINNED_S12_SLOPES = "[NSlope(u1=0.43242496, v1=0.50731254, u2=0.6013066, v2=0.4488685, h=0.022), " +
+            "NSlope(u1=0.51596594, v1=0.5602747, u2=0.63947034, v2=0.6086948, h=0.022)]"
+        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.68785715, holeV=0.25116372, holeR=0.057609506, " +
+            "obstacles=[NRect(u=0.37162507, v=0.42165425, w=0.34225455, h=0.022), " +
+            "NRect(u=0.47063994, v=0.5144841, w=0.32936007, h=0.022), " +
+            "NRect(u=0.31961268, v=0.60023123, w=0.32400057, h=0.022)], slopes=[], " +
+            "pegs=[NPeg(u=0.6648561, v=0.17, r=0.022)], wind=0.32698348, " +
+            "bumpers=[NBumper(u=0.56072587, v=0.32895947, r=0.035)], portal=null, " +
+            "challenge=Challenge(atMost=false, bounces=3), shapes=[])"
+        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.31782204, v=0.27307037, r=0.05512335, angle=343.5796)]"
     }
 
     @Test
@@ -566,5 +571,123 @@ class LevelManagerTest {
         // La mayoría sigue la alternancia: pocos rebotes en los impares, muchos en los pares
         val alternating = levels.count { it.challenge.atMost == (it.stage % 2 == 1) }
         assertTrue("siguen la alternancia: $alternating", alternating >= 80)
+    }
+
+    // ---- Figuras geométricas ----
+
+    @Test
+    fun `todas las figuras son convexas y su vertice mas lejano esta a distancia 1 del centro`() {
+        assertEquals(listOf("triángulo", "rombo", "trapecio", "romboide", "pentágono"), ShapeKind.entries.map { it.label })
+        assertEquals(listOf(3, 4, 4, 4, 5), ShapeKind.entries.map { it.outline.size })
+        for (kind in ShapeKind.entries) {
+            val pts = kind.outline
+            assertEquals("${kind.label}: tamaño", 1f, pts.maxOf { (x, y) -> kotlin.math.hypot(x, y) }, 0.02f)
+            // Convexa: al recorrerla, todos los giros son hacia el mismo lado
+            val turns = pts.indices.map { i ->
+                val (ax, ay) = pts[i]
+                val (bx, by) = pts[(i + 1) % pts.size]
+                val (cx, cy) = pts[(i + 2) % pts.size]
+                (bx - ax) * (cy - by) - (by - ay) * (cx - bx)
+            }
+            assertTrue("${kind.label}: giros $turns", turns.all { it > 0.01f } || turns.all { it < -0.01f })
+        }
+    }
+
+    @Test
+    fun `los vertices de una figura salen de su centro, su tamano y su giro`() {
+        val up = NShape(ShapeKind.TRIANGLE, 0.5f, 0.5f, 0.1f, 0f).vertices()
+        assertEquals(3, up.size)
+        assertEquals("sin girar, la punta mira hacia arriba", 0.5f, up[0].first, 0.0001f)
+        // 0.1 anchos son 0.05625 de alto en un marco 9:16
+        assertEquals(0.5f - 0.1f * World.FRAME_ASPECT, up[0].second, 0.0001f)
+
+        val right = NShape(ShapeKind.TRIANGLE, 0.5f, 0.5f, 0.1f, 90f).vertices()
+        assertEquals("girada 90°, la punta mira a la derecha", 0.6f, right[0].first, 0.0001f)
+        assertEquals(0.5f, right[0].second, 0.0001f)
+
+        val moved = NShape(ShapeKind.PENTAGON, 0.3f, 0.4f, 0.05f, 37f).vertices()
+        assertEquals(5, moved.size)
+        moved.forEach { (u, v) ->
+            assertEquals("todos los vértices del pentágono a la misma distancia", 0.05f,
+                kotlin.math.hypot(u - 0.3f, (v - 0.4f) / World.FRAME_ASPECT), 0.0001f)
+        }
+    }
+
+    @Test
+    fun `cada mundo desde el tercero estrena una figura y la presenta sola dos stages seguidos`() {
+        assertEquals(21, LevelManager.FIRST_SHAPE_STAGE)
+        assertEquals("una por mundo", Difficulty.WORLD_SIZE, LevelManager.SHAPE_STAGE_STEP)
+        assertEquals(1, Difficulty.placeInWorld(LevelManager.FIRST_SHAPE_STAGE))
+
+        assertTrue(LevelManager.shapeKindsFor(20).isEmpty())
+        assertEquals(listOf(ShapeKind.TRIANGLE), LevelManager.shapeKindsFor(21))
+        assertEquals(listOf(ShapeKind.TRIANGLE), LevelManager.shapeKindsFor(30))
+        assertEquals(listOf(ShapeKind.TRIANGLE, ShapeKind.RHOMBUS), LevelManager.shapeKindsFor(31))
+        assertEquals(ShapeKind.entries.toList(), LevelManager.shapeKindsFor(61))
+        assertEquals(ShapeKind.entries.toList(), LevelManager.shapeKindsFor(5000))
+
+        assertEquals(listOf(21, 22, 31, 32, 41, 42, 51, 52, 61, 62), (1..200).filter { LevelManager.introducesShape(it) })
+
+        for (stage in stages) {
+            val level = LevelManager.levelFor(stage)
+            if (stage < LevelManager.FIRST_SHAPE_STAGE) assertTrue("stage $stage: aún sin figuras", level.shapes.isEmpty())
+            assertTrue("stage $stage: como mucho dos figuras", level.shapes.size <= 2)
+            assertTrue("stage $stage: solo figuras ya estrenadas",
+                level.shapes.all { it.kind in LevelManager.shapeKindsFor(stage) })
+            if (LevelManager.introducesShape(stage)) {
+                assertEquals("stage $stage: presenta su figura, ella sola",
+                    listOf(LevelManager.shapeKindsFor(stage).last()), level.shapes.map { it.kind })
+            }
+        }
+    }
+
+    @Test
+    fun `a la larga salen las cinco figuras, niveles con dos y niveles sin ninguna`() {
+        val late = (LevelManager.FIRST_SHAPE_STAGE..100).map { LevelManager.levelFor(it) }
+        assertEquals(ShapeKind.entries.toSet(), late.flatMap { it.shapes }.map { it.kind }.toSet())
+        assertTrue(late.any { it.shapes.size == 2 })
+        assertTrue(late.any { it.shapes.isEmpty() })
+        assertTrue("giradas de muchas maneras", late.flatMap { it.shapes }.map { (it.angle / 45).toInt() }.toSet().size >= 6)
+    }
+
+    @Test
+    fun `las figuras quedan en la pared, lejos de los lados, y con un tamano razonable`() {
+        val side = LevelManager.SIDE_MARGIN
+        for (stage in stages) {
+            val level = LevelManager.levelFor(stage)
+            level.shapes.forEach { s ->
+                assertTrue("stage $stage: tamaño ${s.r}", s.r in LevelManager.MIN_SHAPE_R..LevelManager.MAX_SHAPE_R)
+                assertTrue("stage $stage: giro ${s.angle}", s.angle in 0f..360f)
+                s.vertices().forEach { (u, v) ->
+                    assertTrue("stage $stage: vértice lejos de los lados ($u)", u in side - 0.0001f..1f - side + 0.0001f)
+                    assertTrue("stage $stage: vértice en la pared ($v)", v > 0.17f && v < LevelManager.COUNTER_V - 0.04f)
+                }
+            }
+            // La clavija que vigila el agujero no se quita para hacer sitio a las figuras
+            if (stage >= LevelManager.FIRST_PEG_STAGE) assertTrue("stage $stage", level.pegs.isNotEmpty())
+        }
+    }
+
+    @Test
+    fun `detecta figuras encimadas o pegadas a otros elementos`() {
+        val plank = NRect(0.30f, 0.50f, 0.25f, 0.022f) // u 0.30..0.55, v 0.50..0.522
+        fun square(u: Float, v: Float, r: Float = 0.06f) = listOf(NShape(ShapeKind.RHOMBUS, u, v, r, 0f))
+
+        assertTrue("sobre el tablón", LevelManager.hasOverlaps(level(plank).copy(shapes = square(0.40f, 0.51f))))
+        assertTrue("una punta rozando el tablón", LevelManager.hasOverlaps(level(plank).copy(shapes = square(0.40f, 0.46f))))
+        assertTrue("tan cerca que la bola se encajaría", LevelManager.hasOverlaps(level(plank).copy(shapes = square(0.40f, 0.44f))))
+        assertTrue("bien separada", !LevelManager.hasOverlaps(level(plank).copy(shapes = square(0.40f, 0.62f))))
+
+        assertTrue("una clavija dentro de la figura",
+            LevelManager.hasOverlaps(level(pegs = listOf(NPeg(0.40f, 0.55f, 0.01f))).copy(shapes = square(0.40f, 0.55f, 0.065f))))
+        assertTrue("dos figuras que se pisan",
+            LevelManager.hasOverlaps(level().copy(shapes = square(0.40f, 0.55f) + square(0.44f, 0.56f))))
+        assertTrue("dos figuras separadas",
+            !LevelManager.hasOverlaps(level().copy(shapes = square(0.30f, 0.55f) + square(0.65f, 0.55f))))
+        assertTrue("sobre el aro del agujero", LevelManager.hasOverlaps(level().copy(shapes = square(0.58f, 0.30f))))
+        assertTrue("bajo un aro del portal", LevelManager.hasOverlaps(
+            level().copy(shapes = square(0.40f, 0.55f), portal = NPortal(0.41f, 0.56f, 0.70f, 0.45f, 0.045f))))
+        assertTrue("junto a un rebotador", LevelManager.hasOverlaps(
+            level().copy(shapes = square(0.40f, 0.55f), bumpers = listOf(NBumper(0.49f, 0.55f, 0.035f)))))
     }
 }

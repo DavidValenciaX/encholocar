@@ -229,4 +229,20 @@ class WorldTest {
         assertTrue(world.bumpers.isEmpty())
         assertEquals(null, world.portal)
     }
+
+    @Test
+    fun `las figuras se colocan con las coordenadas del marco, vertice a vertice`() {
+        val shape = NShape(ShapeKind.TRAPEZOID, 0.4f, 0.5f, 0.06f, 30f)
+        val world = World.of(LevelSpec(1, 0.5f, 0.35f, 0.08f, emptyList(), shapes = listOf(shape)), 1080f, 2400f)
+
+        val polygon = world.shapes.single()
+        assertEquals(4, polygon.points.size)
+        shape.vertices().zip(polygon.points).forEach { (uv, px) ->
+            assertEquals(-135f + uv.first * 1350f, px.x, 0.01f) // marco 1350x2400 desde x = -135
+            assertEquals(uv.second * 2400f, px.y, 0.01f)
+        }
+        // En píxeles la figura no se deforma: el vértice más lejano queda a r anchos del centro
+        val center = Offset(-135f + 0.4f * 1350f, 0.5f * 2400f)
+        assertEquals(0.06f * 1350f, polygon.points.maxOf { (it - center).getDistance() }, 1.5f)
+    }
 }

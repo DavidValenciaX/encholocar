@@ -151,4 +151,18 @@ class LevelReachabilityTest {
         assertTrue("${stuck.size} de $shots tiros no terminan (se admite 1 de cada 10 000):\n" + stuck.joinToString("\n"),
             stuck.size <= shots / 10_000)
     }
+
+    @Test
+    fun `las figuras quedan enteras dentro de la pantalla visible`() {
+        for (stage in stages) {
+            val level = LevelManager.levelFor(stage)
+            for ((w, h) in screens) {
+                World.of(level, w, h).shapes.forEach { shape ->
+                    shape.points.forEach {
+                        assertTrue("stage $stage ${w}x$h: figura fuera de pantalla", it.x in 0f..w && it.y in 0f..h)
+                    }
+                }
+            }
+        }
+    }
 }

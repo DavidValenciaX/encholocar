@@ -44,7 +44,9 @@ No hace falta Android Studio: el proyecto se compila con el Gradle Wrapper inclu
   cada checkpoint hay un nivel de respiro y el último de cada mundo es el jefe.
 - **Elementos.** Van apareciendo de uno en uno: tablones (stage 2), tablones inclinados (6),
   clavijas (9), viento (12), rebotadores que despiden la bola con más fuerza (14) y portales, dos
-  aros por los que la bola pasa de uno a otro (18).
+  aros por los que la bola pasa de uno a otro (18). Desde el mundo 3, cada mundo estrena una
+  figura geométrica que desvía la bola según la cara en la que rebote: triángulo (21), rombo
+  (31), trapecio (41), romboide (51) y pentágono (61).
 
 ### Modo dev: niveles sin generar imágenes
 

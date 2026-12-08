@@ -49,7 +49,7 @@ Todos viven en `app/src/test/java/com/example/`, un archivo por pieza de la apli
 | `Stars.kt` | `StarsTest` | Estrellas de cada nivel, textos del reto y del mundo, total y racha de la partida. |
 | `Effects.kt` | `EffectsTest` | Chispas de celebración, estela de la bola, fuerza del indicador de viento y ráfagas. |
 | `Game.kt` → `World` | `WorldTest` | Colocación del marco 9:16 en cada pantalla y escala de la física. |
-| `Game.kt` → `Physics` | `PhysicsTest` | Gravedad, viento, rebotes en tablones, inclinados y clavijas, rebotadores, portales, cuenta de rebotes, bola parada, agujero, tirachinas, simulación. |
+| `Game.kt` → `Physics` | `PhysicsTest` | Gravedad, viento, rebotes en tablones, inclinados, clavijas y figuras geométricas, rebotadores, portales, cuenta de rebotes, bola parada, agujero, tirachinas, simulación. |
 | `Game.kt` → `HoleCheck` | `HoleCheckTest` | Comprobación de que el agujero de la imagen está donde debe. |
 | Niveles completos | `LevelReachabilityTest` | Que todos los stages se pueden ganar en varias pantallas y que los tiros terminan. |
 | `BackgroundPrompts.kt` | `BackgroundPromptsTest` | Prompts, cajas, temas sin personas ni animales, combinaciones sin repetir. |
@@ -106,6 +106,11 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   detecta elementos encimados o tan juntos que la bola se quedaría encajada. Si añades un tipo de
   elemento nuevo, inclúyelo en esa comprobación, en el boceto (`AiBackground.sketchBitmap`), en
   `BackgroundPrompts.elementsFor` y en el dibujo de `MainActivity`.
+- **Las figuras geométricas son convexas.** `ShapeKind` lleva los vértices de cada una y la
+  física las trata como polígonos (`Polygon`). Se estrenan una por mundo desde
+  `LevelManager.FIRST_SHAPE_STAGE`. Una figura con entrantes (cruz, estrella) necesita además
+  comprobar que la bola no se queda encajada en sus rincones: no basta con añadirla a `ShapeKind`.
+  Una figura nueva lleva también su nombre en `BackgroundPrompts.shapeName`.
 - **El viento se tiene que notar, y no puede sujetar la bola.** Va de `LevelManager.MIN_WIND` a
   `MAX_WIND` (fracción de la gravedad); el más fuerte desvía un tiro directo más de diámetro y
   medio de bola. Si subes `MAX_WIND`, sube también `MIN_SLOPE_DEG`: la tangente del inclinado más

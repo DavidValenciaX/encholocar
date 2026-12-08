@@ -495,4 +495,26 @@ class AiBackgroundFallbackTest {
         val plain = AiBackground.sketch(extras.copy(bumpers = emptyList(), portal = null)).asAndroidBitmap()
         assertEquals("sin rebotador, ahí hay pared", wall, plain.getPixel((0.3f * plain.width).toInt(), (0.5f * plain.height).toInt()))
     }
+
+    @Test
+    fun `el boceto pinta las figuras como bloques claros con su forma`() {
+        // Triángulo con la punta hacia arriba, centrado en (0.5, 0.55)
+        val shape = NShape(ShapeKind.TRIANGLE, 0.5f, 0.55f, 0.065f, 0f)
+        val level = LevelSpec(21, 0.3f, 0.3f, 0.07f, emptyList(), shapes = listOf(shape))
+        val sketch = AiBackground.sketch(level).asAndroidBitmap()
+        fun pixel(u: Float, v: Float) = sketch.getPixel((u * sketch.width).toInt(), (v * sketch.height).toInt())
+        val wall = pixel(0.75f, 0.55f)
+        val tan = 0xFFD2B48C.toInt()
+
+        assertEquals("el centro es madera clara", tan, pixel(0.5f, 0.55f))
+        assertEquals("y cerca de la base también", tan, pixel(0.5f, 0.55f + 0.065f * 0.4f * World.FRAME_ASPECT))
+        // A la altura de la punta, a los lados, ya es pared: es un triángulo, no un disco ni una caja
+        val tipV = 0.55f - 0.065f * 0.8f * World.FRAME_ASPECT
+        assertEquals(wall, pixel(0.5f - 0.04f, tipV))
+        assertEquals(wall, pixel(0.5f + 0.04f, tipV))
+        assertEquals("pero en el eje, a esa altura, sigue habiendo figura", tan, pixel(0.5f, tipV))
+
+        val plain = AiBackground.sketch(level.copy(shapes = emptyList())).asAndroidBitmap()
+        assertEquals(wall, plain.getPixel((0.5f * plain.width).toInt(), (0.55f * plain.height).toInt()))
+    }
 }

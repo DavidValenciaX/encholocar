@@ -132,6 +132,12 @@ private fun DrawScope.drawGust(gust: Gust, width: Float) {
     drawPath(path, color = GUST_COLOR.copy(alpha = gust.alpha.coerceIn(0f, 1f)))
 }
 
+/** Contorno cerrado de una figura geométrica, para pintarla. */
+private fun polygonPath(polygon: Polygon) = Path().apply {
+    polygon.points.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
+    close()
+}
+
 /** Intentos por nivel. En modo dev no se gastan. */
 const val ATTEMPTS = 3
 
@@ -417,6 +423,9 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
                     drawCircle(color = Color.White.copy(alpha = 0.35f), radius = it.radius, center = it.center,
                         style = Stroke(width = 3f))
                 }
+                world.shapes.forEach {
+                    drawPath(polygonPath(it), color = Color.White.copy(alpha = 0.35f), style = Stroke(width = 3f))
+                }
                 world.bumpers.forEach {
                     drawCircle(color = Color(0xFF7CFC9A).copy(alpha = 0.6f), radius = it.radius, center = it.center,
                         style = Stroke(width = 5f))
@@ -436,6 +445,7 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
                         strokeWidth = it.radius * 2, cap = StrokeCap.Round)
                 }
                 world.pegs.forEach { drawCircle(color = Color(0xFFE74C3C), radius = it.radius, center = it.center) }
+                world.shapes.forEach { drawPath(polygonPath(it), color = Color(0xFFE74C3C)) }
                 world.bumpers.forEach {
                     drawCircle(color = Color(0xFF2E9E4F), radius = it.radius, center = it.center)
                     drawCircle(color = Color(0xFF7CFC9A), radius = it.radius * 0.6f, center = it.center, style = Stroke(width = 4f))

@@ -68,6 +68,40 @@ data class Challenge(val atMost: Boolean, val bounces: Int) {
     }
 }
 
+private fun regularOutline(sides: Int) = List(sides) {
+    val a = (-90.0 + it * 360.0 / sides) * PI / 180
+    cos(a).toFloat() to sin(a).toFloat()
+}
+
+/**
+ * Figuras geométricas que hacen de obstáculo. Todas son convexas: la bola siempre rebota o resbala
+ * hacia fuera, sin rincones en los que encajarse. [outline] son sus vértices alrededor del centro,
+ * con el más lejano a distancia 1.
+ */
+enum class ShapeKind(val label: String, val plural: String, val outline: List<Pair<Float, Float>>) {
+    TRIANGLE("triángulo", "triángulos", regularOutline(3)),
+    RHOMBUS("rombo", "rombos", listOf(0f to -1f, 0.6f to 0f, 0f to 1f, -0.6f to 0f)),
+    TRAPEZOID("trapecio", "trapecios", listOf(-0.55f to -0.5f, 0.55f to -0.5f, 0.87f to 0.5f, -0.87f to 0.5f)),
+    RHOMBOID("romboide", "romboides", listOf(-0.5f to -0.45f, 0.9f to -0.45f, 0.5f to 0.45f, -0.9f to 0.45f)),
+    PENTAGON("pentágono", "pentágonos", regularOutline(5)),
+}
+
+/**
+ * Figura colocada en el nivel: centro en ([u], [v]), vértice más lejano a [r] anchos de marco del
+ * centro y girada [angle] grados en el sentido de las agujas del reloj.
+ */
+data class NShape(val kind: ShapeKind, val u: Float, val v: Float, val r: Float, val angle: Float) {
+    /** Vértices en coordenadas del marco (u, v). */
+    fun vertices(): List<Pair<Float, Float>> {
+        val a = angle * PI.toFloat() / 180f
+        return kind.outline.map { (x, y) ->
+            val rx = x * cos(a) - y * sin(a)
+            val ry = x * sin(a) + y * cos(a)
+            (u + rx * r) to (v + ry * r * World.FRAME_ASPECT)
+        }
+    }
+}
+
 /** Nivel fijo de un stage. [holeR] es el radio del agujero como fracción del ancho del marco. */
 data class LevelSpec(
     val stage: Int,
@@ -83,6 +117,7 @@ data class LevelSpec(
     val bumpers: List<NBumper> = emptyList(),
     val portal: NPortal? = null,
     val challenge: Challenge = Challenge.NONE,
+    val shapes: List<NShape> = emptyList(),
 )
 
 /** Texto del viento para el marcador, o null si no sopla. La flecha indica hacia dónde empuja. */
@@ -96,7 +131,7 @@ object LevelManager {
      * Versión del algoritmo de niveles. Subirla si cambia [levelFor]: los fondos ya generados se
      * pintaron para la disposición anterior y dejarían de coincidir (ver AiBackground).
      */
-    const val LAYOUT_VERSION = 7
+    const val LAYOUT_VERSION = 8
 
     /** Altura (v) del borde del mostrador; la bola sale de encima de él. */
     const val COUNTER_V = 0.70f
@@ -122,6 +157,21 @@ object LevelManager {
     const val FIRST_BUMPER_STAGE = 14
     const val FIRST_THIRD_BAR_STAGE = 16
     const val FIRST_PORTAL_STAGE = 18
+
+    /**
+     * Las figuras geométricas se estrenan una por mundo, en el orden de [ShapeKind]: la primera en
+     * el [FIRST_SHAPE_STAGE] (el primer stage del mundo 3) y cada una de las demás
+     * [SHAPE_STAGE_STEP] stages después de la anterior.
+     */
+    const val FIRST_SHAPE_STAGE = 21
+    const val SHAPE_STAGE_STEP = 10
+
+    /** Tamaño de una figura: distancia del centro al vértice más lejano, en anchos de marco. */
+    /** Sitios que se le prueban a cada figura antes de dejarla fuera de la candidata. */
+    const val SHAPE_PLACE_TRIES = 12
+
+    const val MIN_SHAPE_R = 0.045f
+    const val MAX_SHAPE_R = 0.065f
 
     /** Radio de un rebotador y de cada aro de un portal, como fracción del ancho. */
     const val BUMPER_R = 0.035f
@@ -230,7 +280,7 @@ object LevelManager {
         // que siempre se puede ganar
         val level = best ?: candidate(stage, 0, 0f).copy(
             obstacles = emptyList(), slopes = emptyList(), pegs = emptyList(), wind = 0f,
-            bumpers = emptyList(), portal = null,
+            bumpers = emptyList(), portal = null, shapes = emptyList(),
         )
         return level.copy(challenge = Difficulty.challengeFor(level))
     }
@@ -251,6 +301,22 @@ object LevelManager {
         Capsule(p.u1, p.v1 * V_TO_X, p.u1, p.v1 * V_TO_X, p.r),
         Capsule(p.u2, p.v2 * V_TO_X, p.u2, p.v2 * V_TO_X, p.r),
     )
+
+    /**
+     * Una figura, como sus lados (cápsulas sin grosor) más un círculo en el centro, para que
+     * también cuente como pisado lo que quede del todo dentro de ella.
+     */
+    private fun body(s: NShape): List<Capsule> {
+        val points = s.vertices().map { (u, v) -> u to v * V_TO_X }
+        val sides = points.indices.map { i ->
+            val (ax, ay) = points[i]
+            val (bx, by) = points[(i + 1) % points.size]
+            Capsule(ax, ay, bx, by, 0f)
+        }
+        return sides + Capsule(s.u, s.v * V_TO_X, s.u, s.v * V_TO_X, s.r * 0.3f)
+    }
+
+    private fun gap(a: List<Capsule>, b: List<Capsule>): Float = a.minOf { x -> b.minOf { y -> gap(x, y) } }
 
     private fun pointToSegment(px: Float, py: Float, c: Capsule): Float {
         val dx = c.bx - c.ax
@@ -277,8 +343,8 @@ object LevelManager {
     /**
      * ¿Hay elementos encimados o demasiado juntos?
      *  - dos tablones horizontales pegados (se verían como uno solo);
-     *  - una clavija, un rebotador o un tablón inclinado a menos de [MIN_PASS_GAP] de otro
-     *    obstáculo (la bola se quedaría encajada entre los dos);
+     *  - una clavija, un rebotador, una figura o un tablón inclinado a menos de [MIN_PASS_GAP]
+     *    de otro obstáculo (la bola se quedaría encajada entre los dos);
      *  - los dos aros de un portal casi juntos, o uno de ellos pisando un obstáculo;
      *  - cualquier elemento pisando el agujero o su aro pintado.
      */
@@ -290,15 +356,16 @@ object LevelManager {
             if (horizontal && b.v - (a.v + a.h) < MIN_PLANK_GAP) return true
         }
 
-        val flat = planks.map(::capsule)
-        val shaped = level.slopes.map(::capsule) + level.pegs.map(::capsule) + level.bumpers.map(::capsule)
+        val flat = planks.map { listOf(capsule(it)) }
+        val shaped = (level.slopes.map(::capsule) + level.pegs.map(::capsule) + level.bumpers.map(::capsule))
+            .map { listOf(it) } + level.shapes.map(::body)
         for (i in shaped.indices) {
             if (flat.any { gap(shaped[i], it) < MIN_PASS_GAP }) return true
             for (j in i + 1 until shaped.size) if (gap(shaped[i], shaped[j]) < MIN_PASS_GAP) return true
         }
 
-        val ring = Capsule(level.holeU, level.holeV * V_TO_X, level.holeU, level.holeV * V_TO_X, level.holeR * HOLE_RING)
-        val portal = level.portal?.let(::mouths).orEmpty()
+        val ring = listOf(Capsule(level.holeU, level.holeV * V_TO_X, level.holeU, level.holeV * V_TO_X, level.holeR * HOLE_RING))
+        val portal = level.portal?.let(::mouths).orEmpty().map { listOf(it) }
         if (portal.isNotEmpty() && gap(portal[0], portal[1]) < MIN_PASS_GAP) return true
         if (portal.any { mouth -> (flat + shaped).any { gap(mouth, it) < 0.01f } }) return true
 
@@ -319,8 +386,8 @@ object LevelManager {
      * Qué elementos lleva lo decide el stage, para que las novedades lleguen de una en una:
      * tablones desde el 2, inclinados desde el [FIRST_SLOPE_STAGE], clavijas desde el
      * [FIRST_PEG_STAGE], viento desde el [FIRST_WIND_STAGE], rebotadores desde el
-     * [FIRST_BUMPER_STAGE], una tercera barra desde el [FIRST_THIRD_BAR_STAGE] y portales desde
-     * el [FIRST_PORTAL_STAGE].
+     * [FIRST_BUMPER_STAGE], una tercera barra desde el [FIRST_THIRD_BAR_STAGE], portales desde
+     * el [FIRST_PORTAL_STAGE] y una figura geométrica nueva por mundo desde el [FIRST_SHAPE_STAGE].
      *
      * Cómo de exigentes son lo decide [intensity], de 0 a 1: con más intensidad el agujero es más
      * pequeño, está más alto (más lejos) y más hacia un lado; las barras son más anchas y están
@@ -412,8 +479,50 @@ object LevelManager {
             range(SIDE_MARGIN, 1f - SIDE_MARGIN), range(0.45f, 0.62f),
             range(SIDE_MARGIN, 1f - SIDE_MARGIN), range(0.18f, 0.40f), PORTAL_R,
         )
-        return LevelSpec(stage, holeU, holeV, holeR, planks, slopes, pegs, wind, bumpers, portal)
+
+        // Figuras: los dos primeros stages de cada una la llevan a ella sola, para presentarla;
+        // después salen hasta dos, de cualquiera de las ya vistas
+        val kinds = shapeKindsFor(stage)
+        val shapeCount = when {
+            kinds.isEmpty() -> 0
+            introducesShape(stage) -> 1
+            else -> rnd.nextInt(3)
+        }
+        // Cada figura ocupa el sitio de una clavija suelta, para no llenar la pared; la que vigila
+        // el agujero se queda
+        val keptPegs = pegs.dropLast(shapeCount.coerceAtMost((pegs.size - 1).coerceAtLeast(0)))
+        val base = LevelSpec(stage, holeU, holeV, holeR, planks, slopes, keptPegs, wind, bumpers, portal)
+        // Si lo demás ya se pisa, la candidata se va a descartar: no hace falta colocar nada
+        if (shapeCount == 0 || hasOverlaps(base)) return base
+
+        // A cada figura se le busca un sitio libre, en vez de tirar la candidata entera si el
+        // primero no vale: con la pared llena casi ninguna pasaría
+        val shapes = mutableListOf<NShape>()
+        repeat(shapeCount) {
+            val kind = if (introducesShape(stage)) kinds.last() else kinds[rnd.nextInt(kinds.size)]
+            for (tries in 0 until SHAPE_PLACE_TRIES) {
+                val r = range(MIN_SHAPE_R, MAX_SHAPE_R)
+                val shape = NShape(kind, range(SIDE_MARGIN + r, 1f - SIDE_MARGIN - r), range(0.24f, 0.58f), r, range(0f, 360f))
+                if (!hasOverlaps(base.copy(shapes = shapes + shape))) {
+                    shapes += shape
+                    break
+                }
+            }
+        }
+        // Un stage que presenta una figura no vale sin ella: sin sitio, la candidata se descarta
+        if (introducesShape(stage) && shapes.isEmpty()) return base.copy(shapes = listOf(NShape(kinds.last(), holeU, holeV, MIN_SHAPE_R, 0f)))
+        return base.copy(shapes = shapes)
     }
+
+    /** Figuras que ya pueden salir en un stage, en el orden en que se estrenaron. */
+    fun shapeKindsFor(stage: Int): List<ShapeKind> =
+        if (stage < FIRST_SHAPE_STAGE) emptyList()
+        else ShapeKind.entries.take((stage - FIRST_SHAPE_STAGE) / SHAPE_STAGE_STEP + 1)
+
+    /** ¿Es uno de los dos stages en los que se presenta una figura nueva? */
+    fun introducesShape(stage: Int): Boolean =
+        stage >= FIRST_SHAPE_STAGE && (stage - FIRST_SHAPE_STAGE) % SHAPE_STAGE_STEP < 2 &&
+            (stage - FIRST_SHAPE_STAGE) / SHAPE_STAGE_STEP < ShapeKind.entries.size
 }
 
 /** Clavija en píxeles. */
@@ -421,6 +530,9 @@ data class Peg(val center: Offset, val radius: Float)
 
 /** Tablón inclinado en píxeles: una cápsula, el segmento de [a] a [b] engordado [radius]. */
 data class Slope(val a: Offset, val b: Offset, val radius: Float)
+
+/** Figura geométrica en píxeles: sus vértices, en orden. */
+data class Polygon(val points: List<Offset>)
 
 /** Portal en píxeles: los centros de los dos aros y su radio. */
 data class Portal(val a: Offset, val b: Offset, val radius: Float)
@@ -446,6 +558,7 @@ data class World(
     val wind: Float = 0f,
     val bumpers: List<Peg> = emptyList(),
     val portal: Portal? = null,
+    val shapes: List<Polygon> = emptyList(),
 ) {
     companion object {
         const val FRAME_ASPECT = 9f / 16f
@@ -482,6 +595,7 @@ data class World(
                 wind = level.wind * gravity,
                 bumpers = level.bumpers.map { Peg(at(it.u, it.v), it.r * frameW) },
                 portal = level.portal?.let { Portal(at(it.u1, it.v1), at(it.u2, it.v2), it.r * frameW) },
+                shapes = level.shapes.map { shape -> Polygon(shape.vertices().map { (u, v) -> at(u, v) }) },
             )
         }
     }
@@ -557,6 +671,29 @@ object Physics {
         val len2 = ab.x * ab.x + ab.y * ab.y
         val t = if (len2 == 0f) 0f else (((p.x - a.x) * ab.x + (p.y - a.y) * ab.y) / len2).coerceIn(0f, 1f)
         return a + ab * t
+    }
+
+    /** Punto del contorno de un polígono más cercano a [p]. */
+    private fun closestOnPolygon(points: List<Offset>, p: Offset): Offset {
+        var best = points[0]
+        var bestDist = Float.MAX_VALUE
+        for (i in points.indices) {
+            val c = closestOnSegment(points[i], points[(i + 1) % points.size], p)
+            val d = (p - c).getDistance()
+            if (d < bestDist) { bestDist = d; best = c }
+        }
+        return best
+    }
+
+    /** ¿Está [p] dentro del polígono? (Regla par-impar: vale para cualquier orden de los vértices.) */
+    private fun isInside(points: List<Offset>, p: Offset): Boolean {
+        var inside = false
+        for (i in points.indices) {
+            val a = points[i]
+            val b = points[(i + 1) % points.size]
+            if ((a.y > p.y) != (b.y > p.y) && p.x < a.x + (b.x - a.x) * (p.y - a.y) / (b.y - a.y)) inside = !inside
+        }
+        return inside
     }
 
     /**
@@ -642,6 +779,17 @@ object Physics {
         for (slope in world.slopes) {
             bounceOff(pos, vel, closestOnSegment(slope.a, slope.b, pos), slope.radius + r, accel)
                 ?.let { if (it.vel != vel) hits++; pos = it.pos; vel = it.vel }
+        }
+        for (shape in world.shapes) {
+            val edge = closestOnPolygon(shape.points, pos)
+            // Un tiro muy rápido puede meter el centro de la bola dentro de la figura en un solo
+            // frame: se saca por el lado más cercano antes de rebotar
+            val from = if (!isInside(shape.points, pos)) pos else {
+                val out = edge - pos
+                val depth = out.getDistance()
+                edge + (if (depth > 0.0001f) out / depth else Offset(0f, -1f)) * 0.01f
+            }
+            bounceOff(from, vel, edge, r, accel)?.let { if (it.vel != vel) hits++; pos = it.pos; vel = it.vel }
         }
         if (hits > wallHits && !ball.touching) bounces++
         var bumped = false
