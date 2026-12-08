@@ -263,18 +263,47 @@ class EffectsTest {
     }
 
     @Test
-    fun `las rafagas entran y salen de la pantalla sin verse aparecer`() {
+    fun `las rafagas aparecen y se van sin salirse de la pantalla`() {
         for (wind in listOf(0.03f, 0.40f, -0.24f)) for (step in 0..200) {
             Effects.gusts(wind, step / 200f).forEach {
                 assertTrue("alpha ${it.alpha}", it.alpha in 0f..0.81f)
                 assertTrue("carril ${it.v}", it.v in 0.1f..0.9f)
-                // Mientras parte de la ráfaga queda fuera de la pantalla, casi no se ve
-                val head = if (it.toRight) it.u + it.length else it.u - it.length
-                val outside = minOf(it.u, head) < -it.length * 0.9f || maxOf(it.u, head) > 1f + it.length * 0.9f
-                if (outside) assertTrue("visible fuera: $it", it.alpha < 0.1f)
+                // Lo que se ve del trazo queda dentro de la pantalla, salvo las puntas
+                if (it.alpha > 0.1f) {
+                    val ends = listOf(alongWind(it, it.from), alongWind(it, it.to))
+                    assertTrue("trazo fuera de la pantalla: $it", ends.all { x -> x in -0.1f..1.1f })
+                }
             }
         }
         assertTrue("alguna se ve bien", (0..20).any { s -> Effects.gusts(0.40f, s / 20f).any { it.alpha > 0.7f } })
+    }
+
+    /**
+     * Por dónde va el punto [t] del trazo de [gust] en el sentido del viento: 0 en el borde por el
+     * que entra y 1 en el borde por el que sale.
+     */
+    private fun alongWind(gust: Gust, t: Float): Float =
+        (gust.u + (if (gust.toRight) 1f else -1f) * t * gust.length).let { if (gust.toRight) it else 1f - it }
+
+    @Test
+    fun `las rafagas se trazan y se borran bien dentro de la pantalla, no en los bordes`() {
+        for (wind in listOf(0.03f, 0.40f, -0.24f)) {
+            var tracing = 0
+            var erasing = 0
+            for (step in 0..400) Effects.gusts(wind, step / 400f).forEach {
+                if (it.from == 0f && it.to in 0.4f..0.6f) {
+                    tracing++
+                    assertTrue("se traza en el borde: $it", alongWind(it, it.to) in 0.2f..0.5f)
+                    assertTrue("se traza sin verse: $it", it.alpha > 0.4f)
+                }
+                if (it.to == 1f && it.from in 0.4f..0.6f) {
+                    erasing++
+                    assertTrue("se borra en el borde: $it", alongWind(it, it.from) in 0.5f..0.8f)
+                    assertTrue("se borra sin verse: $it", it.alpha > 0.4f)
+                }
+            }
+            assertTrue("se las ve a medio trazar ($tracing) y a medio borrar ($erasing)", tracing > 5 && erasing > 5)
+        }
     }
 
     @Test

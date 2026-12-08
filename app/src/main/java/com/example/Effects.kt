@@ -138,7 +138,8 @@ object Effects {
     }
 
     /**
-     * Ráfagas de viento que cruzan la pantalla hacia donde empuja. Con [phase] de 0 a 1 se recorre
+     * Ráfagas de viento que avanzan por la pantalla hacia donde empuja: cada una se traza al
+     * aparecer cerca de un borde y se borra antes de llegar al otro. Con [phase] de 0 a 1 se recorre
      * un ciclo completo de la animación, que empalma consigo mismo: la fase 1 se ve igual que la 0.
      *
      * Cuanto más fuerte es el viento, más ráfagas hay y más largas y marcadas son; además el ciclo
@@ -154,21 +155,26 @@ object Effects {
             val v = 0.1f + 0.8f * fract(0.13f + i * 0.618034f)
             // Unas dan una vuelta por ciclo y otras dos, y salen desfasadas entre sí
             val progress = fract(phase * (1 + i % 2) + i * 0.37f)
-            // De fuera de la pantalla por un lado a fuera por el otro
-            val travelled = -length + progress * (1f + length)
+            // Recorre GUST_TRAVEL del ancho, centrada: se traza y se borra dentro de la pantalla,
+            // a la misma distancia de cada borde, y no mientras entra o sale por ellos
+            val travelled = (1f - length - GUST_TRAVEL) / 2f + progress * GUST_TRAVEL
             Gust(
                 u = if (wind > 0f) travelled else 1f - travelled,
                 v = v,
                 length = length,
                 toRight = wind > 0f,
-                alpha = strength * sin(PI.toFloat() * progress),
+                // Ya se ve del todo cuando va a medio trazar, y sigue viéndose a medio borrar
+                alpha = strength * smooth(progress / 0.2f) * (1f - smooth((progress - 0.8f) / 0.2f)),
                 shape = GustShape.entries[i % GustShape.entries.size],
-                // Se traza al entrar y se borra desde la cola al salir
+                // Se traza al aparecer y se borra desde la cola al irse
                 from = smooth((progress - 0.6f) / 0.4f),
-                to = smooth(progress / 0.35f),
+                to = smooth(progress / 0.4f),
             )
         }
     }
+
+    /** Fracción del ancho de la pantalla que avanza una ráfaga desde que aparece hasta que se va. */
+    private const val GUST_TRAVEL = 0.8f
 
     /** Puntos con los que se muestrea el eje de cada dibujo y el contorno de cada ráfaga. */
     private const val GUST_SAMPLES = 96
