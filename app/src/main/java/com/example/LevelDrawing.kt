@@ -43,6 +43,26 @@ fun levelBrushes(textures: AiBackground.Textures, frameWidth: Float): LevelBrush
     return LevelBrushes(brush(textures.wood), brush(textures.rubber), brush(textures.metal))
 }
 
+/** Grosor en px de los trazos del indicador de tiro, sin contar el borde. */
+const val AIM_WIDTH = 8f
+/** Lo que sobresale el borde oscuro por cada lado del trazo. */
+const val AIM_BORDER = 2.5f
+
+/**
+ * Indicador de tiro: trazos claros de [start] a [end] con un borde oscuro, para que se vean igual
+ * sobre un fondo claro (un mostrador blanco) que sobre uno oscuro.
+ */
+fun DrawScope.drawAim(start: Offset, end: Offset) {
+    val dashes = Effects.aimDashes(start, end, AIM_WIDTH)
+    // Primero todos los bordes y después los trazos, para que ningún borde tape un trazo
+    dashes.forEach {
+        drawLine(Color.Black.copy(alpha = 0.6f), it.start, it.end, strokeWidth = AIM_WIDTH + AIM_BORDER * 2, cap = StrokeCap.Round)
+    }
+    dashes.forEach {
+        drawLine(Color.White.copy(alpha = 0.9f), it.start, it.end, strokeWidth = AIM_WIDTH, cap = StrokeCap.Round)
+    }
+}
+
 /** Contorno cerrado de una figura geométrica, para pintarla. */
 fun polygonPath(polygon: Polygon) = Path().apply {
     polygon.points.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }

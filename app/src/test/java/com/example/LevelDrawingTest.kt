@@ -62,6 +62,47 @@ class LevelDrawingTest {
     /** Madera sin textura: tostada, con más rojo que verde y más verde que azul. */
     private fun isPlainWood(c: Int) = red(c) > 150 && red(c) > green(c) && green(c) > blue(c) && blue(c) > 80
 
+    /** Pinta el indicador de tiro hacia arriba sobre un fondo liso y devuelve la imagen. */
+    private fun renderAim(background: Color, start: Offset, end: Offset): Bitmap {
+        val image = ImageBitmap(200, 400)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(200f, 400f)) {
+            drawRect(background)
+            drawAim(start, end)
+        }
+        return image.asAndroidBitmap()
+    }
+
+    @Test
+    fun `el indicador de tiro se distingue sobre fondo blanco y sobre fondo negro`() {
+        val start = Offset(100f, 350f)
+        val end = Offset(100f, 50f)
+        val dash = Effects.aimDashes(start, end, AIM_WIDTH).first()
+        val middle = (dash.start + dash.end) / 2f
+        // Justo fuera del trazo claro, dentro del borde
+        val border = middle + Offset(AIM_WIDTH / 2 + AIM_BORDER / 2, 0f)
+        val outside = middle + Offset(AIM_WIDTH / 2 + AIM_BORDER + 3f, 0f)
+
+        val onWhite = renderAim(Color.White, start, end)
+        assertTrue("trazo claro", luma(onWhite.at(middle)) > 220f)
+        assertTrue("sobre blanco el borde oscuro lo delimita", luma(onWhite.at(border)) < 140f)
+        assertTrue("fuera no se pinta nada", luma(onWhite.at(outside)) > 250f)
+
+        val onBlack = renderAim(Color.Black, start, end)
+        assertTrue("sobre negro el trazo sigue siendo claro", luma(onBlack.at(middle)) > 200f)
+        assertTrue(luma(onBlack.at(outside)) < 5f)
+    }
+
+    @Test
+    fun `el borde del indicador no cierra los huecos entre trazos`() {
+        val start = Offset(100f, 350f)
+        val end = Offset(100f, 50f)
+        val dashes = Effects.aimDashes(start, end, AIM_WIDTH)
+        assertTrue("hacen falta varios trazos", dashes.size >= 2)
+        val gap = (dashes[0].end + dashes[1].start) / 2f
+
+        assertTrue(luma(renderAim(Color.White, start, end).at(gap)) > 250f)
+    }
+
     @Test
     fun `el agujero es negro y lleva su aro rojo alrededor`() {
         val image = render()
