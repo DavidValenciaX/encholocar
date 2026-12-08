@@ -10,7 +10,9 @@ import android.os.Handler
 import android.os.Looper
 import androidx.compose.runtime.snapshots.ObserverHandle
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
@@ -724,6 +726,46 @@ class EncholocarAppTest {
 }
 
 /** La pantalla del juego cuando el fondo se genera bien (con un Gemini falso). */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = PHONE)
+class SparkAnimationTest {
+    @get:Rule val snapshots = SnapshotNotificationsRule()
+    @get:Rule val rule = createComposeRule()
+
+    private fun burst(seed: Int) = Effects.burst(Offset(100f, 100f), Effects.BOUNCE_SPARKS, 2f, seed)
+
+    @Test
+    fun `las chispas se apagan solas`() {
+        val sparks = mutableStateOf(burst(1))
+        rule.setContent { SparkAnimation(sparks, gravity = 1f) }
+
+        rule.waitUntil(20_000) { sparks.value.isEmpty() }
+    }
+
+    @Test
+    fun `las chispas de un rebote que llega justo al apagarse las anteriores tambien se apagan`() {
+        val sparks = mutableStateOf(burst(1))
+        var bursts = 1
+        rule.setContent {
+            SparkAnimation(sparks, gravity = 1f)
+            // Como el bucle de la física: otro rebote en el mismo instante en que se apagan las
+            // chispas del anterior, antes de que la pantalla se entere de que no quedaba ninguna
+            LaunchedEffect(Unit) {
+                snapshotFlow { sparks.value.isEmpty() }.collect { empty ->
+                    if (empty && bursts < 3) {
+                        bursts++
+                        sparks.value = burst(bursts)
+                    }
+                }
+            }
+        }
+
+        rule.waitUntil(20_000) { bursts == 3 }
+        rule.waitUntil(20_000) { sparks.value.isEmpty() }
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = PHONE)

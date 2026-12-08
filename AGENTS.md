@@ -52,6 +52,7 @@ Todos viven en `app/src/test/java/com/example/`, un archivo por pieza de la apli
 | `Game.kt` → `Physics` | `PhysicsTest` | Gravedad, viento, rebotes en tablones, inclinados, clavijas y figuras geométricas, rebotadores, portales, cuenta de rebotes, bola parada, agujero, tirachinas, simulación. |
 | Niveles completos | `LevelReachabilityTest` | Que todos los stages se pueden ganar en varias pantallas y que los tiros terminan. |
 | `BackgroundPrompts.kt` | `BackgroundPromptsTest` | Prompt del puesto vacío y de cada textura, temas sin personas ni animales, combinaciones sin repetir. |
+| `MainActivity.kt` → `SparkAnimation` | `SparkAnimationTest` (en `EncholocarAppTest.kt`) | Que las chispas siempre terminan apagándose. |
 | `Sprites.kt` | `SpritesTest` | Material de cada elemento, textura que toca a cada stage, nombres de caché, sombra y escala del mosaico. |
 | `LevelDrawing.kt` | `LevelDrawingTest` | Que cada elemento se pinta justo donde lo tiene la física, con y sin texturas. |
 | `GenerationChain.kt` | `GenerationChainTest` | Orden de proveedores, reintentos y fallback, con proveedores falsos. |
@@ -137,7 +138,8 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   y Android da la app por colgada. La interfaz usa `LevelManager.cached` (no calcula) y pide los
   niveles con `loadLevelInBackground`; mientras llega uno se sigue viendo el anterior.
 - **`AiBackground.PROMPT_VERSION`**: súbelo siempre que cambien los prompts (del puesto o de las
-  texturas) o el boceto del puesto, para que los fondos y texturas viejos no se reutilicen.
+  texturas) o el boceto del puesto, para que los fondos y texturas viejos no se reutilicen. Si solo cambian
+  las texturas, basta con subir `AiBackground.TEXTURE_VERSION`, que no descarta los fondos.
 - **Listas de temas** (`BOOTHS`, `MURALS`, `LIGHTS`): sus tamaños deben ser coprimos entre sí para
   que las combinaciones no se repitan pronto. Los murales tienen un único motivo y no incluyen
   personas ni animales.

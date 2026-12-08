@@ -92,14 +92,16 @@ object BackgroundPrompts {
      * Madera de cada tipo de puesto, en el mismo orden que [BOOTHS]: con ella se pintan los
      * tablones, las clavijas y las figuras de los stages de ese puesto.
      */
+    // Ninguna oscura: una madera casi negra hace que los elementos parezcan sin textura y no
+    // se distingan de las sombras del fondo
     private val WOODS = listOf(
         "smooth varnished pine boards in a warm honey color",
         "rough weathered gray barn wood boards with knots and cracks",
-        "dark lacquered wooden boards with a glossy finish",
+        "glossy lacquered cherry-red wooden boards",
         "pastel turquoise painted boardwalk boards with sun-faded, peeling paint",
-        "dark charred old wooden boards with deep cracks",
+        "old ash-gray weathered wooden boards with deep cracks",
         "pale frosted pine boards with a light dusting of snow",
-        "old tarred ship deck planks, dark brown and salt-stained",
+        "old ship deck planks in warm mid-brown teak, salt-stained",
         "pale birch plywood with a clean satin finish",
         "golden yellow bamboo canes laid side by side",
         "sun-bleached, dry, cracked desert wood boards in pale tan",

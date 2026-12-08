@@ -18,6 +18,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -105,6 +106,28 @@ fun WindIndicator(wind: Float, modifier: Modifier = Modifier) {
                 color = if (lit) WIND_COLOR else Color.White.copy(alpha = 0.25f),
                 style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
+        }
+    }
+}
+
+/**
+ * Mueve y apaga las chispas de [sparks] frame a frame, mientras quede alguna.
+ *
+ * Es un único bucle que espera a que haya chispas, y no un efecto que se relanza cuando la
+ * pantalla ve aparecer la primera: si un rebote añadía chispas en el mismo instante en que se
+ * apagaban las anteriores, la pantalla no llegaba a ver la lista vacía, el efecto no se
+ * relanzaba y las chispas se quedaban congeladas para siempre.
+ */
+@Composable
+internal fun SparkAnimation(sparks: MutableState<List<Spark>>, gravity: Float) {
+    val currentGravity by rememberUpdatedState(gravity)
+    LaunchedEffect(sparks) {
+        while (isActive) {
+            snapshotFlow { sparks.value.isNotEmpty() }.first { it }
+            while (sparks.value.isNotEmpty()) {
+                delay(16L)
+                sparks.value = Effects.step(sparks.value, currentGravity)
+            }
         }
     }
 }
@@ -220,7 +243,8 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
     var wonStars by remember { mutableIntStateOf(0) }
     var praise by remember { mutableStateOf(emptyList<String>()) }
     // Solo adorno: chispas de celebración y estela de la bola
-    var sparks by remember { mutableStateOf(emptyList<Spark>()) }
+    val sparkState = remember { mutableStateOf(emptyList<Spark>()) }
+    var sparks by sparkState
     var trail by remember { mutableStateOf(emptyList<Offset>()) }
     // Se incrementa en cada reinicio para regenerar el nivel aunque el stage no cambie
     var runId by remember { mutableIntStateOf(0) }
@@ -354,13 +378,7 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
     } else null
 
     // Las chispas siguen cayendo aunque el tiro haya terminado
-    val sparkling = sparks.isNotEmpty()
-    LaunchedEffect(sparkling) {
-        while (isActive && sparks.isNotEmpty()) {
-            delay(16L)
-            sparks = Effects.step(sparks, world.gravity)
-        }
-    }
+    SparkAnimation(sparkState, world.gravity)
 
     Box(
         modifier = Modifier

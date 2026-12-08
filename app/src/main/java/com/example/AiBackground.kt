@@ -42,7 +42,9 @@ object AiBackground {
     // o modelos). Ya no dependen de LevelManager.LAYOUT_VERSION: en la imagen no hay nada del nivel.
     private const val PROMPT_VERSION = 12
     private const val CACHE_DIR = "backgrounds_p$PROMPT_VERSION"
-    private const val TEXTURE_DIR = "textures_p$PROMPT_VERSION"
+    // Las texturas tienen además su versión, para poder cambiarlas sin tirar los fondos
+    private const val TEXTURE_VERSION = 2
+    private const val TEXTURE_DIR = "textures_p${PROMPT_VERSION}_t$TEXTURE_VERSION"
     private const val GEMINI_MODEL = "gemini-3.1-flash-image"
     private val JSON = "application/json".toMediaType()
     private val PNG = "image/png".toMediaType()

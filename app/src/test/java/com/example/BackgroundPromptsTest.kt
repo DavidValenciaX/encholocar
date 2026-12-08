@@ -1,6 +1,7 @@
 package com.example
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -118,6 +119,9 @@ class BackgroundPromptsTest {
     fun `cada tipo de puesto tiene su propia madera`() {
         assertEquals("una madera por puesto", BackgroundPrompts.boothCount, BackgroundPrompts.woodCount)
         val woods = (1..BackgroundPrompts.boothCount).map { BackgroundPrompts.texture(Material.WOOD, it) }
+        // Una madera casi negra deja los tablones como manchas sin textura
+        val dark = Regex("\b(dark|black|charred|tarred|ebony)\b", RegexOption.IGNORE_CASE)
+        woods.forEach { assertFalse("madera oscura: $it", dark.containsMatchIn(it)) }
         assertEquals("maderas repetidas", BackgroundPrompts.boothCount, woods.toSet().size)
         // El stage 11 vuelve al puesto del stage 1: misma madera, misma textura
         assertEquals(woods[0], BackgroundPrompts.texture(Material.WOOD, BackgroundPrompts.boothCount + 1))
