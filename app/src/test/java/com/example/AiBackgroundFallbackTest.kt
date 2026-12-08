@@ -53,7 +53,7 @@ class AiBackgroundFallbackTest {
     private val fluxImages = ArrayDeque<ByteArray>()
     private var gemini: () -> MockResponse = { geminiImage(goodImage()) }
     private var cloudflare: () -> MockResponse = { cloudflareImage(goodImage()) }
-    private val cloudflarePath = "/cf/acct_test/ai/run/@cf/black-forest-labs/flux-2-klein-4b"
+    private val cloudflarePath = "/cf/acct_test/ai/run/@cf/black-forest-labs/flux-2-klein-9b"
 
     private fun cloudflareImage(png: ByteArray) = json(
         """{"result": {"image": "${Base64.getEncoder().encodeToString(png)}"}, "success": true, "errors": [], "messages": []}"""

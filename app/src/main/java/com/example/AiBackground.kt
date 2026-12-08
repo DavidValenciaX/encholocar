@@ -55,7 +55,7 @@ object AiBackground {
         val geminiUrl: String =
             "https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL:generateContent",
         val cloudflareUrl: String = "https://api.cloudflare.com/client/v4/accounts",
-        val cloudflareModel: String = "@cf/black-forest-labs/flux-2-klein-4b",
+        val cloudflareModel: String = "@cf/black-forest-labs/flux-2-klein-9b",
         /** Cloudflare necesita las dos cosas: el id de la cuenta y un token con permiso de Workers AI. */
         val cloudflareAccount: String = BuildConfig.CLOUDFLARE_ACCOUNT_ID,
         val cloudflareToken: String = BuildConfig.CLOUDFLARE_API_TOKEN,
@@ -76,9 +76,10 @@ object AiBackground {
 
     /**
      * Orden de preferencia:
-     *  1. FLUX.2 klein 4B en Cloudflare Workers AI, solo boceto: ~$0.0012 por imagen y con una
-     *     cuota diaria gratuita (10 000 "neurons", unas 90 imágenes). Es el más barato con mucha
-     *     diferencia; su calidad con estos niveles está sin comparar.
+     *  1. FLUX.2 klein 9B en Cloudflare Workers AI, solo boceto: ~$0.010-0.017 por imagen y con
+     *     una cuota diaria gratuita (10 000 "neurons", unas 10 imágenes). En prueba. Su hermano
+     *     pequeño, klein 4B (~$0.0012), se descartó: desplazaba el agujero y no pintaba tablones
+     *     ni figuras.
      * Los dos siguientes, según una comparación con 6 niveles (dic. 2026):
      *  2. FLUX 3 Image, boceto + cajas: agujero y tablones exactos, sin huecos ni tablones de más;
      *     ~35 s y ~$0.048 por imagen.
