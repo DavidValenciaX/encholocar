@@ -245,4 +245,75 @@ class WorldTest {
         val center = Offset(-135f + 0.4f * 1350f, 0.5f * 2400f)
         assertEquals(0.06f * 1350f, polygon.points.maxOf { (it - center).getDistance() }, 1.5f)
     }
+
+    // ---- Obstáculos móviles ----
+
+    private val moving = LevelSpec(
+        stage = 30, holeU = 0.25f, holeV = 0.3f, holeR = 0.08f,
+        obstacles = listOf(
+            NRect(0.4f, 0.6f, 0.2f, 0.02f, NSway(travel = 0.1f, period = 240, phase = 0.25f)),
+            NRect(0.3f, 0.45f, 0.2f, 0.02f),
+        ),
+        // En un marco de 900x1600 va de (270, 800) a (450, 1040): dirección (3, 4)
+        slopes = listOf(NSlope(0.3f, 0.5f, 0.5f, 0.65f, 0.02f, NSway(travel = 0.1f, period = 200))),
+    )
+
+    @Test
+    fun `el vaiven de un tablon es horizontal y el de un inclinado sigue su inclinacion`() {
+        val world = World.of(moving, 900f, 1600f)
+
+        assertEquals(listOf(Sway(Offset(90f, 0f), 240, 0.25f), null), world.plankSways)
+        val sway = world.slopeSways.single()!!
+        // 0.1 anchos son 90 px a lo largo de (3, 4)
+        assertEquals(54f, sway.reach.x, 0.01f)
+        assertEquals(72f, sway.reach.y, 0.01f)
+        assertEquals(200, sway.period)
+        assertTrue(world.moves)
+        assertEquals("los obstáculos guardan su sitio de reposo", 360f, world.obstacles[0].left, 0.01f)
+    }
+
+    @Test
+    fun `el mundo de un frame tiene cada movil en su punto del recorrido y ya quieto`() {
+        val world = World.of(moving, 900f, 1600f)
+
+        // Con un cuarto de fase, el tablón empieza en su extremo derecho
+        val start = world.at(0)
+        assertEquals(450f, start.obstacles[0].left, 0.01f)
+        assertEquals(world.obstacles[0].top, start.obstacles[0].top, 0f)
+        assertEquals("el tablón quieto no se mueve", world.obstacles[1], start.obstacles[1])
+        assertEquals("el inclinado aún no ha salido", world.slopes.single().a, start.slopes.single().a)
+        assertTrue("es una foto fija", !start.moves)
+
+        // Medio periodo después está en el izquierdo, y el inclinado (periodo 200) en su extremo de abajo
+        assertEquals(270f, world.at(120).obstacles[0].left, 0.01f)
+        val low = world.at(50).slopes.single()
+        assertEquals(324f, low.a.x, 0.01f)
+        assertEquals(872f, low.a.y, 0.01f)
+        assertEquals(504f, low.b.x, 0.01f)
+        assertEquals(1112f, low.b.y, 0.01f)
+    }
+
+    @Test
+    fun `un nivel sin moviles es el mismo en cualquier frame`() {
+        val world = World.of(level, 900f, 1600f)
+
+        assertTrue(!world.moves)
+        assertTrue(world.at(123) === world)
+    }
+
+    @Test
+    fun `el recorrido de un movil es un obstaculo quieto mas grande`() {
+        val plank = moving.obstacles[0]
+        assertEquals(NRect(0.3f, 0.6f, 0.4f, 0.02f), plank.swept())
+        assertEquals("uno quieto ocupa lo que ocupa", moving.obstacles[1], moving.obstacles[1].swept())
+
+        val slope = moving.slopes.single()
+        val swept = slope.swept()
+        // 0.1 anchos a lo largo de (3, 4): 0.06 en u, y 0.08 anchos de alto, que son 0.045 en v
+        assertEquals(0.24f, swept.u1, 0.0001f)
+        assertEquals(0.455f, swept.v1, 0.0001f)
+        assertEquals(0.56f, swept.u2, 0.0001f)
+        assertEquals(0.695f, swept.v2, 0.0001f)
+        assertEquals(slope.copy(sway = null), slope.copy(sway = null).swept())
+    }
 }

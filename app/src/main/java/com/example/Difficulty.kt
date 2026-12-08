@@ -5,6 +5,7 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.pow
+import kotlin.random.Random
 import kotlin.math.sin
 
 /**
@@ -80,7 +81,21 @@ object Difficulty {
     /** Cada cuántos stages se reduce a la mitad lo que queda hasta [FLOOR_EASE]. */
     const val HALF_LIFE = 6f
 
-    /** Resultado de medir un nivel. */
+    /**
+     * Con obstáculos móviles, que un tiro entre depende de cuándo se lance. Cada tiro de la rejilla
+     * sale en un frame distinto del reloj del juego, repartidos al azar (siempre los mismos) por
+     * [LAUNCH_WINDOW] frames, un minuto: entre todos pillan a cada obstáculo en todos los puntos
+     * de su vaivén, y lo que se mide es la facilidad media, sin elegir momento.
+     *
+     * Al azar y no a intervalos fijos: un intervalo fijo acaba coincidiendo con el periodo de algún
+     * obstáculo, y entonces los tiros de un mismo ángulo o fuerza lo encontrarían siempre igual.
+     */
+    const val LAUNCH_WINDOW = 3600
+    private val LAUNCH_FRAMES = Random(LAUNCH_WINDOW).let { rnd -> IntArray(ANGLES.count() * FORCES) { rnd.nextInt(LAUNCH_WINDOW) } }
+
+    /** Frame del reloj en el que sale el tiro número [shot] de la rejilla al medir un nivel con móviles. */
+    fun launchFrame(shot: Int): Int = LAUNCH_FRAMES[shot]
+
     /** Resultado de medir un nivel. [winBounces]: rebotes que dio cada uno de los tiros que entran. */
     data class Measure(val shots: Int, val wins: Int, val winBounces: List<Int> = emptyList()) {
         /** Parte de los tiros que entra, de 0 a 1. */
@@ -120,13 +135,14 @@ object Difficulty {
         var shots = 0
         var wins = 0
         val bounces = mutableListOf<Int>()
+        val moves = world.moves
         for (angle in ANGLES) {
             val rad = angle * PI / 180
             for (k in 0 until FORCES) {
                 val speed = world.maxLaunchSpeed * (MIN_FORCE + k * (1f - MIN_FORCE) / (FORCES - 1))
                 val vel = Offset((cos(rad) * speed).toFloat(), (-sin(rad) * speed).toFloat())
+                val flight = Physics.fly(world, vel, launchedAt = if (moves) launchFrame(shots) else 0)
                 shots++
-                val flight = Physics.fly(world, vel)
                 if (flight.result == ShotResult.HOLED) {
                     wins++
                     bounces += flight.bounces
@@ -174,6 +190,7 @@ object Difficulty {
             level.bumpers.size to "rebotador/rebotadores",
             (if (level.portal == null) 0 else 1) to "portal/portales",
             level.shapes.size to "figura/figuras",
+            (level.obstacles.count { it.sway != null } + level.slopes.count { it.sway != null }) to "móvil/móviles",
         ).filter { it.first > 0 }.joinToString(" · ") { (n, names) -> "$n ${names.split("/")[if (n == 1) 0 else 1]}" }
         return "Entra el ${pct(measure(level).ease)} % de los tiros (objetivo ${pct(targetEase(level.stage))} %)" +
             if (parts.isEmpty()) "" else "\n$parts"

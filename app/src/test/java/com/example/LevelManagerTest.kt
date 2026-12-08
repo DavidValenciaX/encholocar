@@ -404,13 +404,12 @@ class LevelManagerTest {
     }
 
     /**
-     * Los fondos generados se guardan en caché y están pintados para la disposición exacta de cada
-     * nivel. Si este test falla es que [LevelManager.levelFor] ha cambiado: sube
-     * LAYOUT_VERSION (para descartar los fondos viejos) y actualiza los valores de aquí.
+     * Si este test falla es que [LevelManager.levelFor] ha cambiado: sube LAYOUT_VERSION y
+     * actualiza los valores de aquí.
      */
     @Test
     fun `la disposicion de los niveles no cambia sin subir LAYOUT_VERSION`() {
-        assertEquals("actualiza este test junto con LAYOUT_VERSION", 8, LevelManager.LAYOUT_VERSION)
+        assertEquals("actualiza este test junto con LAYOUT_VERSION", 11, LevelManager.LAYOUT_VERSION)
 
         val s1 = LevelManager.levelFor(1)
         assertEquals(PINNED_S1_U, s1.holeU, 1e-6f)
@@ -423,10 +422,12 @@ class LevelManagerTest {
         assertEquals(PINNED_S4_PLANKS, s4.obstacles)
 
         // Stages con las formas nuevas: tablón inclinado, y tres tablones con clavijas y viento
-        assertEquals(PINNED_S12_SLOPES, LevelManager.levelFor(12).slopes.toString())
+        assertEquals(PINNED_S6_SLOPES, LevelManager.levelFor(6).slopes.toString())
         assertEquals(PINNED_S20, LevelManager.levelFor(20).toString())
         // Y el primero con una figura geométrica
         assertEquals(PINNED_S21_SHAPES, LevelManager.levelFor(21).shapes.toString())
+        // Y el primero con un tablón móvil
+        assertEquals(PINNED_S23_SWAY, LevelManager.levelFor(23).obstacles.first().sway.toString())
     }
 
     @Test
@@ -466,25 +467,25 @@ class LevelManagerTest {
     }
 
     private companion object {
-        const val PINNED_S1_U = 0.60418034f
-        const val PINNED_S1_V = 0.38099203f
+        const val PINNED_S1_U = 0.50488794f
+        const val PINNED_S1_V = 0.31013343f
         const val PINNED_S1_R = 0.085f
-        const val PINNED_S4_U = 0.41511703f
-        const val PINNED_S4_V = 0.32635066f
+        const val PINNED_S4_U = 0.4793552f
+        const val PINNED_S4_V = 0.38953656f
         val PINNED_S4_PLANKS = listOf(
-            NRect(0.5689979f, 0.4492788f, 0.2310021f, 0.022f),
-            NRect(0.5005513f, 0.604341f, 0.20590052f, 0.022f),
+            NRect(0.2f, 0.52578646f, 0.22341524f, 0.022f),
+            NRect(0.2f, 0.6166326f, 0.22941844f, 0.022f),
         )
-        const val PINNED_S12_SLOPES = "[NSlope(u1=0.43242496, v1=0.50731254, u2=0.6013066, v2=0.4488685, h=0.022), " +
-            "NSlope(u1=0.51596594, v1=0.5602747, u2=0.63947034, v2=0.6086948, h=0.022)]"
-        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.68785715, holeV=0.25116372, holeR=0.057609506, " +
-            "obstacles=[NRect(u=0.37162507, v=0.42165425, w=0.34225455, h=0.022), " +
-            "NRect(u=0.47063994, v=0.5144841, w=0.32936007, h=0.022), " +
-            "NRect(u=0.31961268, v=0.60023123, w=0.32400057, h=0.022)], slopes=[], " +
-            "pegs=[NPeg(u=0.6648561, v=0.17, r=0.022)], wind=0.32698348, " +
-            "bumpers=[NBumper(u=0.56072587, v=0.32895947, r=0.035)], portal=null, " +
+        const val PINNED_S6_SLOPES = "[NSlope(u1=0.20000002, v1=0.4998698, u2=0.3584706, v2=0.54856926, h=0.022, sway=null)]"
+        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.29211655, holeV=0.21561363, holeR=0.05646673, " +
+            "obstacles=[NRect(u=0.2, v=0.4073757, w=0.34205663, h=0.022, sway=null), " +
+            "NRect(u=0.2, v=0.59996104, w=0.3127952, h=0.022, sway=null)], " +
+            "slopes=[NSlope(u1=0.38231185, v1=0.5472135, u2=0.60455656, v2=0.4785096, h=0.022, sway=null)], " +
+            "pegs=[NPeg(u=0.2, v=0.26350382, r=0.022), NPeg(u=0.4416674, v=0.31212032, r=0.022)], " +
+            "wind=-0.36028928, bumpers=[], portal=null, " +
             "challenge=Challenge(atMost=false, bounces=3), shapes=[])"
-        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.31782204, v=0.27307037, r=0.05512335, angle=343.5796)]"
+        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.47172832, v=0.246388, r=0.06413694, angle=230.02367)]"
+        const val PINNED_S23_SWAY = "NSway(travel=0.06895657, period=298, phase=0.5831374)"
     }
 
     @Test
@@ -689,5 +690,105 @@ class LevelManagerTest {
             level().copy(shapes = square(0.40f, 0.55f), portal = NPortal(0.41f, 0.56f, 0.70f, 0.45f, 0.045f))))
         assertTrue("junto a un rebotador", LevelManager.hasOverlaps(
             level().copy(shapes = square(0.40f, 0.55f), bumpers = listOf(NBumper(0.49f, 0.55f, 0.035f)))))
+    }
+
+    // ---- Obstáculos móviles ----
+
+    private fun movers(level: LevelSpec) = level.obstacles.count { it.sway != null } + level.slopes.count { it.sway != null }
+
+    @Test
+    fun `los obstaculos moviles se estrenan de uno en uno - primero los tablones y despues los inclinados`() {
+        assertEquals(23, LevelManager.FIRST_MOVING_PLANK_STAGE)
+        assertEquals(27, LevelManager.FIRST_MOVING_SLOPE_STAGE)
+        assertEquals(listOf(23, 24), (1..200).filter { LevelManager.introducesMovingPlank(it) })
+        assertEquals(listOf(27, 28), (1..200).filter { LevelManager.introducesMovingSlope(it) })
+        assertTrue("no coinciden con el estreno de una figura",
+            (1..200).none { LevelManager.introducesShape(it) && (LevelManager.introducesMovingPlank(it) || LevelManager.introducesMovingSlope(it)) })
+
+        for (stage in stages) {
+            val level = LevelManager.levelFor(stage)
+            if (stage < LevelManager.FIRST_MOVING_PLANK_STAGE) assertEquals("stage $stage: aún no se mueve nada", 0, movers(level))
+            if (stage < LevelManager.FIRST_MOVING_SLOPE_STAGE) {
+                assertTrue("stage $stage: aún sin inclinados móviles", level.slopes.none { it.sway != null })
+            }
+            if (LevelManager.introducesMovingPlank(stage)) {
+                assertTrue("stage $stage: presenta el tablón móvil", level.obstacles.first().sway != null)
+                assertEquals("stage $stage: él solo", 1, movers(level))
+            }
+            if (LevelManager.introducesMovingSlope(stage)) {
+                assertTrue("stage $stage: presenta el inclinado móvil", level.slopes.first().sway != null)
+                assertEquals("stage $stage: él solo", 1, movers(level))
+            }
+        }
+    }
+
+    @Test
+    fun `a la larga salen niveles con tablones moviles, con inclinados moviles, con varios y sin ninguno`() {
+        val late = (LevelManager.FIRST_MOVING_SLOPE_STAGE + 2..100).map { LevelManager.levelFor(it) }
+        assertTrue(late.any { l -> l.obstacles.any { it.sway != null } })
+        assertTrue(late.any { l -> l.slopes.any { it.sway != null } })
+        assertTrue("con más de uno", late.any { movers(it) >= 2 })
+        assertTrue("sin ninguno", late.any { movers(it) == 0 })
+        assertTrue("y también tablones e inclinados quietos",
+            late.any { l -> l.obstacles.any { it.sway == null } } && late.any { l -> l.slopes.any { it.sway == null } })
+    }
+
+    @Test
+    fun `el recorrido entero de cada movil queda en la pared, lejos de los lados`() {
+        val side = LevelManager.SIDE_MARGIN
+        var seen = 0
+        for (stage in stages) {
+            val level = LevelManager.levelFor(stage)
+            (level.obstacles.mapNotNull { it.sway } + level.slopes.mapNotNull { it.sway }).forEach {
+                assertTrue("stage $stage: periodo ${it.period}", it.period in LevelManager.MIN_SWAY_PERIOD..LevelManager.MAX_SWAY_PERIOD)
+                assertTrue("stage $stage: fase ${it.phase}", it.phase in 0f..1f)
+                seen++
+            }
+            level.obstacles.filter { it.sway != null }.forEach { p ->
+                // Un tablón muy ancho no tiene sitio para moverse tanto: el recorrido se acorta
+                assertTrue("stage $stage: recorrido ${p.sway!!.travel}", p.sway.travel in 0.05f..LevelManager.MAX_PLANK_TRAVEL)
+                val swept = p.swept()
+                assertTrue("stage $stage: tablón móvil lejos de los lados (${swept.u}..${swept.u + swept.w})",
+                    swept.u >= side - 0.0001f && swept.u + swept.w <= 1f - side + 0.0001f)
+            }
+            level.slopes.filter { it.sway != null }.forEach { s ->
+                assertTrue("stage $stage: recorrido ${s.sway!!.travel}",
+                    s.sway.travel in LevelManager.MIN_SLOPE_TRAVEL..LevelManager.MAX_SLOPE_TRAVEL)
+                val swept = s.swept()
+                for ((u, v) in listOf(swept.u1 to swept.v1, swept.u2 to swept.v2)) {
+                    assertTrue("stage $stage: inclinado móvil lejos de los lados ($u)", u in side - 0.0001f..1f - side + 0.0001f)
+                    assertTrue("stage $stage: por debajo del agujero ($v)", v > level.holeV)
+                    assertTrue("stage $stage: por encima del mostrador ($v)", v + s.h / 2 < LevelManager.COUNTER_V)
+                }
+            }
+        }
+        assertTrue("hay móviles de sobra para que el test diga algo: $seen", seen > 30)
+    }
+
+    @Test
+    fun `un movil cuenta por todo su recorrido al buscar elementos encimados`() {
+        val plank = NRect(0.30f, 0.50f, 0.20f, 0.022f) // u 0.30..0.50
+        val peg = listOf(NPeg(0.62f, 0.511f, 0.022f))
+        assertTrue("quieto, la clavija le queda lejos", !LevelManager.hasOverlaps(level(plank, pegs = peg)))
+        assertTrue("moviéndose 0.1 a cada lado, la alcanza",
+            LevelManager.hasOverlaps(level(plank.copy(sway = NSway(0.10f, 240)), pegs = peg)))
+        assertTrue("con un recorrido corto, no",
+            !LevelManager.hasOverlaps(level(plank.copy(sway = NSway(0.02f, 240)), pegs = peg)))
+
+        val slope = NSlope(0.30f, 0.50f, 0.50f, 0.56f, 0.022f)
+        val low = listOf(NPeg(0.70f, 0.60f, 0.022f))
+        assertTrue(!LevelManager.hasOverlaps(level(slopes = listOf(slope), pegs = low)))
+        assertTrue("el inclinado baja por su línea hasta la clavija",
+            LevelManager.hasOverlaps(level(slopes = listOf(slope.copy(sway = NSway(0.15f, 240))), pegs = low)))
+
+        // Agujero en (0.5, 0.3): un tablón a su altura, a un lado, solo lo pisa si se mueve hacia él
+        val beside = NRect(0.70f, 0.29f, 0.10f, 0.022f)
+        assertTrue(!LevelManager.hasOverlaps(level(beside)))
+        assertTrue(LevelManager.hasOverlaps(level(beside.copy(sway = NSway(0.10f, 240)))))
+
+        // Dos tablones a distinta altura que solo coinciden en horizontal al moverse uno: pegados no valen
+        val under = NRect(0.52f, 0.524f, 0.20f, 0.022f)
+        assertTrue(!LevelManager.hasOverlaps(level(plank, under)))
+        assertTrue(LevelManager.hasOverlaps(level(plank.copy(sway = NSway(0.05f, 240)), under)))
     }
 }

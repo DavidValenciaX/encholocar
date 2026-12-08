@@ -292,4 +292,58 @@ class DifficultyTest {
         assertEquals("1 figura", Difficulty.summary(blocked).lines()[1])
         assertEquals("2 figuras", Difficulty.summary(blocked.copy(shapes = listOf(shape, shape.copy(u = 0.3f)))).lines()[1])
     }
+
+    // ---- Obstáculos móviles ----
+
+    @Test
+    fun `un tablon movil se mide lanzando en momentos distintos de su vaiven`() {
+        val open = Difficulty.measure(level())
+        val moving = level(planks = listOf(NRect(0.40f, 0.55f, 0.20f, 0.022f, NSway(travel = 0.20f, period = 240))))
+        val swaying = Difficulty.measure(moving)
+
+        assertEquals("la misma rejilla de tiros", open.shots, swaying.shots)
+        assertEquals("siempre da lo mismo", swaying, Difficulty.measure(moving))
+        assertTrue("el tablón estorba: ${swaying.wins} frente a ${open.wins}", swaying.wins < open.wins)
+
+        // Un tablón que en su sitio tapa la pared casi de lado a lado y al apartarse abre un hueco.
+        // Con un vaivén lento casi no se mueve mientras dura un tiro, así que medirlo debe
+        // parecerse a la media de medirlo parado en cada punto de su recorrido. Si todos los tiros
+        // salieran en el frame 0, saldría lo que con el tablón parado en su sitio: casi nada
+        val period = Difficulty.LAUNCH_WINDOW
+        val gate = level(planks = listOf(NRect(0.15f, 0.55f, 0.70f, 0.022f, NSway(travel = 0.25f, period = period))))
+        val world = World.of(gate, Difficulty.REF_W, Difficulty.REF_H)
+        val parked = (0 until 8).map { Difficulty.measure(world.at(it * period / 8)).wins }
+        val measured = Difficulty.measure(gate).wins
+        val message = "medido: $measured; parado en cada punto: $parked"
+        assertTrue("el caso distingue: $message", parked[0] < parked.average() * 0.3)
+        assertTrue(message, abs(measured - parked.average()) < parked.average() * 0.25)
+    }
+
+    @Test
+    fun `los tiros de la medida salen repartidos por todo el minuto, siempre en los mismos frames`() {
+        val frames = (0 until Difficulty.measure(level()).shots).map { Difficulty.launchFrame(it) }
+
+        assertEquals(frames, (0 until frames.size).map { Difficulty.launchFrame(it) })
+        assertTrue(frames.all { it in 0 until Difficulty.LAUNCH_WINDOW })
+        // Para cualquier periodo de vaivén, caen por igual en las cuatro partes del ciclo
+        for (period in LevelManager.MIN_SWAY_PERIOD..LevelManager.MAX_SWAY_PERIOD) {
+            val quarters = frames.groupingBy { it % period * 4 / period }.eachCount()
+            assertTrue("periodo $period: $quarters", (0..3).all { (quarters[it] ?: 0) in frames.size / 5..frames.size * 3 / 10 })
+        }
+        // Y sin compás: los tiros de una misma fuerza (uno de cada 21) no salen todos en el mismo punto
+        val sameForce = frames.filterIndexed { i, _ -> i % 21 == 0 }
+        for (period in listOf(185, 222, 259, 296)) {
+            assertTrue("periodo $period", sameForce.map { it % period * 4 / period }.toSet().size == 4)
+        }
+    }
+
+    @Test
+    fun `el resumen cuenta los obstaculos moviles`() {
+        val sway = NSway(0.08f, 240)
+        val one = level(planks = listOf(NRect(0.3f, 0.55f, 0.2f, 0.022f, sway), NRect(0.5f, 0.62f, 0.2f, 0.022f)))
+        assertEquals("2 tablones · 1 móvil", Difficulty.summary(one).lines()[1])
+
+        val two = one.copy(slopes = listOf(NSlope(0.3f, 0.45f, 0.45f, 0.49f, 0.022f, sway)))
+        assertEquals("2 tablones · 1 inclinado · 2 móviles", Difficulty.summary(two).lines()[1])
+    }
 }

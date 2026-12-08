@@ -285,6 +285,8 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, ass
     var gameState by remember { mutableStateOf(GameState.WAITING) }
 
     var ball by remember { mutableStateOf(Ball(Offset(500f, 1800f), Offset.Zero)) }
+    // Reloj del juego, en frames: mueve los obstáculos móviles, también entre tiro y tiro
+    var clock by remember { mutableIntStateOf(0) }
     var dragStart by remember { mutableStateOf(Offset.Zero) }
     var dragEnd by remember { mutableStateOf(Offset.Zero) }
     var attemptsLeft by remember { mutableIntStateOf(ATTEMPTS) }
@@ -357,6 +359,18 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, ass
         if (isVirginStage && error == null) bgStatus = "🌟 Fondo IA generado"
     }
 
+    // Entre tiro y tiro el reloj avanza solo, al ritmo de la física. Durante el tiro lo lleva la
+    // bola, para que los obstáculos se vean justo donde choca con ellos
+    val flying = gameState == GameState.MOVING
+    LaunchedEffect(world.moves, flying) {
+        if (world.moves && !flying) {
+            while (isActive) {
+                delay(16L)
+                clock++
+            }
+        }
+    }
+
     // Físicas (Game Loop simple)
     LaunchedEffect(gameState) {
         if (gameState == GameState.MOVING) {
@@ -369,6 +383,7 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, ass
                     sparks = sparks + Effects.burst(next.pos, Effects.BOUNCE_SPARKS, world.ballRadius * 0.25f, next.frames)
                 }
                 ball = next
+                clock = next.clock
                 trail = Effects.trail(trail, next.pos)
                 when (result) {
                     ShotResult.HOLED -> {
@@ -442,7 +457,7 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, ass
                     onDragEnd = {
                         if (gameState == GameState.AIMING) {
                             // Sling-shot (tirachinas)
-                            ball = Ball(dragStart, Physics.launchVelocity(world, dragStart, dragEnd))
+                            ball = Ball(dragStart, Physics.launchVelocity(world, dragStart, dragEnd), launchedAt = clock)
                             gameState = GameState.MOVING
                         }
                     }
@@ -460,7 +475,7 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, ass
             }
 
             // El agujero y los obstáculos los pinta el juego, exactamente donde choca la bola
-            drawLevel(world, brushes)
+            drawLevel(world.at(clock), brushes)
 
             // Ráfagas de viento, por detrás de la bola
             gustPhase?.let { phase -> Effects.gusts(level.wind, phase.value).forEach { drawGust(it, world.ballRadius * 0.6f) } }

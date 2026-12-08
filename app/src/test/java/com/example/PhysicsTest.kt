@@ -750,4 +750,119 @@ class PhysicsTest {
         assertTrue("se paró encima: y=${resting.pos.y}", resting.pos.y < 1000f)
         assertTrue("sin esperar al límite de tiempo", resting.frames < Physics.MAX_SHOT_FRAMES)
     }
+
+    // ---- Obstáculos móviles ----
+
+    private val movingPlank = Rect(400f, 1000f, 600f, 1040f)
+    /** Va y viene 300 px a cada lado en 200 frames: en el frame 50 está en un extremo, en el 150 en el otro. */
+    private val plankSway = Sway(Offset(300f, 0f), period = 200)
+    private fun movingPlankWorld() = world(obstacles = listOf(movingPlank)).copy(plankSways = listOf(plankSway))
+
+    @Test
+    fun `el vaiven va de un extremo al otro y vuelve, sin pasarse nunca del recorrido`() {
+        assertEquals(Offset.Zero, plankSway.offset(0))
+        assertEquals(300f, plankSway.offset(50).x, 0.01f)
+        assertEquals(0f, plankSway.offset(100).x, 0.01f)
+        assertEquals(-300f, plankSway.offset(150).x, 0.01f)
+        for (frame in 0..400) {
+            assertTrue(kotlin.math.abs(plankSway.offset(frame).x) <= 300.01f)
+            assertEquals("se repite cada periodo", plankSway.offset(frame).x, plankSway.offset(frame + 200).x, 0.01f)
+            assertEquals(plankSway.offset(frame) - plankSway.offset(frame - 1), plankSway.velocity(frame))
+        }
+        assertTrue("frena en los extremos", plankSway.velocity(50).getDistance() < plankSway.velocity(100).getDistance() / 10)
+        // La fase adelanta el ciclo: con un cuarto, empieza en el extremo
+        assertEquals(300f, plankSway.copy(phase = 0.25f).offset(0).x, 0.01f)
+        assertEquals("un reloj que lleva horas en marcha no pierde precisión",
+            plankSway.offset(37).x, plankSway.offset(37 + 200 * 100_000).x, 0.01f)
+    }
+
+    @Test
+    fun `la bola choca con el tablon movil donde esta en ese momento, no donde empezo`() {
+        val w = movingPlankWorld()
+        fun fall(x: Float, launchedAt: Int) = Physics.step(w, Ball(Offset(x, 960f), Offset(0f, 20f), launchedAt = launchedAt)).first
+
+        // Frame 50: el tablón está 300 px a la derecha, en x 700..900
+        assertEquals("por su sitio de partida ya no hay nada", 20.5f, fall(500f, 49).vel.y, 0.001f)
+        assertTrue("y rebota donde está ahora", fall(800f, 49).vel.y < 0f)
+        // Frame 200: ha vuelto
+        assertTrue(fall(500f, 199).vel.y < 0f)
+        assertEquals(20.5f, fall(800f, 199).vel.y, 0.001f)
+    }
+
+    @Test
+    fun `un tablon que se desliza bajo la bola no la arrastra`() {
+        // En el frame 200 el tablón pasa por su sitio a toda velocidad
+        val ball = Physics.step(movingPlankWorld(), Ball(Offset(500f, 960f), Offset(0f, 20f), launchedAt = 199)).first
+
+        assertTrue("rebota hacia arriba", ball.vel.y < 0f)
+        assertEquals("sin rozamiento: no se lleva nada de la velocidad del tablón", 0f, ball.vel.x, 0f)
+        assertEquals(1, ball.bounces)
+    }
+
+    @Test
+    fun `la punta de un tablon que viene hacia la bola la empuja`() {
+        // Bola quieta a la altura del tablón, junto a su punta derecha (x = 600)
+        val still = Ball(Offset(630f, 1020f), Offset.Zero)
+        val pushed = Physics.step(movingPlankWorld(), still).first
+        val parked = Physics.step(world(obstacles = listOf(movingPlank)), still).first
+
+        assertEquals("un tablón quieto solo la aparta", 0f, parked.vel.x, 0f)
+        val plankSpeed = plankSway.velocity(1).x
+        assertTrue("el móvil viene a $plankSpeed px/frame y la bola sale a ${pushed.vel.x}", pushed.vel.x > plankSpeed)
+        assertTrue("queda fuera del tablón", pushed.pos.x >= 600f + plankSway.offset(1).x + 30f - 0.01f)
+    }
+
+    @Test
+    fun `un inclinado movil se desliza a lo largo de si mismo y la bola lo encuentra donde esta`() {
+        val rest = Slope(Offset(300f, 1000f), Offset(500f, 1100f), 20f)
+        val along = (rest.b - rest.a) / (rest.b - rest.a).getDistance() * 200f
+        val w = world().copy(slopes = listOf(rest), slopeSways = listOf(Sway(along, period = 200)))
+        fun fall(launchedAt: Int) = Physics.step(w, Ball(Offset(650f, 1130f), Offset(0f, 20f), launchedAt = launchedAt)).first
+
+        // Frame 50: ha bajado 200 px por su propia línea y ahora pasa por debajo de la bola
+        val hit = fall(49)
+        assertTrue("rebota y se desvía hacia el lado bajo: ${hit.vel}", hit.vel.y < 20f && hit.vel.x > 0f)
+        assertEquals("en su sitio de partida no llega hasta ahí", Offset(0f, 20.5f), fall(199).vel)
+
+        val moved = w.at(50).slopes.single()
+        assertEquals(rest.a + along, moved.a)
+        assertEquals("sigue igual de largo e igual de inclinado", rest.b - rest.a, moved.b - moved.a)
+    }
+
+    @Test
+    fun `con un tablon movil el mismo tiro entra o no segun cuando se lance`() {
+        val plank = Rect(350f, 1000f, 650f, 1040f)
+        val w = world(hole = Offset(500f, 300f), obstacles = listOf(plank), start = Offset(500f, 1700f))
+            .copy(plankSways = listOf(Sway(Offset(400f, 0f), period = 400)))
+
+        assertEquals("recién salido de su sitio, tapa el tiro", ShotResult.FELL, Physics.simulate(w, Offset(0f, -45f)))
+        // Lanzado en el frame 85, la bola llega cuando el tablón está apartado del todo
+        val later = Physics.fly(w, Offset(0f, -45f), launchedAt = 85)
+        assertEquals(ShotResult.HOLED, later.result)
+        assertEquals(0, later.bounces)
+    }
+
+    @Test
+    fun `la bola recuerda cuando se lanzo y su reloj avanza con ella`() {
+        var ball = Ball(Offset(500f, 500f), Offset.Zero, launchedAt = 7)
+        repeat(3) { ball = Physics.step(world(), ball).first }
+
+        assertEquals(7, ball.launchedAt)
+        assertEquals(3, ball.frames)
+        assertEquals(10, ball.clock)
+    }
+
+    @Test
+    fun `lo que ve la fisica coincide con el mundo de ese frame`() {
+        // Un tiro contra el mundo móvil da lo mismo, paso a paso, que contra la foto fija de cada frame
+        val w = movingPlankWorld()
+        var moving = Ball(Offset(820f, 700f), Offset(-3f, 10f), launchedAt = 30)
+        repeat(60) {
+            val frozen = w.at(moving.clock + 1)
+            val expected = Physics.step(frozen, moving).first
+            moving = Physics.step(w, moving).first
+            assertEquals("frame ${moving.clock}", expected.pos, moving.pos)
+        }
+        assertTrue("y por el camino ha chocado con el tablón", moving.bounces > 0)
+    }
 }

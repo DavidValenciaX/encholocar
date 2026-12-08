@@ -296,6 +296,43 @@ class EncholocarAppTest {
     }
 
     @Test
+    fun `los obstaculos moviles se mueven solos entre tiro y tiro, y se puede seguir jugando`() {
+        val stage = LevelManager.FIRST_MOVING_PLANK_STAGE
+        // Ya calculado: la app no tiene que esperarlo
+        LevelManager.levelFor(stage)
+        launch(startStage = stage)
+        val world = rule.worldFor(stage)
+        assertTrue("el stage lleva un tablón móvil", world.plankSways.first() != null)
+        val view = (rule.onRoot().fetchSemanticsNode().root as ViewRootForTest).view
+        // La franja de pantalla por la que va y viene el tablón
+        val y = world.obstacles.first().center.y.roundToInt()
+        fun strip() = rule.runOnIdle { view.drawToBitmap() }.let { bitmap -> (0 until bitmap.width).map { bitmap.getPixel(it, y) } }
+
+        val before = strip()
+        rule.mainClock.advanceTimeBy(1_000)
+        assertTrue("sin tocar nada, el tablón ha cambiado de sitio", strip() != before)
+
+        rule.weakShot(world)
+        rule.waitForText("Intentos: 2")
+        val afterShot = strip()
+        rule.mainClock.advanceTimeBy(1_000)
+        assertTrue("tras el tiro sigue moviéndose", strip() != afterShot)
+    }
+
+    @Test
+    fun `en un stage sin obstaculos moviles el nivel se queda quieto`() {
+        launch()
+        val world = rule.worldFor(1)
+        assertFalse(world.moves)
+        val view = (rule.onRoot().fetchSemanticsNode().root as ViewRootForTest).view
+        val before = rule.runOnIdle { view.drawToBitmap() }
+
+        rule.mainClock.advanceTimeBy(1_000)
+
+        assertTrue(rule.runOnIdle { view.drawToBitmap() }.sameAs(before))
+    }
+
+    @Test
     fun `se puede empezar en otro stage y muestra el checkpoint que le toca`() {
         launch(startStage = 7)
 

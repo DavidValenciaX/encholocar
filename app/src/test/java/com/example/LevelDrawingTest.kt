@@ -235,4 +235,38 @@ class LevelDrawingTest {
         assertNull(some[Material.METAL])
         assertEquals(some.wood, some[Material.WOOD])
     }
+
+    @Test
+    fun `un obstaculo movil se pinta en el punto de su recorrido en el que esta`() {
+        val moving = World.of(LevelSpec(
+            stage = 30, holeU = 0.30f, holeV = 0.25f, holeR = 0.07f,
+            obstacles = listOf(NRect(0.25f, 0.60f, 0.20f, 0.03f, NSway(travel = 0.25f, period = 200))),
+            slopes = listOf(NSlope(0.50f, 0.40f, 0.60f, 0.44f, 0.03f, NSway(travel = 0.15f, period = 200))),
+        ), 540f, 960f)
+        fun renderAt(frame: Int): Bitmap {
+            val image = ImageBitmap(540, 960)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(540f, 960f)) {
+                drawRect(wall)
+                drawLevel(moving.at(frame), levelBrushes(AiBackground.Textures.NONE, moving.frame.width))
+            }
+            return image.asAndroidBitmap()
+        }
+        val restPlank = moving.obstacles.single().center
+        val restSlope = moving.slopes.single().let { (it.a + it.b) / 2f }
+        val plankReach = moving.plankSways.single()!!.reach
+        val slopeReach = moving.slopeSways.single()!!.reach
+
+        val atRest = renderAt(0)
+        assertTrue("tablón en su sitio", isPlainWood(atRest.at(restPlank)))
+        assertTrue("inclinado en su sitio", isPlainWood(atRest.at(restSlope)))
+        assertTrue(isWall(atRest.at(restPlank + plankReach)))
+
+        // Un cuarto de periodo después, cada uno está en el extremo de su recorrido
+        val away = renderAt(50)
+        assertTrue("el tablón se ha ido a la derecha", isPlainWood(away.at(restPlank + plankReach)))
+        assertTrue("y ha dejado libre su sitio", isWall(away.at(restPlank)))
+        assertTrue("el inclinado ha bajado por su línea", isPlainWood(away.at(restSlope + slopeReach)))
+        assertTrue(isWall(away.at(restSlope)))
+        assertTrue("sin subir ni bajar el tablón", plankReach.y == 0f && slopeReach.x > 0f && slopeReach.y > 0f)
+    }
 }

@@ -23,14 +23,45 @@ import kotlin.random.Random
  * mismo punto del dibujo, sea cual sea la pantalla.
  */
 
-/** Rectángulo en coordenadas normalizadas del marco. */
-data class NRect(val u: Float, val v: Float, val w: Float, val h: Float)
+/**
+ * Vaivén de un obstáculo móvil: se aparta hasta [travel] a cada lado de su sitio y tarda [period]
+ * frames en ir y volver. [phase], de 0 a 1, dice en qué punto del ciclo está en el frame 0.
+ */
+data class NSway(val travel: Float, val period: Int, val phase: Float = 0f)
+
+/**
+ * Rectángulo en coordenadas normalizadas del marco. Con [sway] es un tablón móvil: va y viene de
+ * lado a lado, y el recorrido ([NSway.travel]) se mide en fracción del ancho.
+ */
+data class NRect(val u: Float, val v: Float, val w: Float, val h: Float, val sway: NSway? = null) {
+    /** Todo el sitio que ocupa a lo largo de su recorrido: un tablón quieto más ancho. */
+    fun swept(): NRect = if (sway == null) this else NRect(u - sway.travel, v, w + 2 * sway.travel, h)
+}
 
 /**
  * Tablón inclinado: va de (u1, v1) a (u2, v2), con grosor [h] (fracción del alto) y las puntas
  * redondeadas.
  */
-data class NSlope(val u1: Float, val v1: Float, val u2: Float, val v2: Float, val h: Float)
+data class NSlope(
+    val u1: Float, val v1: Float, val u2: Float, val v2: Float, val h: Float,
+    /** Si lo lleva, el tablón va y viene a lo largo de su propia inclinación; el recorrido, en anchos de marco. */
+    val sway: NSway? = null,
+) {
+    /** Lo que se desplaza (u, v) al avanzar [distance] anchos de marco de la punta 1 hacia la 2. */
+    fun along(distance: Float): Pair<Float, Float> {
+        val dx = u2 - u1
+        val dy = (v2 - v1) / World.FRAME_ASPECT
+        val length = hypot(dx, dy)
+        return if (length == 0f) 0f to 0f else dx / length * distance to dy / length * distance * World.FRAME_ASPECT
+    }
+
+    /** Todo el sitio que ocupa a lo largo de su recorrido: un inclinado quieto más largo. */
+    fun swept(): NSlope {
+        if (sway == null) return this
+        val (du, dv) = along(sway.travel)
+        return NSlope(u1 - du, v1 - dv, u2 + du, v2 + dv, h)
+    }
+}
 
 /** Clavija redonda que sobresale de la pared. [r] es fracción del ancho, como el radio del agujero. */
 data class NPeg(val u: Float, val v: Float, val r: Float)
@@ -128,10 +159,12 @@ fun windLabel(wind: Float): String? {
 
 object LevelManager {
     /**
-     * Versión del algoritmo de niveles. Subirla si cambia [levelFor]: los fondos ya generados se
-     * pintaron para la disposición anterior y dejarían de coincidir (ver AiBackground).
+     * Versión del algoritmo de niveles. Subirla si cambia [levelFor]. Es también la semilla de las
+     * disposiciones, así que al subirla cambian todos los niveles. La 9 y la 10 se saltaron: con
+     * ellas el stage 1 no pedía entrar "sin tocar nada" o dos stages tempranos quedaban lejos de
+     * su dificultad objetivo.
      */
-    const val LAYOUT_VERSION = 8
+    const val LAYOUT_VERSION = 11
 
     /** Altura (v) del borde del mostrador; la bola sale de encima de él. */
     const val COUNTER_V = 0.70f
@@ -157,6 +190,29 @@ object LevelManager {
     const val FIRST_BUMPER_STAGE = 14
     const val FIRST_THIRD_BAR_STAGE = 16
     const val FIRST_PORTAL_STAGE = 18
+
+    /**
+     * Obstáculos móviles: primero los tablones horizontales, que van de lado a lado, y cuatro
+     * stages después los inclinados, que se deslizan siguiendo su inclinación. Cada novedad se
+     * enseña dos stages seguidos en la barra de arriba.
+     */
+    const val FIRST_MOVING_PLANK_STAGE = 23
+    const val FIRST_MOVING_SLOPE_STAGE = 27
+
+    /** Pasada la presentación, parte de las barras que se mueven. */
+    const val MOVING_SHARE = 0.35f
+
+    /** Lo que se aparta de su sitio un tablón móvil, a cada lado (u). */
+    const val MIN_PLANK_TRAVEL = 0.06f
+    const val MAX_PLANK_TRAVEL = 0.12f
+
+    /** Lo que se desliza un inclinado móvil, a cada lado, en anchos de marco. */
+    const val MIN_SLOPE_TRAVEL = 0.04f
+    const val MAX_SLOPE_TRAVEL = 0.08f
+
+    /** Frames que tarda un obstáculo móvil en ir y volver: de 3 a 5 segundos. */
+    const val MIN_SWAY_PERIOD = 180
+    const val MAX_SWAY_PERIOD = 300
 
     /**
      * Las figuras geométricas se estrenan una por mundo, en el orden de [ShapeKind]: la primera en
@@ -347,9 +403,12 @@ object LevelManager {
      *    de otro obstáculo (la bola se quedaría encajada entre los dos);
      *  - los dos aros de un portal casi juntos, o uno de ellos pisando un obstáculo;
      *  - cualquier elemento pisando el agujero o su aro pintado.
+     *
+     * Un obstáculo móvil cuenta por todo su recorrido ([NRect.swept], [NSlope.swept]): así no
+     * pisa ni encajona nada en ningún momento.
      */
     fun hasOverlaps(level: LevelSpec): Boolean {
-        val planks = level.obstacles
+        val planks = level.obstacles.map { it.swept() }
         for (i in planks.indices) for (j in i + 1 until planks.size) {
             val (a, b) = if (planks[i].v <= planks[j].v) planks[i] to planks[j] else planks[j] to planks[i]
             val horizontal = a.u < b.u + b.w && b.u < a.u + a.w
@@ -357,7 +416,7 @@ object LevelManager {
         }
 
         val flat = planks.map { listOf(capsule(it)) }
-        val shaped = (level.slopes.map(::capsule) + level.pegs.map(::capsule) + level.bumpers.map(::capsule))
+        val shaped = (level.slopes.map { capsule(it.swept()) } + level.pegs.map(::capsule) + level.bumpers.map(::capsule))
             .map { listOf(it) } + level.shapes.map(::body)
         for (i in shaped.indices) {
             if (flat.any { gap(shaped[i], it) < MIN_PASS_GAP }) return true
@@ -387,7 +446,9 @@ object LevelManager {
      * tablones desde el 2, inclinados desde el [FIRST_SLOPE_STAGE], clavijas desde el
      * [FIRST_PEG_STAGE], viento desde el [FIRST_WIND_STAGE], rebotadores desde el
      * [FIRST_BUMPER_STAGE], una tercera barra desde el [FIRST_THIRD_BAR_STAGE], portales desde
-     * el [FIRST_PORTAL_STAGE] y una figura geométrica nueva por mundo desde el [FIRST_SHAPE_STAGE].
+     * el [FIRST_PORTAL_STAGE], una figura geométrica nueva por mundo desde el [FIRST_SHAPE_STAGE],
+     * tablones móviles desde el [FIRST_MOVING_PLANK_STAGE] e inclinados móviles desde el
+     * [FIRST_MOVING_SLOPE_STAGE].
      *
      * Cómo de exigentes son lo decide [intensity], de 0 a 1: con más intensidad el agujero es más
      * pequeño, está más alto (más lejos) y más hacia un lado; las barras son más anchas y están
@@ -418,11 +479,25 @@ object LevelManager {
         val planks = mutableListOf<NRect>()
         val slopes = mutableListOf<NSlope>()
         for (i in 0 until bars) {
+            // La barra de arriba de los stages que presentan un obstáculo móvil es la novedad
+            val showsMovingPlank = i == 0 && introducesMovingPlank(stage)
+            val showsMovingSlope = i == 0 && introducesMovingSlope(stage)
             val inclined = when {
+                showsMovingPlank -> false
+                showsMovingSlope -> true
                 stage < FIRST_SLOPE_STAGE -> false
                 stage < FIRST_PEG_STAGE -> i == 0 // la novedad, bien a la vista: la barra de arriba
                 else -> rnd.nextFloat() < 0.4f
             }
+            val moving = when {
+                stage < FIRST_MOVING_PLANK_STAGE -> false
+                introducesMovingPlank(stage) || introducesMovingSlope(stage) -> i == 0
+                // Hasta que se presentan los inclinados móviles, solo se mueven los horizontales
+                stage < FIRST_MOVING_SLOPE_STAGE -> !inclined && rnd.nextFloat() < MOVING_SHARE
+                else -> rnd.nextFloat() < MOVING_SHARE
+            }
+            fun sway(travel: Float) =
+                if (!moving) null else NSway(travel, rnd.nextInt(MIN_SWAY_PERIOD, MAX_SWAY_PERIOD + 1), rnd.nextFloat())
             val v = top + i * row + range(0f, row - PLANK_H - 2 * MIN_PLANK_GAP)
             if (inclined) {
                 val half = (range(0.14f, 0.20f) + 0.06f * x) / 2
@@ -431,12 +506,22 @@ object LevelManager {
                 val angle = sign() * range(MIN_SLOPE_DEG, fit.coerceIn(MIN_SLOPE_DEG + 2f, 40f)) * PI.toFloat() / 180f
                 val du = cos(angle) * half
                 val dv = sin(angle) * half * World.FRAME_ASPECT
-                val cv = v + PLANK_H / 2
-                val cu = centerU(cv).coerceIn(SIDE_MARGIN + du, 1f - SIDE_MARGIN - du)
-                slopes += NSlope(cu - du, cv - dv, cu + du, cv + dv, PLANK_H)
+                // Lo que se desliza a cada lado, y cuánto es eso en horizontal y en vertical
+                val travel = if (moving) range(MIN_SLOPE_TRAVEL, MAX_SLOPE_TRAVEL) else 0f
+                val tu = cos(angle) * travel
+                val tv = abs(sin(angle)) * travel * World.FRAME_ASPECT
+                // Uno móvil se sale de su fila: se le hace sitio entre el agujero y el mostrador
+                val cv = if (!moving) v + PLANK_H / 2 else
+                    (v + PLANK_H / 2).coerceIn(holeV + 0.02f + abs(dv) + tv, COUNTER_V - 0.03f - abs(dv) - tv)
+                val cu = centerU(cv).coerceIn(SIDE_MARGIN + du + tu, 1f - SIDE_MARGIN - du - tu)
+                slopes += NSlope(cu - du, cv - dv, cu + du, cv + dv, PLANK_H, sway(travel))
             } else {
                 val w = range(0.20f, 0.28f) + 0.10f * x
-                planks += NRect((centerU(v) - w / 2).coerceIn(SIDE_MARGIN, 1f - SIDE_MARGIN - w), v, w, PLANK_H)
+                // Todo el recorrido queda lejos de los lados: al tablón más ancho se le acorta
+                val room = (1f - 2 * SIDE_MARGIN - w) / 2 - 0.001f
+                val travel = if (moving) minOf(range(MIN_PLANK_TRAVEL, MAX_PLANK_TRAVEL), room) else 0f
+                val u = (centerU(v) - w / 2).coerceIn(SIDE_MARGIN + travel, 1f - SIDE_MARGIN - w - travel)
+                planks += NRect(u, v, w, PLANK_H, sway(travel))
             }
         }
 
@@ -519,6 +604,12 @@ object LevelManager {
         if (stage < FIRST_SHAPE_STAGE) emptyList()
         else ShapeKind.entries.take((stage - FIRST_SHAPE_STAGE) / SHAPE_STAGE_STEP + 1)
 
+    /** ¿Es uno de los dos stages en los que se presentan los tablones móviles? */
+    fun introducesMovingPlank(stage: Int) = stage in FIRST_MOVING_PLANK_STAGE..FIRST_MOVING_PLANK_STAGE + 1
+
+    /** ¿Es uno de los dos stages en los que se presentan los inclinados móviles? */
+    fun introducesMovingSlope(stage: Int) = stage in FIRST_MOVING_SLOPE_STAGE..FIRST_MOVING_SLOPE_STAGE + 1
+
     /** ¿Es uno de los dos stages en los que se presenta una figura nueva? */
     fun introducesShape(stage: Int): Boolean =
         stage >= FIRST_SHAPE_STAGE && (stage - FIRST_SHAPE_STAGE) % SHAPE_STAGE_STEP < 2 &&
@@ -533,6 +624,19 @@ data class Slope(val a: Offset, val b: Offset, val radius: Float)
 
 /** Figura geométrica en píxeles: sus vértices, en orden. */
 data class Polygon(val points: List<Offset>)
+
+/**
+ * Vaivén de un obstáculo móvil en píxeles: se aparta hasta [reach] a cada lado de su sitio, con un
+ * movimiento suave (más lento en los extremos), y tarda [period] frames en ir y volver.
+ */
+data class Sway(val reach: Offset, val period: Int, val phase: Float = 0f) {
+    /** Cuánto está apartado de su sitio en el frame [frame]. */
+    fun offset(frame: Int): Offset =
+        reach * sin(2 * PI.toFloat() * (frame.mod(period).toFloat() / period + phase))
+
+    /** Lo que se mueve en el frame [frame], en px/frame. */
+    fun velocity(frame: Int): Offset = offset(frame) - offset(frame - 1)
+}
 
 /** Portal en píxeles: los centros de los dos aros y su radio. */
 data class Portal(val a: Offset, val b: Offset, val radius: Float)
@@ -559,7 +663,30 @@ data class World(
     val bumpers: List<Peg> = emptyList(),
     val portal: Portal? = null,
     val shapes: List<Polygon> = emptyList(),
+    /**
+     * Vaivén de cada tablón de [obstacles] y de cada inclinado de [slopes], en el mismo orden;
+     * null (o sin entrada) para los que están quietos. [obstacles] y [slopes] guardan el sitio
+     * alrededor del cual se mueven.
+     */
+    val plankSways: List<Sway?> = emptyList(),
+    val slopeSways: List<Sway?> = emptyList(),
 ) {
+    /** ¿Tiene algún obstáculo móvil? */
+    val moves: Boolean get() = plankSways.any { it != null } || slopeSways.any { it != null }
+
+    /**
+     * El mundo tal y como está en el frame [frame] del reloj del juego: cada obstáculo móvil en el
+     * punto de su recorrido que le toca, ya quieto. Es lo que se pinta y lo que ve la física.
+     */
+    fun at(frame: Int): World = if (!moves) this else copy(
+        obstacles = obstacles.mapIndexed { i, r -> plankSways.getOrNull(i)?.let { r.translate(it.offset(frame)) } ?: r },
+        slopes = slopes.mapIndexed { i, s ->
+            slopeSways.getOrNull(i)?.offset(frame)?.let { Slope(s.a + it, s.b + it, s.radius) } ?: s
+        },
+        plankSways = emptyList(),
+        slopeSways = emptyList(),
+    )
+
     companion object {
         const val FRAME_ASPECT = 9f / 16f
 
@@ -596,6 +723,15 @@ data class World(
                 bumpers = level.bumpers.map { Peg(at(it.u, it.v), it.r * frameW) },
                 portal = level.portal?.let { Portal(at(it.u1, it.v1), at(it.u2, it.v2), it.r * frameW) },
                 shapes = level.shapes.map { shape -> Polygon(shape.vertices().map { (u, v) -> at(u, v) }) },
+                plankSways = level.obstacles.map { p ->
+                    p.sway?.let { Sway(Offset(it.travel * frameW, 0f), it.period, it.phase) }
+                },
+                slopeSways = level.slopes.map { s ->
+                    s.sway?.let {
+                        val (du, dv) = s.along(it.travel)
+                        Sway(Offset(du * frameW, dv * frameH), it.period, it.phase)
+                    }
+                },
             )
         }
     }
@@ -608,6 +744,8 @@ enum class ShotResult { FLYING, HOLED, FELL }
  * la bola prácticamente parada. [bounces] son los choques con paredes y obstáculos (una bola que
  * rueda o se queda posada sobre uno cuenta un solo choque: [touching] dice que sigue en contacto),
  * [portalTrips] las veces que ha cruzado el portal e [inPortal] que sigue dentro de uno de sus aros.
+ * [launchedAt] es el frame del reloj del juego en el que salió el tiro: de él depende dónde estaba
+ * cada obstáculo móvil.
  */
 data class Ball(
     val pos: Offset,
@@ -618,7 +756,11 @@ data class Ball(
     val portalTrips: Int = 0,
     val inPortal: Boolean = false,
     val touching: Boolean = false,
-)
+    val launchedAt: Int = 0,
+) {
+    /** Frame del reloj del juego en el que está la bola. */
+    val clock: Int get() = launchedAt + frames
+}
 
 /** Cómo acabó un tiro completo: resultado, choques por el camino y frames que duró. */
 data class Flight(val result: ShotResult, val bounces: Int, val frames: Int)
@@ -706,13 +848,19 @@ object Physics {
      * saltos de un frame, así que al detectar el choque ya se ha hundido un poco y ha ganado una
      * velocidad que en realidad no llevaba al tocar. Sin la corrección cada bote devolvería esa
      * velocidad de más y una bola posada no llegaría a pararse nunca.
+     *
+     * [surface] es la velocidad del obstáculo si se mueve: el rebote se calcula respecto a él, así
+     * que la punta de un tablón que viene hacia la bola la empuja, y uno que se desliza a lo largo
+     * de su cara no la arrastra (no hay rozamiento).
      */
-    private fun bounceOff(pos: Offset, vel: Offset, center: Offset, minDist: Float, accel: Offset): Ball? {
+    private fun bounceOff(
+        pos: Offset, vel: Offset, center: Offset, minDist: Float, accel: Offset, surface: Offset = Offset.Zero,
+    ): Ball? {
         val d = pos - center
         val dist = d.getDistance()
         if (dist >= minDist) return null
         val n = if (dist > 0.0001f) d / dist else Offset(0f, -1f)
-        val into = -(vel.x * n.x + vel.y * n.y)       // velocidad hacia el obstáculo
+        val into = -((vel.x - surface.x) * n.x + (vel.y - surface.y) * n.y) // velocidad hacia el obstáculo
         if (into <= 0f) return Ball(center + n * minDist, vel) // ya se aleja
         val push = -(accel.x * n.x + accel.y * n.y)   // aceleración hacia el obstáculo
         val out = if (push <= 0f) -BOUNCE * into else {
@@ -765,19 +913,27 @@ object Physics {
         val wallHits = hits
         // Obstáculos: la bola rebota en la dirección del contacto. Un tablón horizontal es, igual
         // que uno inclinado, un segmento engordado con las puntas redondas
-        for (obs in world.obstacles) {
+        // Los móviles están donde les toca en este frame del reloj del juego
+        val time = ball.launchedAt + frames
+        for (i in world.obstacles.indices) {
+            val sway = world.plankSways.getOrNull(i)
+            val obs = if (sway == null) world.obstacles[i] else world.obstacles[i].translate(sway.offset(time))
             val radius = obs.height / 2
             val mid = (obs.left + obs.right) / 2
             val x = pos.x.coerceIn(minOf(obs.left + radius, mid), maxOf(obs.right - radius, mid))
-            bounceOff(pos, vel, Offset(x, (obs.top + obs.bottom) / 2), radius + r, accel)
+            bounceOff(pos, vel, Offset(x, (obs.top + obs.bottom) / 2), radius + r, accel, sway?.velocity(time) ?: Offset.Zero)
                 ?.let { if (it.vel != vel) hits++; pos = it.pos; vel = it.vel }
         }
         for (peg in world.pegs) {
             bounceOff(pos, vel, peg.center, peg.radius + r, accel)
                 ?.let { if (it.vel != vel) hits++; pos = it.pos; vel = it.vel }
         }
-        for (slope in world.slopes) {
-            bounceOff(pos, vel, closestOnSegment(slope.a, slope.b, pos), slope.radius + r, accel)
+        for (i in world.slopes.indices) {
+            val slope = world.slopes[i]
+            val sway = world.slopeSways.getOrNull(i)
+            val shift = sway?.offset(time) ?: Offset.Zero
+            bounceOff(pos, vel, closestOnSegment(slope.a + shift, slope.b + shift, pos), slope.radius + r, accel,
+                sway?.velocity(time) ?: Offset.Zero)
                 ?.let { if (it.vel != vel) hits++; pos = it.pos; vel = it.vel }
         }
         for (shape in world.shapes) {
@@ -813,12 +969,15 @@ object Physics {
 
         val still = if (vel.getDistance() < REST_SPEED * world.gravity) ball.stillFrames + 1 else 0
         val over = frames >= MAX_SHOT_FRAMES || still >= REST_FRAMES
-        return Ball(pos, vel, frames, still, bounces, trips, inPortal, touching = hits > 0 || bumped) to if (over) ShotResult.FELL else ShotResult.FLYING
+        return Ball(pos, vel, frames, still, bounces, trips, inPortal, touching = hits > 0 || bumped, ball.launchedAt) to if (over) ShotResult.FELL else ShotResult.FLYING
     }
 
-    /** Simula un lanzamiento completo desde la salida y dice cómo acabó. */
-    fun fly(world: World, launchVel: Offset, maxFrames: Int = MAX_SHOT_FRAMES): Flight {
-        var ball = Ball(world.start, launchVel)
+    /**
+     * Simula un lanzamiento completo desde la salida y dice cómo acabó. [launchedAt] es el frame
+     * del reloj del juego en el que sale: solo importa si hay obstáculos móviles.
+     */
+    fun fly(world: World, launchVel: Offset, maxFrames: Int = MAX_SHOT_FRAMES, launchedAt: Int = 0): Flight {
+        var ball = Ball(world.start, launchVel, launchedAt = launchedAt)
         repeat(maxFrames) {
             val (next, result) = step(world, ball)
             ball = next

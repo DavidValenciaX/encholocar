@@ -48,8 +48,8 @@ Todos viven en `app/src/test/java/com/example/`, un archivo por pieza de la apli
 | `Difficulty.kt` | `DifficultyTest` | Medida de la dificultad, curva objetivo, ritmo de los mundos, reto de cada nivel y que cada stage sigue su objetivo. |
 | `Stars.kt` | `StarsTest` | Estrellas de cada nivel, textos del reto y del mundo, total y racha de la partida. |
 | `Effects.kt` | `EffectsTest` | Chispas de celebración, estela de la bola, fuerza del indicador de viento y ráfagas. |
-| `Game.kt` → `World` | `WorldTest` | Colocación del marco 9:16 en cada pantalla y escala de la física. |
-| `Game.kt` → `Physics` | `PhysicsTest` | Gravedad, viento, rebotes en tablones, inclinados, clavijas y figuras geométricas, rebotadores, portales, cuenta de rebotes, bola parada, agujero, tirachinas, simulación. |
+| `Game.kt` → `World` | `WorldTest` | Colocación del marco 9:16 en cada pantalla, escala de la física y posición de los obstáculos móviles en cada frame. |
+| `Game.kt` → `Physics` | `PhysicsTest` | Gravedad, viento, rebotes en tablones, inclinados, clavijas y figuras geométricas, rebotadores, portales, obstáculos móviles, cuenta de rebotes, bola parada, agujero, tirachinas, simulación. |
 | Niveles completos | `LevelReachabilityTest` | Que todos los stages se pueden ganar en varias pantallas y que los tiros terminan. |
 | `BackgroundPrompts.kt` | `BackgroundPromptsTest` | Prompt del puesto vacío y de cada textura, temas sin personas ni animales, combinaciones sin repetir. |
 | `MainActivity.kt` → `SparkAnimation` | `SparkAnimationTest` (en `EncholocarAppTest.kt`) | Que las chispas siempre terminan apagándose. |
@@ -124,6 +124,15 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   física las trata como polígonos (`Polygon`). Se estrenan una por mundo desde
   `LevelManager.FIRST_SHAPE_STAGE`. Una figura con entrantes (cruz, estrella) necesita además
   comprobar que la bola no se queda encajada en sus rincones: no basta con añadirla a `ShapeKind`.
+- **Los obstáculos móviles van y vienen por una línea que ya ocupan.** Un tablón horizontal se
+  mueve de lado a lado y uno inclinado se desliza siguiendo su inclinación (`NSway` en `NRect` y
+  `NSlope`), así que su recorrido es un tablón quieto más grande (`swept()`), y eso es lo que
+  mira `hasOverlaps`. Dónde está cada uno lo dice el reloj del juego (`Ball.clock`,
+  `World.at(frame)`): la física y el dibujo usan el mismo frame. Como un tiro entra o no según
+  cuándo se lance, `Difficulty.measure` lanza cada tiro de la rejilla en un frame distinto
+  (`launchFrame`). Un movimiento nuevo (otra dirección, giros, otro tipo de elemento) necesita su
+  propia zona barrida en `hasOverlaps` y, si no es a lo largo de una cara, comprobar que no aplasta
+  la bola contra otro obstáculo o contra la pared.
 - **El viento se tiene que notar, y no puede sujetar la bola.** Va de `LevelManager.MIN_WIND` a
   `MAX_WIND` (fracción de la gravedad); el más fuerte desvía un tiro directo más de diámetro y
   medio de bola. Si subes `MAX_WIND`, sube también `MIN_SLOPE_DEG`: la tangente del inclinado más
