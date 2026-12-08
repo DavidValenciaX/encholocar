@@ -188,7 +188,7 @@ class MainActivity : ComponentActivity() {
     val devMode = devModeFor(BuildConfig.DEBUG, BuildConfig.DEV_MODE, devExtra)
     setContent {
       MyApplicationTheme {
-        EncholocarApp(startStage, devMode)
+        EncholocarApp(startStage, devMode, admin = BuildConfig.DEBUG)
       }
     }
   }
@@ -199,6 +199,9 @@ class MainActivity : ComponentActivity() {
  * liso, la dificultad medida del nivel y botones
  * para saltar de stage, y los intentos son infinitos.
  *
+ * [admin]: añade el botón que abre la pantalla de administración ([AdminScreen]), para repasar y
+ * regenerar los fondos y las texturas. Solo se activa en builds debug.
+ *
  * El nivel de cada stage se pide con [loadLevel], que no bloquea: mientras llega se sigue viendo
  * (y jugando) el stage anterior. [loadLevel] solo se sustituye en los tests.
  */
@@ -206,11 +209,21 @@ class MainActivity : ComponentActivity() {
 fun EncholocarApp(
     startStage: Int = 1,
     devMode: Boolean = false,
+    admin: Boolean = false,
     loadLevel: suspend (Int) -> LevelSpec = ::loadLevelInBackground,
 ) {
     // Stage pedido; el que se ve es el de `level`, que va detrás mientras se calcula el nuevo
     var targetStage by remember { mutableIntStateOf(startStage) }
     var level by remember { mutableStateOf(LevelManager.cached(startStage)) }
+    var adminOpen by remember { mutableStateOf(false) }
+    // Sube al salir de la administración si cambió algún fondo o textura: el juego los recarga
+    var assetsVersion by remember { mutableIntStateOf(0) }
+    var assetsChanged by remember { mutableStateOf(false) }
+    fun closeAdmin() {
+        adminOpen = false
+        if (assetsChanged) assetsVersion++
+        assetsChanged = false
+    }
 
     LaunchedEffect(targetStage) {
         level = LevelManager.cached(targetStage) ?: loadLevel(targetStage)
@@ -224,13 +237,30 @@ fun EncholocarApp(
             Text(preparingLabel(targetStage), color = Color.White, fontSize = 20.sp)
         }
     } else {
-        GameScreen(shown, targetStage, devMode) { targetStage = it.coerceAtLeast(1) }
+        GameScreen(shown, targetStage, devMode, assetsVersion) { targetStage = it.coerceAtLeast(1) }
+    }
+
+    if (admin) {
+        if (adminOpen) {
+            // Encima del juego, que sigue montado debajo para no perder la partida
+            AdminScreen(
+                startStage = targetStage,
+                loadLevel = loadLevel,
+                onClose = { closeAdmin() },
+                onPlay = { targetStage = it; closeAdmin() },
+                onAssetsChanged = { assetsChanged = true },
+            )
+        } else {
+            Box(Modifier.fillMaxSize().systemBarsPadding().padding(8.dp), contentAlignment = Alignment.TopEnd) {
+                TextButton(onClick = { adminOpen = true }) { Text(ADMIN_BUTTON, color = Color.White) }
+            }
+        }
     }
 }
 
 /** El juego en el nivel [level]. [targetStage] es el stage pedido con [goTo], si aún no ha llegado. */
 @Composable
-private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goTo: (Int) -> Unit) {
+private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, assetsVersion: Int, goTo: (Int) -> Unit) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     var screenW by remember { mutableFloatStateOf(1000f) }
@@ -289,7 +319,7 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
     // genera una sola vez. Solo depende del stage: reiniciar el mismo stage no lo repite.
     // Las texturas de los elementos se comparten entre stages: solo se generan las que falten.
     // En modo dev no se toca la caché ni se llama a ningún modelo: boceto del puesto y colores lisos.
-    LaunchedEffect(stage, devMode) {
+    LaunchedEffect(stage, devMode, assetsVersion) {
         background = null
         bgStatus = null
         devInfo = null

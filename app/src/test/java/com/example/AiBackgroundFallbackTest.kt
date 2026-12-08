@@ -526,6 +526,64 @@ class AiBackgroundFallbackTest {
     }
 
     @Test
+    fun `regenerar una textura pide solo esa y sustituye a la anterior`() {
+        sample = { MockResponse().setBody(Buffer().write(image(Color.YELLOW, 64, 64))) }
+        textures(1)
+        val calls = count("/v1/flux-3-image")
+        sample = { MockResponse().setBody(Buffer().write(image(Color.GREEN, 32, 32))) }
+
+        val fresh = runBlocking { AiBackground.regenerateTexture(context, Material.RUBBER, 1) }
+
+        assertEquals(32, fresh.width)
+        assertEquals("una sola petición", calls + 1, count("/v1/flux-3-image"))
+        assertEquals(BackgroundPrompts.texture(Material.RUBBER, 1), JSONObject(bodies("/v1/flux-3-image").last()).getString("prompt"))
+        val cached = cachedTextures(1)
+        assertEquals("la nueva queda guardada", 32, cached[Material.RUBBER]!!.width)
+        assertEquals("las demás no se tocan", 64, cached[Material.WOOD]!!.width)
+        assertEquals(setOf("wood_0.img", "rubber_0.img", "metal_0.img"), files("textures_"))
+    }
+
+    @Test
+    fun `si regenerar una textura falla se lanza el error y la anterior se conserva`() {
+        AiBackground.config = AiBackground.config.copy(bflKey = "")
+        gemini = { geminiImage(image(Color.YELLOW, 64, 64)) }
+        textures(1)
+        gemini = { json("""{"error": {"message": "sin cuota"}}""", code = 429) }
+
+        val error = runCatching { runBlocking { AiBackground.regenerateTexture(context, Material.WOOD, 1) } }.exceptionOrNull()
+
+        assertTrue("debe avisar del fallo: $error", error?.message.orEmpty().contains("sin cuota"))
+        assertEquals(64, cachedTextures(1)[Material.WOOD]!!.width)
+    }
+
+    @Test
+    fun `regenerar el fondo sustituye al anterior, y si falla lo conserva`() {
+        AiBackground.config = AiBackground.config.copy(bflKey = "")
+        gemini = { geminiImage(image(Color.GRAY, 90, 160)) }
+        generate()
+        gemini = { geminiImage(image(Color.GREEN, 45, 80)) }
+
+        assertEquals(45, generate().width)
+        assertEquals(45, cached()!!.width)
+
+        gemini = { json("""{"error": {"message": "sin cuota"}}""", code = 429) }
+        assertTrue(runCatching { generate() }.isFailure)
+        assertEquals("sigue el último fondo bueno", 45, cached()!!.width)
+    }
+
+    @Test
+    fun `sabe que stages tienen ya fondo, en orden`() {
+        AiBackground.config = AiBackground.config.copy(bflKey = "")
+        gemini = { geminiImage(image()) }
+        assertEquals(emptyList<Int>(), runBlocking { AiBackground.cachedStages(context) })
+
+        listOf(12, 3, 21).forEach { generate(LevelManager.levelFor(it)) }
+        textures(3)
+
+        assertEquals(listOf(3, 12, 21), runBlocking { AiBackground.cachedStages(context) })
+    }
+
+    @Test
     fun `las texturas en cache no vuelven a pedirse`() {
         textures(1)
         val calls = requests.size

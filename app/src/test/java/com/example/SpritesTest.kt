@@ -26,6 +26,15 @@ class SpritesTest {
     }
 
     @Test
+    fun `cada material tiene su nombre y dice que elementos pinta`() {
+        assertEquals(listOf("madera", "goma", "metal"), Material.entries.map { Sprites.label(it) })
+        assertTrue("Tablones" in Sprites.usage(Sprites.PLANK))
+        assertTrue("agujero" in Sprites.usage(Sprites.RING))
+        assertEquals("Rebotadores", Sprites.usage(Sprites.BUMPER))
+        assertEquals("Aros del portal", Sprites.usage(Sprites.HOOP))
+    }
+
+    @Test
     fun `cada material tiene su propio archivo`() {
         val names = Material.entries.map { Sprites.cacheName(it, 1) }
         assertEquals(Material.entries.size, names.toSet().size)

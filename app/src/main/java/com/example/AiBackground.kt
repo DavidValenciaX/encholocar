@@ -186,9 +186,17 @@ object AiBackground {
         return result.bytes
     }
 
+    /** Stages que ya tienen fondo guardado, de menor a mayor. No llama a ningún modelo. */
+    suspend fun cachedStages(context: Context): List<Int> = withContext(Dispatchers.IO) {
+        File(context.filesDir, CACHE_DIR).list().orEmpty()
+            .mapNotNull { it.removePrefix("stage_").removeSuffix(".img").toIntOrNull() }
+            .sorted()
+    }
+
     /**
      * Genera el fondo del stage (el puesto vacío con su mural), lo guarda en caché y lo devuelve.
-     * Si ningún modelo devuelve una imagen, lanza el último error.
+     * Si ningún modelo devuelve una imagen, lanza el último error. Sirve también para regenerar
+     * un fondo que ya existe: el anterior solo se sustituye cuando llega el nuevo.
      */
     suspend fun generate(context: Context, level: LevelSpec): ImageBitmap = withContext(Dispatchers.IO) {
         val stage = level.stage
@@ -217,10 +225,7 @@ object AiBackground {
      */
     suspend fun generateTextures(context: Context, stage: Int): Textures = withContext(Dispatchers.IO) {
         suspend fun texture(material: Material): ImageBitmap? = cachedTexture(context, material, stage) ?: try {
-            val name = Sprites.cacheName(material, stage)
-            val bytes = run(Job(BackgroundPrompts.texture(material, stage), sketch = null, square = true), "Textura $name")
-            textureFile(context, material, stage).apply { parentFile?.mkdirs() }.writeBytes(bytes)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap()
+            newTexture(context, material, stage)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -229,6 +234,22 @@ object AiBackground {
         }
         Textures(texture(Material.WOOD), texture(Material.RUBBER), texture(Material.METAL))
     }
+
+    /** Pide la textura a los modelos y la guarda, sustituyendo a la que hubiera. */
+    private suspend fun newTexture(context: Context, material: Material, stage: Int): ImageBitmap {
+        val name = Sprites.cacheName(material, stage)
+        val bytes = run(Job(BackgroundPrompts.texture(material, stage), sketch = null, square = true), "Textura $name")
+        textureFile(context, material, stage).apply { parentFile?.mkdirs() }.writeBytes(bytes)
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap()
+    }
+
+    /**
+     * Vuelve a generar la textura de [material] que usa el stage, aunque ya exista (pantalla de
+     * administración). Si ningún modelo devuelve una imagen lanza el último error y la textura
+     * anterior se conserva.
+     */
+    suspend fun regenerateTexture(context: Context, material: Material, stage: Int): ImageBitmap =
+        withContext(Dispatchers.IO) { newTexture(context, material, stage) }
 
     /** Ejecuta la petición y devuelve el cuerpo; lanza excepción con el error de la API si falla. */
     private fun call(request: Request, errorMessage: (JSONObject) -> String?): String =

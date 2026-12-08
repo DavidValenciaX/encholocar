@@ -53,6 +53,7 @@ Todos viven en `app/src/test/java/com/example/`, un archivo por pieza de la apli
 | Niveles completos | `LevelReachabilityTest` | Que todos los stages se pueden ganar en varias pantallas y que los tiros terminan. |
 | `BackgroundPrompts.kt` | `BackgroundPromptsTest` | Prompt del puesto vacío y de cada textura, temas sin personas ni animales, combinaciones sin repetir. |
 | `MainActivity.kt` → `SparkAnimation` | `SparkAnimationTest` (en `EncholocarAppTest.kt`) | Que las chispas siempre terminan apagándose. |
+| `AdminScreen.kt` | `AdminScreenTest` | Pantalla de administración: repaso de stages, generar y regenerar fondos y texturas, fallos, y su botón en el juego. |
 | `Sprites.kt` | `SpritesTest` | Material de cada elemento, textura que toca a cada stage, nombres de caché, sombra y escala del mosaico. |
 | `LevelDrawing.kt` | `LevelDrawingTest` | Que cada elemento se pinta justo donde lo tiene la física, con y sin texturas. |
 | `GenerationChain.kt` | `GenerationChainTest` | Orden de proveedores, reintentos y fallback, con proveedores falsos. |
@@ -134,6 +135,11 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   generan fondos ni texturas: muestran el boceto del puesto con los elementos en colores lisos, y
   los intentos son infinitos. Úsalo mientras cambias niveles o física; al terminar, sube
   `LAYOUT_VERSION` si toca.
+- **Administración.** En builds debug el juego lleva el botón «🛠️ Admin», que abre `AdminScreen`:
+  cada stage con su boceto, su fondo y sus texturas, y un botón para generar o regenerar cada
+  imagen. Regenerar llama al modelo (gasta cuota) solo cuando se pulsa, también en modo dev, y
+  la imagen anterior se conserva si la nueva falla. Una imagen nueva del juego (otro material,
+  otro tipo de asset) debe poder verse y regenerarse ahí.
 - **`levelFor` nunca en el hilo principal.** Calcular un nivel puede tardar segundos en un móvil
   y Android da la app por colgada. La interfaz usa `LevelManager.cached` (no calcula) y pide los
   niveles con `loadLevelInBackground`; mientras llega uno se sigue viendo el anterior.

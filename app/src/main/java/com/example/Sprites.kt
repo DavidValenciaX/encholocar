@@ -36,6 +36,20 @@ object Sprites {
         "${material.name.lowercase()}_${variant(material, stage)}.img"
 
     /** Qué material lleva cada tipo de elemento. */
+    /** Nombre del material en la pantalla de administración. */
+    fun label(material: Material) = when (material) {
+        Material.WOOD -> "madera"
+        Material.RUBBER -> "goma"
+        Material.METAL -> "metal"
+    }
+
+    /** Qué elementos del nivel se pintan con cada material. */
+    fun usage(material: Material) = when (material) {
+        Material.WOOD -> "Tablones, inclinados, clavijas, figuras y aro del agujero"
+        Material.RUBBER -> "Rebotadores"
+        Material.METAL -> "Aros del portal"
+    }
+
     val PLANK = Material.WOOD
     val PEG = Material.WOOD
     val SHAPE = Material.WOOD

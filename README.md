@@ -61,6 +61,13 @@ contador indica cuántos fallos llevas en el nivel.
 .\dev.ps1 ia       # reabre la app generando los fondos con IA (gasta saldo)
 ```
 
+### Administración de fondos y texturas
+
+En los builds debug hay un botón «🛠️ Admin» arriba a la derecha. Abre una pantalla para repasar
+cada stage (boceto, fondo generado, dificultad medida y prompts) y las texturas de sus elementos,
+y para generar o regenerar cada imagen por separado. Cada regeneración es una llamada al modelo de
+imagen; si falla, se conserva la imagen anterior.
+
 Para dejarlo fijo, cambia `DEV_MODE` en `.env` y vuelve a ejecutar `.\dev.ps1 run`.
 
 Otros comandos:
