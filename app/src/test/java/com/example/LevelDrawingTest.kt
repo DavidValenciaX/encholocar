@@ -1,0 +1,197 @@
+package com.example
+
+import android.graphics.Bitmap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * El juego pinta los elementos del nivel ([drawLevel]): se dibuja un nivel con uno de cada tipo
+ * sobre una "pared" azul y se mira el color de los píxeles donde la física dice que está cada cosa.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36])
+class LevelDrawingTest {
+    private val wall = Color(0xFF2040FF)
+    private val level = LevelSpec(
+        stage = 30, holeU = 0.30f, holeV = 0.25f, holeR = 0.07f,
+        obstacles = listOf(NRect(0.55f, 0.60f, 0.30f, 0.03f)),
+        slopes = listOf(NSlope(0.15f, 0.50f, 0.40f, 0.58f, 0.03f)),
+        pegs = listOf(NPeg(0.70f, 0.20f, 0.03f)),
+        bumpers = listOf(NBumper(0.75f, 0.40f, 0.04f)),
+        portal = NPortal(0.20f, 0.66f, 0.85f, 0.30f, 0.045f),
+        shapes = listOf(NShape(ShapeKind.PENTAGON, 0.50f, 0.42f, 0.06f, 0f)),
+    )
+    private val world = World.of(level, 540f, 960f)
+
+    private fun solid(color: Int, size: Int = 32): ImageBitmap =
+        Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }.asImageBitmap()
+
+    private fun render(textures: AiBackground.Textures = AiBackground.Textures.NONE): Bitmap {
+        val image = ImageBitmap(540, 960)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(540f, 960f)) {
+            drawRect(wall)
+            drawLevel(world, levelBrushes(textures, world.frame.width))
+        }
+        return image.asAndroidBitmap()
+    }
+
+    private fun Bitmap.at(p: Offset) = getPixel(p.x.toInt(), p.y.toInt())
+    private fun red(c: Int) = c shr 16 and 0xFF
+    private fun green(c: Int) = c shr 8 and 0xFF
+    private fun blue(c: Int) = c and 0xFF
+    private fun luma(c: Int) = 0.299f * red(c) + 0.587f * green(c) + 0.114f * blue(c)
+    private fun isWall(c: Int) = red(c) < 60 && green(c) in 40..90 && blue(c) > 220
+    /** Madera sin textura: tostada, con más rojo que verde y más verde que azul. */
+    private fun isPlainWood(c: Int) = red(c) > 150 && red(c) > green(c) && green(c) > blue(c) && blue(c) > 80
+
+    @Test
+    fun `el agujero es negro y lleva su aro rojo alrededor`() {
+        val image = render()
+
+        assertTrue("centro del agujero oscuro", luma(image.at(world.hole)) < 40f)
+        // A media altura del aro: entre el radio del agujero y HOLE_RING veces ese radio
+        val onRing = world.hole + Offset(0f, -world.holeRadius * (1f + LevelManager.HOLE_RING) / 2)
+        val ring = image.at(onRing)
+        assertTrue("aro rojo", red(ring) > 150 && red(ring) > green(ring) * 2 && red(ring) > blue(ring) * 2)
+        val outside = world.hole + Offset(0f, -world.holeRadius * LevelManager.HOLE_RING - 12f)
+        assertTrue("fuera del aro sigue la pared", isWall(image.at(outside)))
+    }
+
+    @Test
+    fun `cada obstaculo se pinta donde la fisica dice que esta`() {
+        val image = render()
+
+        assertTrue("tablón", isPlainWood(image.at(world.obstacles.single().center)))
+        val slope = world.slopes.single()
+        assertTrue("tablón inclinado", isPlainWood(image.at((slope.a + slope.b) / 2f)))
+        assertTrue("punta del inclinado", isPlainWood(image.at(slope.a)))
+        val shape = world.shapes.single()
+        val centroid = shape.points.reduce { a, b -> a + b } / shape.points.size.toFloat()
+        assertTrue("figura", isPlainWood(image.at(centroid)))
+        // La clavija lleva brillo por encima, pero sigue siendo madera clara y no pared
+        val peg = image.at(world.pegs.single().center + Offset(world.pegs.single().radius * 0.4f, 0f))
+        assertTrue("clavija", red(peg) > 120 && red(peg) > blue(peg))
+    }
+
+    @Test
+    fun `el rebotador es verde y los aros del portal azul y naranja, con la pared por dentro`() {
+        val image = render()
+
+        val bumper = world.bumpers.single()
+        val b = image.at(bumper.center + Offset(bumper.radius * 0.8f, 0f))
+        assertTrue("rebotador verde", green(b) > red(b) && green(b) > blue(b))
+
+        val portal = world.portal!!
+        val onA = image.at(portal.a + Offset(portal.radius * 0.85f, 0f))
+        val onB = image.at(portal.b + Offset(portal.radius * 0.85f, 0f))
+        assertTrue("aro azul", blue(onA) > red(onA) && blue(onA) > 150 && green(onA) > 90)
+        assertTrue("aro naranja", red(onB) > 180 && red(onB) > blue(onB) * 2)
+        assertTrue("por dentro del aro se ve la pared", isWall(image.at(portal.a)))
+        assertTrue(isWall(image.at(portal.b)))
+    }
+
+    @Test
+    fun `lo que no es un elemento sigue siendo fondo`() {
+        val image = render()
+
+        for (p in listOf(Offset(10f, 10f), Offset(530f, 950f), Offset(270f, 800f), Offset(270f, 60f))) {
+            assertTrue("$p", isWall(image.at(p)))
+        }
+    }
+
+    @Test
+    fun `cada elemento proyecta sombra abajo a la derecha, sobre la pared`() {
+        val image = render()
+        val plank = world.obstacles.single()
+        val shadow = Sprites.shadowOffset(world.ballRadius)
+
+        // Justo bajo el canto inferior del tablón, dentro de lo que desplaza la sombra
+        val below = image.at(Offset(plank.center.x, plank.bottom + shadow.y / 2))
+        assertTrue("más oscuro que la pared", luma(below) < luma(wall.toArgbInt()) - 10f)
+        assertTrue("pero no es el tablón", !isPlainWood(below))
+        // Por encima del tablón no hay sombra
+        assertTrue(isWall(image.at(Offset(plank.center.x, plank.top - shadow.y))))
+    }
+
+    private fun Color.toArgbInt() = (0xFF shl 24) or ((red * 255).toInt() shl 16) or ((green * 255).toInt() shl 8) or (blue * 255).toInt()
+
+    @Test
+    fun `con textura la madera se pinta con ella en todos los elementos de madera`() {
+        val magenta = 0xFFFF00FF.toInt()
+        val image = render(AiBackground.Textures(wood = solid(magenta)))
+
+        fun isMagenta(c: Int) = red(c) > 200 && blue(c) > 200 && green(c) < 60
+        assertTrue("tablón", isMagenta(image.at(world.obstacles.single().center)))
+        val slope = world.slopes.single()
+        assertTrue("tablón inclinado", isMagenta(image.at((slope.a + slope.b) / 2f)))
+        val shape = world.shapes.single()
+        assertTrue("figura", isMagenta(image.at(shape.points.reduce { a, b -> a + b } / shape.points.size.toFloat())))
+        // El agujero sigue negro y la pared intacta
+        assertTrue(luma(image.at(world.hole)) < 40f)
+        assertTrue(isWall(image.at(Offset(270f, 800f))))
+    }
+
+    @Test
+    fun `la goma y el metal se funden con el color del juego - el rebotador sigue verde y los aros con su color`() {
+        val gray = 0xFFB0B0B0.toInt()
+        val image = render(AiBackground.Textures(wood = solid(0xFF806040.toInt()), rubber = solid(gray), metal = solid(gray)))
+
+        val bumper = world.bumpers.single()
+        val b = image.at(bumper.center + Offset(bumper.radius * 0.8f, 0f))
+        assertTrue("rebotador verde", green(b) > red(b) && green(b) > blue(b))
+        val portal = world.portal!!
+        val onA = image.at(portal.a + Offset(portal.radius * 0.85f, 0f))
+        val onB = image.at(portal.b + Offset(portal.radius * 0.85f, 0f))
+        assertTrue("aro azul", blue(onA) > red(onA) && blue(onA) > green(onA))
+        assertTrue("aro naranja", red(onB) > green(onB) && green(onB) > blue(onB))
+        // El aro del agujero sigue rojo aunque lleve la veta de la madera
+        val ring = image.at(world.hole + Offset(0f, -world.holeRadius * (1f + LevelManager.HOLE_RING) / 2))
+        assertTrue("aro rojo", red(ring) > green(ring) * 2 && red(ring) > blue(ring) * 2)
+    }
+
+    @Test
+    fun `un nivel sin obstaculos solo pinta el agujero`() {
+        val empty = World.of(level.copy(obstacles = emptyList(), slopes = emptyList(), pegs = emptyList(),
+            bumpers = emptyList(), portal = null, shapes = emptyList()), 540f, 960f)
+        val image = ImageBitmap(540, 960)
+        CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(540f, 960f)) {
+            drawRect(wall)
+            drawLevel(empty, levelBrushes(AiBackground.Textures.NONE, empty.frame.width))
+        }
+        val bitmap = image.asAndroidBitmap()
+
+        assertTrue(luma(bitmap.at(empty.hole)) < 40f)
+        assertTrue("donde estaba el tablón hay pared", isWall(bitmap.at(world.obstacles.single().center)))
+        assertTrue(isWall(bitmap.at(world.bumpers.single().center)))
+    }
+
+    @Test
+    fun `solo hay pincel para los materiales que tienen textura`() {
+        val none = levelBrushes(AiBackground.Textures.NONE, 540f)
+        Material.entries.forEach { assertNull("$it", none[it]) }
+
+        val some = levelBrushes(AiBackground.Textures(wood = solid(0xFF806040.toInt())), 540f)
+        assertNotNull(some[Material.WOOD])
+        assertNull(some[Material.RUBBER])
+        assertNull(some[Material.METAL])
+        assertEquals(some.wood, some[Material.WOOD])
+    }
+}

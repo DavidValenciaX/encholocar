@@ -20,7 +20,7 @@ No hace falta Android Studio: el proyecto se compila con el Gradle Wrapper inclu
    sdk.dir=C:/Users/<usuario>/AppData/Local/Android/Sdk
    ```
 
-2. Copia `.env.example` a `.env` y rellena las claves de los modelos que vayas a usar para los fondos, que se prueban en este orden: `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` (FLUX.2 klein en Cloudflare Workers AI, el más barato), `BFL_API_KEY` (FLUX 3) y `GEMINI_API_KEY`. Los que no tengan clave se saltan.
+2. Copia `.env.example` a `.env` y rellena las claves de los modelos que vayas a usar para los fondos, que se prueban en este orden: `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` (FLUX.2 klein 4B en Cloudflare Workers AI, el más barato), `BFL_API_KEY` (FLUX 3) y `GEMINI_API_KEY`. Los que no tengan clave se saltan. La IA solo pinta el puesto vacío de cada nivel y una textura por material (madera, goma, metal); el agujero y los obstáculos los dibuja el juego con esas texturas, justo donde los tiene la física.
 3. Acepta las licencias, instala la imagen del emulador y crea el AVD:
 
    ```powershell
@@ -51,8 +51,8 @@ No hace falta Android Studio: el proyecto se compila con el Gradle Wrapper inclu
 ### Modo dev: niveles sin generar imágenes
 
 Con `DEV_MODE=true` en `.env` (es el valor por defecto de `.env.example`), los builds debug no
-llaman a ningún modelo de imagen ni gastan saldo. Cada nivel se ve con su boceto, que es lo que se
-enviaría a los modelos, y abajo aparecen la dificultad medida del nivel y dos botones para saltar
+llaman a ningún modelo de imagen ni gastan saldo. Cada nivel se ve con el boceto del puesto y los elementos
+en colores lisos, y abajo aparecen la dificultad medida del nivel y dos botones para saltar
 de stage sin tener que ganarlo. Los intentos son infinitos: fallar no termina la partida, y un
 contador indica cuántos fallos llevas en el nivel.
 

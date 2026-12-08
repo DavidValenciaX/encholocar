@@ -731,14 +731,12 @@ class EncholocarAppBackgroundTest {
     @get:Rule val snapshots = SnapshotNotificationsRule()
     @get:Rule val rule = createComposeRule()
     private val server = MockWebServer()
-    private val calls = AtomicInteger()
+    // Peticiones a los modelos: fondos de stage y texturas de materiales, por separado
+    private val scenes = AtomicInteger()
+    private val textures = AtomicInteger()
 
-    private fun backgroundFor(level: LevelSpec): String {
-        val bmp = Bitmap.createBitmap(180, 320, Bitmap.Config.ARGB_8888)
-        Canvas(bmp).apply {
-            drawColor(Color.GRAY)
-            drawCircle(level.holeU * 180, level.holeV * 320, level.holeR * 180, Paint().apply { color = Color.BLACK })
-        }
+    private fun anyImage(): String {
+        val bmp = Bitmap.createBitmap(90, 160, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GRAY) }
         val png = ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
         return Base64.getEncoder().encodeToString(png)
     }
@@ -747,12 +745,10 @@ class EncholocarAppBackgroundTest {
     fun setUp() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                calls.incrementAndGet()
-                // El stage va en el prompt a través de su ambientación; aquí basta con el nivel 1 o 2
-                val stage = if (BackgroundPrompts.themeFor(2).mural in request.body.readUtf8()) 2 else 1
+                if ("Seamless tileable texture" in request.body.readUtf8()) textures.incrementAndGet() else scenes.incrementAndGet()
                 return MockResponse().setHeader("Content-Type", "application/json").setBody(
                     """{"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", """ +
-                        """"data": "${backgroundFor(LevelManager.levelFor(stage))}"}}]}}]}"""
+                        """"data": "${anyImage()}"}}]}}]}"""
                 )
             }
         }
@@ -775,7 +771,8 @@ class EncholocarAppBackgroundTest {
         rule.waitForText("🌟 Fondo IA generado")
 
         rule.onNodeWithText("⚠️", substring = true).assertDoesNotExist()
-        assertEquals("una sola generación por stage", 1, calls.get())
+        assertEquals("una sola generación por stage", 1, scenes.get())
+        assertEquals("una textura por material", Material.entries.size, textures.get())
     }
 
     @Test
@@ -788,7 +785,8 @@ class EncholocarAppBackgroundTest {
         rule.onNodeWithText("Reiniciar desde Stage 1").performClick()
         rule.waitForText("Intentos: 3")
 
-        assertEquals(1, calls.get())
+        assertEquals(1, scenes.get())
+        assertEquals(Material.entries.size, textures.get())
     }
 
     @Test
@@ -803,10 +801,12 @@ class EncholocarAppBackgroundTest {
         rule.waitForText("Stage: 2")
         rule.waitForText("🌟 Fondo IA generado")
 
-        assertEquals(2, calls.get())
+        assertEquals(2, scenes.get())
+        // El stage 2 es otro tipo de puesto: estrena madera, pero la goma y el metal ya estaban
+        assertEquals(Material.entries.size + 1, textures.get())
         val context: Context = ApplicationProvider.getApplicationContext()
-        val cached = context.filesDir.walkTopDown().filter { it.name.startsWith("stage_") }.map { it.name }.toSet()
-        assertEquals(setOf("stage_1.img", "stage_2.img"), cached)
+        val cached = context.filesDir.walkTopDown().filter { it.isFile }.map { it.name }.toSet()
+        assertEquals(setOf("stage_1.img", "stage_2.img", "wood_0.img", "wood_1.img", "rubber_0.img", "metal_0.img"), cached)
     }
 
     @Test
@@ -818,9 +818,9 @@ class EncholocarAppBackgroundTest {
         rule.waitForText(Difficulty.summary(LevelManager.levelFor(2)))
         rule.mainClock.advanceTimeBy(2_000)
 
-        assertEquals("ninguna petición a los modelos", 0, calls.get())
+        assertEquals("ninguna petición a los modelos", 0, scenes.get() + textures.get())
         val context: Context = ApplicationProvider.getApplicationContext()
-        assertTrue("nada en caché", context.filesDir.walkTopDown().none { it.name.startsWith("stage_") })
+        assertTrue("nada en caché", context.filesDir.walkTopDown().none { it.name.endsWith(".img") })
         rule.onNodeWithText("🌟", substring = true).assertDoesNotExist()
     }
 
@@ -829,14 +829,15 @@ class EncholocarAppBackgroundTest {
         // Primero se genera el fondo del stage 1 de forma normal...
         val context: Context = ApplicationProvider.getApplicationContext()
         kotlinx.coroutines.runBlocking { AiBackground.generate(context, LevelManager.levelFor(1)) }
-        assertEquals(1, calls.get())
+        assertEquals(1, scenes.get())
 
         // ...y en modo dev se sigue viendo el boceto, no ese fondo
         rule.setContent { MyApplicationTheme { EncholocarApp(devMode = true) } }
         rule.waitForText(DEV_MODE_STATUS)
         rule.onNodeWithText("Nivel 1 (ya descubierto)").assertDoesNotExist()
         assertFalse(ShadowToast.showedToast("Nivel 1 (ya descubierto)"))
-        assertEquals(1, calls.get())
+        assertEquals(1, scenes.get())
+        assertEquals("ni se generan texturas", 0, textures.get())
     }
 }
 

@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -57,7 +56,7 @@ const val CHECKPOINT_INTERVAL = 5
 /** Stage de checkpoint al que se vuelve tras un game over: 1, 6, 11, ... */
 fun checkpointFor(stage: Int) = ((stage - 1) / CHECKPOINT_INTERVAL) * CHECKPOINT_INTERVAL + 1
 
-const val DEV_MODE_STATUS = "🛠️ Modo dev: boceto del nivel, sin IA"
+const val DEV_MODE_STATUS = "🛠️ Modo dev: boceto del puesto, sin IA"
 
 /**
  * ¿Arranca la app en modo dev? En modo dev no se genera ninguna imagen: cada nivel se ve con su
@@ -132,12 +131,6 @@ private fun DrawScope.drawGust(gust: Gust, width: Float) {
     drawPath(path, color = GUST_COLOR.copy(alpha = gust.alpha.coerceIn(0f, 1f)))
 }
 
-/** Contorno cerrado de una figura geométrica, para pintarla. */
-private fun polygonPath(polygon: Polygon) = Path().apply {
-    polygon.points.forEachIndexed { i, p -> if (i == 0) moveTo(p.x, p.y) else lineTo(p.x, p.y) }
-    close()
-}
-
 /** Intentos por nivel. En modo dev no se gastan. */
 const val ATTEMPTS = 3
 
@@ -179,7 +172,8 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * [devMode]: no genera fondos; muestra el boceto de cada nivel, su dificultad medida y botones
+ * [devMode]: no genera fondos ni texturas; muestra el boceto del puesto con los elementos en color
+ * liso, la dificultad medida del nivel y botones
  * para saltar de stage, y los intentos son infinitos.
  *
  * El nivel de cada stage se pide con [loadLevel], que no bloquea: mientras llega se sigue viendo
@@ -243,6 +237,9 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
     // Solo se enseña en modo dev, donde fallar no gasta intentos: tiros fallados en este nivel
     var misses by remember { mutableIntStateOf(0) }
     var background by remember { mutableStateOf<ImageBitmap?>(null) }
+    // Texturas de los elementos; mientras no llegan (o en modo dev) se pintan en color liso
+    var textures by remember { mutableStateOf(AiBackground.Textures.NONE) }
+    val brushes = remember(textures, world.frame.width) { levelBrushes(textures, world.frame.width) }
     var bgStatus by remember { mutableStateOf<String?>(null) }
     // Un stage es "virgen" si nadie le ha generado fondo todavía
     var isVirginStage by remember { mutableStateOf(false) }
@@ -265,36 +262,45 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
     }
 
     // Fondo IA: si ya existe se reutiliza (stage descubierto); si no, el stage es virgen y se
-    // genera con Gemini una sola vez. Solo depende del stage: reiniciar el mismo stage no lo repite.
-    // En modo dev no se toca la caché ni se llama a ningún modelo: el fondo es el boceto del nivel.
+    // genera una sola vez. Solo depende del stage: reiniciar el mismo stage no lo repite.
+    // Las texturas de los elementos se comparten entre stages: solo se generan las que falten.
+    // En modo dev no se toca la caché ni se llama a ningún modelo: boceto del puesto y colores lisos.
     LaunchedEffect(stage, devMode) {
         background = null
         bgStatus = null
         devInfo = null
         if (devMode) {
             isVirginStage = false
-            background = AiBackground.sketch(level)
+            textures = AiBackground.Textures.NONE
+            background = AiBackground.sketch()
             bgStatus = DEV_MODE_STATUS
             devInfo = withContext(Dispatchers.Default) { Difficulty.summary(level) }
             return@LaunchedEffect
         }
         background = AiBackground.loadCached(context, stage)
+        textures = AiBackground.loadCachedTextures(context, stage)
         isVirginStage = background == null
         if (!isVirginStage) {
             toast(context, "Nivel $stage (ya descubierto)", Toast.LENGTH_SHORT)
-            return@LaunchedEffect
+        } else {
+            toast(context, "🌟 ¡Nivel $stage VIRGEN! Generando fondo con IA...")
+            bgStatus = "🌟 Nivel Virgen - Fondo IA Generándose..."
         }
-        toast(context, "🌟 ¡Nivel $stage VIRGEN! Generando fondo con IA...")
-        bgStatus = "🌟 Nivel Virgen - Fondo IA Generándose..."
-        try {
-            background = AiBackground.generate(context, level)
-            bgStatus = "🌟 Fondo IA generado"
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e("Encholocar", "Error generando el fondo del stage $stage", e)
-            bgStatus = "⚠️ Error al generar fondo: ${e.message}"
+        var error: String? = null
+        if (isVirginStage) {
+            try {
+                background = AiBackground.generate(context, level)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e("Encholocar", "Error generando el fondo del stage $stage", e)
+                error = "⚠️ Error al generar fondo: ${e.message}"
+                bgStatus = error
+            }
         }
+        // Si falta alguna textura se genera ahora; la que falle se queda en color liso
+        if (!textures.complete) textures = AiBackground.generateTextures(context, stage)
+        if (isVirginStage && error == null) bgStatus = "🌟 Fondo IA generado"
     }
 
     // Físicas (Game Loop simple)
@@ -395,8 +401,7 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
                 )
             }
         ) {
-            // Fondo IA en el marco 9:16 del nivel (cubre la pantalla, recortando lo que sobre):
-            // así el agujero pintado en la imagen coincide con world.hole
+            // Fondo en el marco 9:16 del nivel (cubre la pantalla, recortando lo que sobre)
             val frame = world.frame
             background?.let { img ->
                 drawImage(
@@ -406,56 +411,8 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, goT
                 )
             }
 
-            if (background != null) {
-                // El agujero y los obstáculos ya están en la imagen: solo se marca dónde choca la bola
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.6f), radius = world.holeRadius, center = world.hole,
-                    style = Stroke(width = 4f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 14f)))
-                )
-                world.obstacles.forEach {
-                    drawRect(color = Color.White.copy(alpha = 0.35f), topLeft = it.topLeft, size = it.size,
-                        style = Stroke(width = 3f))
-                }
-                world.slopes.forEach {
-                    drawLine(color = Color.White.copy(alpha = 0.25f), start = it.a, end = it.b,
-                        strokeWidth = it.radius * 2, cap = StrokeCap.Round)
-                }
-                world.pegs.forEach {
-                    drawCircle(color = Color.White.copy(alpha = 0.35f), radius = it.radius, center = it.center,
-                        style = Stroke(width = 3f))
-                }
-                world.shapes.forEach {
-                    drawPath(polygonPath(it), color = Color.White.copy(alpha = 0.35f), style = Stroke(width = 3f))
-                }
-                world.bumpers.forEach {
-                    drawCircle(color = Color(0xFF7CFC9A).copy(alpha = 0.6f), radius = it.radius, center = it.center,
-                        style = Stroke(width = 5f))
-                }
-                world.portal?.let {
-                    drawCircle(color = Color(0xFF6FB6FF).copy(alpha = 0.7f), radius = it.radius, center = it.a, style = Stroke(width = 5f))
-                    drawCircle(color = Color(0xFFFFB25C).copy(alpha = 0.7f), radius = it.radius, center = it.b, style = Stroke(width = 5f))
-                }
-            } else {
-                drawCircle(color = Color.Black, radius = world.holeRadius, center = world.hole)
-                drawCircle(color = Color.Gray, radius = world.holeRadius, center = world.hole, style = Stroke(width = 4f))
-                world.obstacles.forEach {
-                    drawRect(color = Color(0xFFE74C3C), topLeft = it.topLeft, size = it.size)
-                }
-                world.slopes.forEach {
-                    drawLine(color = Color(0xFFE74C3C), start = it.a, end = it.b,
-                        strokeWidth = it.radius * 2, cap = StrokeCap.Round)
-                }
-                world.pegs.forEach { drawCircle(color = Color(0xFFE74C3C), radius = it.radius, center = it.center) }
-                world.shapes.forEach { drawPath(polygonPath(it), color = Color(0xFFE74C3C)) }
-                world.bumpers.forEach {
-                    drawCircle(color = Color(0xFF2E9E4F), radius = it.radius, center = it.center)
-                    drawCircle(color = Color(0xFF7CFC9A), radius = it.radius * 0.6f, center = it.center, style = Stroke(width = 4f))
-                }
-                world.portal?.let {
-                    drawCircle(color = Color(0xFF2F7FE0), radius = it.radius * 0.85f, center = it.a, style = Stroke(width = it.radius * 0.3f))
-                    drawCircle(color = Color(0xFFF08A1C), radius = it.radius * 0.85f, center = it.b, style = Stroke(width = it.radius * 0.3f))
-                }
-            }
+            // El agujero y los obstáculos los pinta el juego, exactamente donde choca la bola
+            drawLevel(world, brushes)
 
             // Ráfagas de viento, por detrás de la bola
             gustPhase?.let { phase -> Effects.gusts(level.wind, phase.value).forEach { drawGust(it, world.ballRadius * 0.6f) } }

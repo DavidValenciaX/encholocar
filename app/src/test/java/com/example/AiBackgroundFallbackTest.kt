@@ -3,9 +3,7 @@ package com.example
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
@@ -14,10 +12,10 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
-import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -33,10 +31,10 @@ import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
- * Pruebas de extremo a extremo de [AiBackground.generate] contra un servidor HTTP falso que hace
- * de FLUX 3 y de Gemini. Ejecutan el código real (peticiones, sondeo de FLUX, decodificación,
- * comprobación del agujero y caché) y provocan los fallos que no se pueden forzar con las APIs
- * de verdad: errores HTTP, tareas fallidas e imágenes con el agujero fuera de sitio.
+ * Pruebas de extremo a extremo de [AiBackground] contra un servidor HTTP falso que hace de
+ * Cloudflare, de FLUX 3 y de Gemini. Ejecutan el código real (peticiones, sondeo de FLUX,
+ * decodificación y caché) para el fondo de un stage y para las texturas de los materiales, y
+ * provocan los fallos que no se pueden forzar con las APIs de verdad.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE) // BitmapFactory y Canvas reales
@@ -47,23 +45,13 @@ class AiBackgroundFallbackTest {
     private val server = MockWebServer()
     private val requests = CopyOnWriteArrayList<RecordedRequest>()
 
-    // Comportamiento del servidor falso; cada test cambia lo que necesita
-    private var fluxSubmit: () -> MockResponse = { json("""{"id": "t1", "polling_url": "${server.url("/poll")}"}""") }
+    // Comportamiento del servidor falso; cada test cambia lo que necesita. Reciben el cuerpo de la petición
+    private var fluxSubmit: (String) -> MockResponse = { json("""{"id": "t1", "polling_url": "${server.url("/poll")}"}""") }
     private val fluxPolls = ArrayDeque<String>()
-    private val fluxImages = ArrayDeque<ByteArray>()
-    private var gemini: () -> MockResponse = { geminiImage(goodImage()) }
-    private var cloudflare: () -> MockResponse = { cloudflareImage(goodImage()) }
-    private val cloudflarePath = "/cf/acct_test/ai/run/@cf/black-forest-labs/flux-2-klein-9b"
-
-    private fun cloudflareImage(png: ByteArray) = json(
-        """{"result": {"image": "${Base64.getEncoder().encodeToString(png)}"}, "success": true, "errors": [], "messages": []}"""
-    )
-
-    /** Cloudflare va el primero de la cadena, pero solo en los tests que lo activan. */
-    private fun enableCloudflare(account: String = "acct_test") {
-        AiBackground.config = AiBackground.config.copy(cloudflareAccount = account, cloudflareToken = "cf_test")
-    }
-    private var sample: () -> MockResponse = { MockResponse().setBody(Buffer().write(fluxImages.removeFirst())) }
+    private var sample: () -> MockResponse = { MockResponse().setBody(Buffer().write(image())) }
+    private var gemini: (String) -> MockResponse = { geminiImage(image()) }
+    private var cloudflare: (String) -> MockResponse = { cloudflareImage(image()) }
+    private val cloudflarePath = "/cf/acct_test/ai/run/@cf/black-forest-labs/flux-2-klein-4b"
 
     private fun json(body: String, code: Int = 200) =
         MockResponse().setResponseCode(code).setHeader("Content-Type", "application/json").setBody(body)
@@ -73,21 +61,19 @@ class AiBackgroundFallbackTest {
             """"${Base64.getEncoder().encodeToString(png)}"}}]}}]}"""
     )
 
-    /** Imagen 9:16 gris con un disco negro del tamaño del agujero, desplazado [du] en horizontal. */
-    private fun image(du: Float): ByteArray {
-        val w = 180
-        val h = 320
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bmp)
-        canvas.drawColor(Color.GRAY)
-        canvas.drawCircle((level.holeU + du) * w, level.holeV * h, level.holeR * w, Paint().apply { color = Color.BLACK })
+    private fun cloudflareImage(png: ByteArray) = json(
+        """{"result": {"image": "${Base64.getEncoder().encodeToString(png)}"}, "success": true, "errors": [], "messages": []}"""
+    )
+
+    /** Una imagen cualquiera: en el fondo ya no hay nada del nivel que comprobar. */
+    private fun image(color: Int = Color.GRAY, w: Int = 180, h: Int = 320): ByteArray {
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
         return ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
     }
 
-    private fun goodImage() = image(0f)
-    private fun misplacedImage() = image(-0.3f)
-
     private fun count(path: String) = requests.count { it.path == path }
+    private fun body(request: RecordedRequest) = request.body.clone().readString(Charsets.ISO_8859_1)
+    private fun bodies(path: String) = requests.filter { it.path == path }.map { body(it) }
 
     @Before
     fun setUp() {
@@ -95,11 +81,11 @@ class AiBackgroundFallbackTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request
                 return when (request.path) {
-                    "/v1/flux-3-image" -> fluxSubmit()
-                    "/poll" -> json(fluxPolls.removeFirstOrNull() ?: """{"status": "Pending"}""")
+                    "/v1/flux-3-image" -> fluxSubmit(body(request))
+                    "/poll" -> json(fluxPolls.removeFirstOrNull() ?: ready())
                     "/sample" -> sample()
-                    "/gemini" -> gemini()
-                    cloudflarePath -> cloudflare()
+                    "/gemini" -> gemini(body(request))
+                    cloudflarePath -> cloudflare(body(request))
                     else -> MockResponse().setResponseCode(404)
                 }
             }
@@ -125,15 +111,35 @@ class AiBackgroundFallbackTest {
         server.shutdown()
     }
 
+    /** Cloudflare va el primero de la cadena, pero solo en los tests que lo activan. */
+    private fun enableCloudflare(account: String = "acct_test") {
+        AiBackground.config = AiBackground.config.copy(cloudflareAccount = account, cloudflareToken = "cf_test")
+    }
+
     private fun ready() = """{"status": "Ready", "result": {"sample": "${server.url("/sample")}"}}"""
 
-    private fun generate() = runBlocking { AiBackground.generate(context, level) }
-    private fun cached() = runBlocking { AiBackground.loadCached(context, level.stage) }
+    private fun generate(spec: LevelSpec = level) = runBlocking { AiBackground.generate(context, spec) }
+    private fun cached(stage: Int = level.stage) = runBlocking { AiBackground.loadCached(context, stage) }
+    private fun textures(stage: Int) = runBlocking { AiBackground.generateTextures(context, stage) }
+    private fun cachedTextures(stage: Int) = runBlocking { AiBackground.loadCachedTextures(context, stage) }
+    private fun files(prefix: String) =
+        context.filesDir.walkTopDown().filter { it.isFile && it.parentFile!!.name.startsWith(prefix) }.map { it.name }.toSet()
+
+    /** El PNG que viaja dentro de un cuerpo (multipart o base64 ya decodificado). */
+    private fun pngInside(body: ByteArray): Bitmap {
+        val signature = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())
+        val start = (0..body.size - 4).first { i -> signature.indices.all { body[i + it] == signature[it] } }
+        return BitmapFactory.decodeByteArray(body, start, body.size - start)
+    }
+
+    private fun field(body: String, name: String) =
+        body.substringAfter("name=\"$name\"").substringAfter("\r\n\r\n").substringBefore("\r\n")
+
+    // ---- Fondo del stage: FLUX 3 y Gemini ----
 
     @Test
-    fun `FLUX 3 funciona - envia boceto y cajas, sondea hasta Ready y no llama a Gemini`() {
+    fun `FLUX 3 funciona - envia el boceto y el prompt del fondo, sondea hasta Ready y no llama a Gemini`() {
         fluxPolls += listOf("""{"status": "Pending"}""", """{"status": "Generating"}""", ready())
-        fluxImages += goodImage()
 
         assertNotNull(generate())
 
@@ -144,16 +150,16 @@ class AiBackgroundFallbackTest {
 
         val submit = requests.first { it.path == "/v1/flux-3-image" }
         assertEquals("bfl_test", submit.getHeader("x-key"))
-        val body = JSONObject(submit.body.readUtf8())
+        val body = JSONObject(body(submit))
         assertEquals("9:16", body.getString("aspect_ratio"))
         assertEquals("el boceto va como imagen de referencia", 1, body.getJSONArray("images").length())
-        assertEquals(BackgroundPrompts.flux(level), body.getString("prompt"))
+        assertEquals(BackgroundPrompts.scene(level.stage), body.getString("prompt"))
         assertNull("la clave no debe enviarse a la URL de la imagen",
             requests.first { it.path == "/sample" }.getHeader("x-key"))
     }
 
     @Test
-    fun `si FLUX 3 responde con error HTTP se usa Gemini`() {
+    fun `si FLUX 3 responde con error HTTP se usa Gemini, con el mismo prompt y boceto`() {
         fluxSubmit = { json("""{"detail": "Insufficient credits"}""", code = 402) }
 
         assertNotNull(generate())
@@ -162,19 +168,21 @@ class AiBackgroundFallbackTest {
         assertEquals(1, count("/gemini"))
         assertNotNull(cached())
 
-        val body = JSONObject(requests.first { it.path == "/gemini" }.body.readUtf8())
+        val request = requests.first { it.path == "/gemini" }
+        assertEquals("gemini_test", request.getHeader("x-goog-api-key"))
+        val body = JSONObject(body(request))
         val parts = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
-        assertTrue("Gemini recibe el boceto", parts.getJSONObject(0).has("inlineData"))
-        assertEquals(BackgroundPrompts.gemini(level), parts.getJSONObject(1).getString("text"))
+        assertEquals("image/png", parts.getJSONObject(0).getJSONObject("inlineData").getString("mimeType"))
+        assertEquals(BackgroundPrompts.scene(level.stage), parts.getJSONObject(1).getString("text"))
+        assertEquals("9:16", body.getJSONObject("generationConfig").getJSONObject("imageConfig").getString("aspectRatio"))
     }
 
     @Test
     fun `si la tarea de FLUX 3 falla durante el sondeo se usa Gemini`() {
-        fluxPolls += listOf("""{"status": "Pending"}""", """{"status": "Error", "details": {"reason": "x"}}""")
+        fluxPolls += listOf("""{"status": "Pending"}""", """{"status": "Error", "details": "boom"}""")
 
         assertNotNull(generate())
 
-        assertEquals(1, count("/v1/flux-3-image"))
         assertEquals(1, count("/gemini"))
     }
 
@@ -188,88 +196,84 @@ class AiBackgroundFallbackTest {
     }
 
     @Test
-    fun `si FLUX 3 pone el agujero fuera de sitio reintenta una vez y luego usa Gemini`() {
-        fluxPolls += listOf(ready(), ready())
-        fluxImages += listOf(misplacedImage(), misplacedImage())
+    fun `cualquier imagen vale - ya no se comprueba nada del nivel ni se reintenta`() {
+        // Antes se medía si el agujero pintado caía en su sitio y se repetía la generación
+        sample = { MockResponse().setBody(Buffer().write(image(Color.WHITE))) }
 
         assertNotNull(generate())
 
-        assertEquals("2 intentos de FLUX 3", 2, count("/v1/flux-3-image"))
-        assertEquals(1, count("/gemini"))
-    }
-
-    @Test
-    fun `si el segundo intento de FLUX 3 acierta no se llama a Gemini`() {
-        fluxPolls += listOf(ready(), ready())
-        fluxImages += listOf(misplacedImage(), goodImage())
-
-        assertNotNull(generate())
-
-        assertEquals(2, count("/v1/flux-3-image"))
+        assertEquals(1, count("/v1/flux-3-image"))
         assertEquals(0, count("/gemini"))
     }
 
     @Test
     fun `si FLUX 3 y Gemini fallan se lanza el error y no se guarda nada en cache`() {
-        fluxSubmit = { json("""{"detail": "Rate limit"}""", code = 429) }
-        gemini = { json("""{"error": {"message": "API key not valid"}}""", code = 401) }
+        fluxSubmit = { json("""{"detail": "Insufficient credits"}""", code = 402) }
+        gemini = { json("""{"error": {"message": "quota exceeded"}}""", code = 429) }
 
         try {
             generate()
-            fail("debía lanzar excepción")
+            fail("debía fallar")
         } catch (e: IllegalStateException) {
-            assertTrue(e.message, e.message!!.contains("HTTP 401") && e.message!!.contains("API key not valid"))
+            assertEquals("HTTP 429: quota exceeded", e.message)
         }
         assertNull(cached())
     }
 
     @Test
     fun `sin clave de BFL se usa Gemini directamente`() {
-        AiBackground.config = AiBackground.config.copy(bflKey = GenerationChain.KEY_PLACEHOLDER)
-
-        assertNotNull(generate())
-
+        for (key in listOf("", GenerationChain.KEY_PLACEHOLDER)) {
+            AiBackground.config = AiBackground.config.copy(bflKey = key)
+            assertNotNull(generate())
+        }
         assertEquals(0, count("/v1/flux-3-image"))
-        assertEquals(1, count("/gemini"))
+        assertEquals(2, count("/gemini"))
+    }
+
+    @Test
+    fun `sin ninguna clave el error lo dice`() {
+        AiBackground.config = AiBackground.config.copy(bflKey = "", geminiKey = "")
+        try {
+            generate()
+            fail("debía fallar")
+        } catch (e: IllegalStateException) {
+            assertEquals("No hay ninguna API key configurada en .env", e.message)
+        }
+        assertTrue(requests.isEmpty())
     }
 
     @Test
     fun `si FLUX 3 no termina a tiempo se usa Gemini`() {
-        // El servidor responde "Pending" indefinidamente
-        AiBackground.config = AiBackground.config.copy(pollIntervalMs = 5, pollTimeoutMs = 60)
+        AiBackground.config = AiBackground.config.copy(pollTimeoutMs = 40)
+        repeat(200) { fluxPolls += """{"status": "Pending"}""" }
 
         assertNotNull(generate())
 
-        assertTrue("debe haber sondeado varias veces antes de rendirse", count("/poll") > 1)
+        assertEquals(1, count("/gemini"))
+        assertTrue("debe dejar de sondear al agotar el tiempo", count("/poll") < 200)
+    }
+
+    @Test
+    fun `si FLUX 3 devuelve una imagen corrupta se usa Gemini`() {
+        sample = { MockResponse().setBody("esto no es una imagen") }
+
+        assertNotNull(generate())
+
         assertEquals(1, count("/v1/flux-3-image"))
         assertEquals(1, count("/gemini"))
     }
 
     @Test
-    fun `si FLUX 3 devuelve una imagen corrupta se usa Gemini`() {
-        fluxPolls += ready()
-        fluxImages += "esto no es una imagen".toByteArray()
-
-        assertNotNull(generate())
-
-        assertEquals("una imagen ilegible no se reintenta", 1, count("/v1/flux-3-image"))
-        assertEquals(1, count("/gemini"))
-    }
-
-    @Test
     fun `si la descarga de la imagen de FLUX 3 falla se usa Gemini`() {
-        fluxPolls += ready()
         sample = { MockResponse().setResponseCode(500) }
 
         assertNotNull(generate())
 
-        assertEquals(1, count("/sample"))
         assertEquals(1, count("/gemini"))
     }
 
     @Test
     fun `si el servidor de FLUX 3 es inalcanzable se usa Gemini`() {
-        // Puerto cerrado: la conexión se rechaza
         AiBackground.config = AiBackground.config.copy(bflUrl = "http://127.0.0.1:1/v1")
 
         assertNotNull(generate())
@@ -279,49 +283,22 @@ class AiBackgroundFallbackTest {
 
     @Test
     fun `si Gemini responde sin imagen el error lo explica`() {
-        fluxSubmit = { json("""{"detail": "down"}""", code = 500) }
-        gemini = { json("""{"candidates": [{"content": {"parts": [{"text": "No puedo generar esa imagen"}]}}]}""") }
+        AiBackground.config = AiBackground.config.copy(bflKey = "")
+        gemini = { json("""{"candidates": [{"content": {"parts": [{"text": "no puedo"}]}}]}""") }
 
         try {
             generate()
-            fail("debía lanzar excepción")
+            fail("debía fallar")
         } catch (e: IllegalStateException) {
-            assertTrue(e.message, e.message!!.contains("no trae imagen"))
+            assertTrue(e.message!!.startsWith("La respuesta no trae imagen"))
         }
         assertNull(cached())
-    }
-
-    @Test
-    fun `si Gemini es el unico modelo y pone el agujero fuera de sitio se usa igualmente su imagen`() {
-        fluxSubmit = { json("""{"detail": "down"}""", code = 500) }
-        gemini = { geminiImage(misplacedImage()) }
-
-        assertNotNull("mejor un fondo imperfecto que ninguno", generate())
-
-        assertEquals(1, count("/gemini"))
-        assertNotNull(cached())
-    }
-
-    @Test
-    fun `entre dos imagenes imperfectas se guarda la que mas se acerca`() {
-        // FLUX: agujero muy desplazado dos veces. Gemini: desplazado solo un poco (parcialmente oscuro)
-        fluxPolls += listOf(ready(), ready())
-        fluxImages += listOf(image(-0.3f), image(-0.3f))
-        val nearMiss = image(level.holeR * 0.9f)
-        gemini = { geminiImage(nearMiss) }
-
-        generate()
-
-        val saved = java.io.File(context.filesDir, "").walkTopDown().first { it.name == "stage_${level.stage}.img" }
-        assertTrue("debe guardarse la imagen de Gemini", saved.readBytes().contentEquals(nearMiss))
     }
 
     @Test
     fun `el atajo de depuracion salta los primeros modelos de la cadena`() {
         enableCloudflare()
         AiBackground.debugSkipProviders = 1 // salta Cloudflare
-        fluxPolls += ready()
-        fluxImages += goodImage()
         assertNotNull(generate())
         assertEquals(0, count(cloudflarePath))
         assertEquals(1, count("/v1/flux-3-image"))
@@ -334,221 +311,88 @@ class AiBackgroundFallbackTest {
         assertEquals(1, count("/gemini"))
     }
 
-    @Test
-    fun `Gemini recibe su clave y el formato vertical`() {
-        AiBackground.debugSkipProviders = 1
+    // ---- El boceto: el puesto vacío ----
 
+    /** Color del boceto en (u, v). */
+    private fun Bitmap.at(u: Float, v: Float) = getPixel((u * width).toInt(), (v * height).toInt())
+
+    @Test
+    fun `el boceto enviado es un PNG 9 a 16 del puesto vacio - toldo, pared y mostrador`() {
         generate()
 
-        val request = requests.first { it.path == "/gemini" }
-        assertEquals("gemini_test", request.getHeader("x-goog-api-key"))
-        val config = JSONObject(request.body.readUtf8()).getJSONObject("generationConfig")
-        assertEquals("9:16", config.getJSONObject("imageConfig").getString("aspectRatio"))
-        assertEquals("IMAGE", config.getJSONArray("responseModalities").getString(0))
+        val b64 = JSONObject(bodies("/v1/flux-3-image").single()).getJSONArray("images").getString(0)
+        val sketch = pngInside(Base64.getDecoder().decode(b64))
+        assertEquals(576, sketch.width)
+        assertEquals(1024, sketch.height)
+
+        val wall = sketch.at(0.5f, 0.4f)
+        val counter = sketch.at(0.5f, 0.9f)
+        assertTrue("la pared y el mostrador se distinguen", wall != counter)
+        assertTrue("el toldo es distinto de la pared", sketch.at(0.03f, 0.05f) != wall)
+        // En la pared no hay nada del nivel: ni el agujero ni los tablones
+        assertEquals("donde va el agujero solo hay pared", wall, sketch.at(level.holeU, level.holeV))
+        level.obstacles.forEach { assertEquals("donde va un tablón solo hay pared", wall, sketch.at(it.u + it.w / 2, it.v + it.h / 2)) }
+        assertEquals("el mostrador empieza en COUNTER_V", counter, sketch.at(0.5f, LevelManager.COUNTER_V + 0.02f))
+        assertEquals(wall, sketch.at(0.5f, LevelManager.COUNTER_V - 0.02f))
     }
 
     @Test
-    fun `el boceto enviado es un PNG 9 a 16 con el agujero y los tablones del nivel`() {
-        fluxPolls += ready()
-        fluxImages += goodImage()
+    fun `el boceto es el mismo para cualquier nivel`() {
+        generate(LevelManager.levelFor(4))
+        generate(LevelManager.levelFor(21))
 
-        generate()
-
-        val body = JSONObject(requests.first { it.path == "/v1/flux-3-image" }.body.readUtf8())
-        val png = Base64.getDecoder().decode(body.getJSONArray("images").getString(0))
-        val sketch = BitmapFactory.decodeByteArray(png, 0, png.size)
-        assertNotNull(sketch)
-        assertEquals(World.FRAME_ASPECT, sketch.width.toFloat() / sketch.height, 0.001f)
-
-        fun pixel(u: Float, v: Float) = sketch.getPixel((u * sketch.width).toInt(), (v * sketch.height).toInt())
-        fun luma(c: Int) = 0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)
-
-        assertTrue("el centro del agujero es negro", luma(pixel(level.holeU, level.holeV)) < 20f)
-        // Justo fuera del agujero está el aro rojo
-        val ring = pixel(level.holeU + level.holeR * 1.25f, level.holeV)
-        assertTrue("aro rojo alrededor", Color.red(ring) > 150 && Color.green(ring) < 100)
-        // El propio boceto pasa la comprobación del agujero
-        val pixels = IntArray(sketch.width * sketch.height)
-        sketch.getPixels(pixels, 0, sketch.width, 0, 0, sketch.width, sketch.height)
-        assertEquals(1f, HoleCheck.darkFraction(pixels, sketch.width, sketch.height, level), 0f)
-
-        // Cada tablón está pintado en claro, y la pared de al lado es más oscura
-        assertEquals(2, level.obstacles.size)
-        level.obstacles.forEach { o ->
-            val plank = pixel(o.u + o.w / 2, o.v + o.h / 2)
-            assertTrue("tablón claro", luma(plank) > 150f)
-        }
-        assertTrue("pared", luma(pixel(0.10f, 0.20f)) < 120f)
-        assertTrue("mostrador", luma(pixel(0.5f, 0.9f)) < 100f)
+        val sketches = bodies("/v1/flux-3-image").map { JSONObject(it).getJSONArray("images").getString(0) }
+        assertEquals(2, sketches.size)
+        assertEquals(sketches[0], sketches[1])
     }
 
     @Test
-    fun `las filas de cajas del prompt de FLUX son JSON valido`() {
-        for (stage in listOf(1, 4, 30)) {
-            val spec = LevelManager.levelFor(stage)
-            val prompt = BackgroundPrompts.flux(spec)
-            val rows = JSONArray(prompt.substring(prompt.indexOf(" [{") + 1))
-            val elements = BackgroundPrompts.elementsFor(spec)
-            assertEquals(elements.size, rows.length())
-            for (i in elements.indices) {
-                val row = rows.getJSONObject(i)
-                assertEquals(elements[i].id, row.getString("id"))
-                assertEquals("ref_image_0", row.getString("from"))
-                assertEquals(elements[i].desc, row.getString("desc"))
-                for (key in listOf("src_bbox", "tgt_bbox")) {
-                    val box = row.getJSONArray(key)
-                    assertEquals(elements[i].box, (0 until box.length()).map { box.getInt(it) })
-                }
-            }
-        }
+    fun `el boceto del modo dev es el puesto vacio, sin llamar a ninguna API ni guardar nada`() {
+        val sketch = AiBackground.sketch().asAndroidBitmap()
+
+        assertEquals("9:16", 9f / 16f, sketch.width.toFloat() / sketch.height, 0.001f)
+        assertEquals("pared despejada", sketch.at(0.5f, 0.4f), sketch.at(level.holeU, level.holeV))
+        assertTrue(sketch.at(0.5f, 0.4f) != sketch.at(0.5f, 0.9f))
+        assertTrue(requests.isEmpty())
+        assertNull(cached())
     }
+
+    // ---- Caché de fondos ----
 
     @Test
     fun `no hay fondo en cache hasta que se genera, y cada stage tiene el suyo`() {
         assertNull(cached())
-        fluxPolls += ready()
-        fluxImages += goodImage()
 
         generate()
 
         assertNotNull(cached())
-        assertNull("otro stage sigue sin fondo", runBlocking { AiBackground.loadCached(context, level.stage + 1) })
+        assertNull("otro stage sigue sin fondo", cached(level.stage + 1))
+        assertEquals(setOf("stage_${level.stage}.img"), files("backgrounds_"))
     }
 
     @Test
     fun `el fondo en cache se devuelve sin llamar a ninguna API`() {
-        fluxPolls += ready()
-        fluxImages += goodImage()
         generate()
-        val before = requests.size
+        val calls = requests.size
 
-        val bitmap = cached()
+        val bitmap = cached()!!.asAndroidBitmap()
 
-        assertNotNull(bitmap)
-        assertEquals(180, bitmap!!.width)
+        assertEquals(calls, requests.size)
+        assertEquals(180, bitmap.width)
         assertEquals(320, bitmap.height)
-        assertEquals("leer la caché no hace peticiones", before, requests.size)
-    }
-
-    /** Nivel hecho a mano con un tablón, un tablón inclinado y una clavija. */
-    private val shaped = LevelSpec(
-        stage = 77, holeU = 0.3f, holeV = 0.25f, holeR = 0.06f,
-        obstacles = listOf(NRect(0.5f, 0.62f, 0.25f, 0.022f)),
-        slopes = listOf(NSlope(0.30f, 0.45f, 0.50f, 0.52f, 0.022f)),
-        pegs = listOf(NPeg(0.65f, 0.3f, 0.022f)),
-    )
-
-    private fun luma(c: Int) = 0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)
-
-    /** Comprueba que el boceto tiene pintado, en claro sobre la pared oscura, cada obstáculo del nivel. */
-    private fun assertSketchShows(sketch: Bitmap, level: LevelSpec) {
-        fun pixel(u: Float, v: Float) = sketch.getPixel((u * sketch.width).toInt(), (v * sketch.height).toInt())
-        assertEquals(World.FRAME_ASPECT, sketch.width.toFloat() / sketch.height, 0.001f)
-        assertTrue("el centro del agujero es negro", luma(pixel(level.holeU, level.holeV)) < 20f)
-
-        level.obstacles.forEach { assertTrue("tablón claro", luma(pixel(it.u + it.w / 2, it.v + it.h / 2)) > 150f) }
-        level.slopes.forEach { s ->
-            // A lo largo de todo el tablón, de punta a punta
-            for (t in listOf(0f, 0.25f, 0.5f, 0.75f, 1f)) {
-                assertTrue("tablón inclinado claro en $t", luma(pixel(s.u1 + (s.u2 - s.u1) * t, s.v1 + (s.v2 - s.v1) * t)) > 150f)
-            }
-            // Está inclinado de verdad: a la altura de una punta, bajo la otra hay pared
-            assertTrue("pared junto al tablón inclinado", luma(pixel(s.u2, s.v1)) < 120f && luma(pixel(s.u1, s.v2)) < 120f)
-        }
-        level.pegs.forEach { p ->
-            assertTrue("clavija clara", luma(pixel(p.u, p.v)) > 150f)
-            assertTrue("clavija redonda y de su tamaño: fuera de su radio hay pared",
-                luma(pixel(p.u + p.r * 1.5f, p.v)) < 120f && luma(pixel(p.u, p.v + p.r * 1.5f * World.FRAME_ASPECT)) < 120f)
-            assertTrue("dentro de su radio, clavija", luma(pixel(p.u + p.r * 0.7f, p.v)) > 150f)
-        }
     }
 
     @Test
-    fun `el boceto enviado incluye los tablones inclinados y las clavijas`() {
-        fluxPolls += ready()
-        fluxImages += image(0f) // la imagen de respuesta da igual: aquí se mira lo que se envía
+    fun `el fondo guardado no depende de la disposicion de los niveles`() {
+        // Cambiar los niveles (LAYOUT_VERSION) ya no descarta los fondos: en la imagen no hay nada del nivel
+        generate()
 
-        runBlocking { AiBackground.generate(context, shaped) }
-
-        val body = JSONObject(requests.first { it.path == "/v1/flux-3-image" }.body.readUtf8())
-        val png = Base64.getDecoder().decode(body.getJSONArray("images").getString(0))
-        assertSketchShows(BitmapFactory.decodeByteArray(png, 0, png.size), shaped)
-        assertEquals(BackgroundPrompts.flux(shaped), body.getString("prompt"))
-    }
-
-    @Test
-    fun `el boceto del modo dev es el mismo dibujo, sin llamar a ninguna API ni guardar nada`() {
-        val sketch = AiBackground.sketch(shaped).asAndroidBitmap()
-
-        assertSketchShows(sketch, shaped)
-        assertTrue("con más resolución que el que se envía, para verlo en pantalla", sketch.width >= 1080)
-        assertEquals("no hace peticiones", 0, requests.size)
-        assertNull("no se guarda como fondo", runBlocking { AiBackground.loadCached(context, shaped.stage) })
-
-        // Y el del nivel de siempre sigue teniendo el aro rojo y el mostrador
-        val classic = AiBackground.sketch(level).asAndroidBitmap()
-        assertSketchShows(classic, level)
-        fun pixel(u: Float, v: Float) = classic.getPixel((u * classic.width).toInt(), (v * classic.height).toInt())
-        val ring = pixel(level.holeU + level.holeR * 1.25f, level.holeV)
-        assertTrue("aro rojo alrededor", Color.red(ring) > 150 && Color.green(ring) < 100)
-        assertTrue("mostrador", luma(pixel(0.5f, 0.9f)) < 100f)
-        assertTrue("toldo a rayas claras y rojas", luma(pixel(0.02f, 0.05f)) > 180f && Color.red(pixel(0.09f, 0.05f)) > 150)
-    }
-
-    @Test
-    fun `el boceto pinta los rebotadores en verde y los aros del portal en azul y naranja`() {
-        val extras = LevelSpec(20, 0.5f, 0.3f, 0.07f, emptyList(),
-            bumpers = listOf(NBumper(0.3f, 0.5f, 0.035f)),
-            portal = NPortal(0.3f, 0.62f, 0.7f, 0.5f, 0.045f))
-        val sketch = AiBackground.sketch(extras).asAndroidBitmap()
-        fun pixel(u: Float, v: Float) = sketch.getPixel((u * sketch.width).toInt(), (v * sketch.height).toInt())
-        val wall = pixel(0.5f, 0.6f)
-
-        assertEquals("rebotador", AiBackground.BUMPER_COLOR, pixel(0.3f, 0.5f))
-        // El trazo del aro pasa a 0.85 radios del centro
-        assertEquals("aro azul", AiBackground.PORTAL_COLOR_A, pixel(0.3f + 0.045f * 0.85f, 0.62f))
-        assertEquals("aro naranja", AiBackground.PORTAL_COLOR_B, pixel(0.7f + 0.045f * 0.85f, 0.5f))
-        assertEquals("por dentro del aro se ve la pared", wall, pixel(0.3f, 0.62f))
-        assertEquals(wall, pixel(0.7f, 0.5f))
-        // Y el agujero sigue siendo lo único oscuro
-        val pixels = IntArray(sketch.width * sketch.height)
-        sketch.getPixels(pixels, 0, sketch.width, 0, 0, sketch.width, sketch.height)
-        assertEquals(1f, HoleCheck.darkFraction(pixels, sketch.width, sketch.height, extras), 0f)
-
-        val plain = AiBackground.sketch(extras.copy(bumpers = emptyList(), portal = null)).asAndroidBitmap()
-        assertEquals("sin rebotador, ahí hay pared", wall, plain.getPixel((0.3f * plain.width).toInt(), (0.5f * plain.height).toInt()))
-    }
-
-    @Test
-    fun `el boceto pinta las figuras como bloques claros con su forma`() {
-        // Triángulo con la punta hacia arriba, centrado en (0.5, 0.55)
-        val shape = NShape(ShapeKind.TRIANGLE, 0.5f, 0.55f, 0.065f, 0f)
-        val level = LevelSpec(21, 0.3f, 0.3f, 0.07f, emptyList(), shapes = listOf(shape))
-        val sketch = AiBackground.sketch(level).asAndroidBitmap()
-        fun pixel(u: Float, v: Float) = sketch.getPixel((u * sketch.width).toInt(), (v * sketch.height).toInt())
-        val wall = pixel(0.75f, 0.55f)
-        val tan = 0xFFD2B48C.toInt()
-
-        assertEquals("el centro es madera clara", tan, pixel(0.5f, 0.55f))
-        assertEquals("y cerca de la base también", tan, pixel(0.5f, 0.55f + 0.065f * 0.4f * World.FRAME_ASPECT))
-        // A la altura de la punta, a los lados, ya es pared: es un triángulo, no un disco ni una caja
-        val tipV = 0.55f - 0.065f * 0.8f * World.FRAME_ASPECT
-        assertEquals(wall, pixel(0.5f - 0.04f, tipV))
-        assertEquals(wall, pixel(0.5f + 0.04f, tipV))
-        assertEquals("pero en el eje, a esa altura, sigue habiendo figura", tan, pixel(0.5f, tipV))
-
-        val plain = AiBackground.sketch(level.copy(shapes = emptyList())).asAndroidBitmap()
-        assertEquals(wall, plain.getPixel((0.5f * plain.width).toInt(), (0.55f * plain.height).toInt()))
+        val dir = context.filesDir.listFiles()!!.single { it.name.startsWith("backgrounds_") }
+        assertTrue(dir.name, "_l" !in dir.name)
+        assertTrue(dir.name, Regex("backgrounds_p\\d+").matches(dir.name))
     }
 
     // ---- Cloudflare Workers AI (FLUX.2 klein), primer modelo de la cadena ----
-
-    /** El PNG que viaja dentro del cuerpo multipart (el decodificador ignora lo que venga detrás). */
-    private fun pngInside(body: ByteArray): Bitmap {
-        val signature = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())
-        val start = (0..body.size - 4).first { i -> signature.indices.all { body[i + it] == signature[it] } }
-        return BitmapFactory.decodeByteArray(body, start, body.size - start)
-    }
 
     @Test
     fun `Cloudflare funciona - envia prompt y boceto en multipart y no llama a los demas`() {
@@ -564,36 +408,31 @@ class AiBackgroundFallbackTest {
         val request = requests.single()
         assertEquals("Bearer cf_test", request.getHeader("Authorization"))
         assertTrue(request.getHeader("Content-Type")!!.startsWith("multipart/form-data"))
-        val bytes = request.body.readByteArray()
-        val body = String(bytes, Charsets.ISO_8859_1)
-        assertTrue("prompt", "name=\"prompt\"" in body && BackgroundPrompts.klein(level) in body)
+        val body = body(request)
+        assertTrue("prompt", BackgroundPrompts.scene(level.stage) in body)
+        assertEquals(BackgroundPrompts.scene(level.stage), field(body, "prompt"))
         assertTrue("boceto como imagen de referencia", "name=\"input_image_0\"" in body)
-        fun field(name: String) = body.substringAfter("name=\"$name\"").substringAfter("\r\n\r\n").substringBefore("\r\n")
-        assertEquals("576", field("width"))
-        assertEquals("1024", field("height"))
+        assertEquals("576", field(body, "width"))
+        assertEquals("1024", field(body, "height"))
         assertTrue("los pasos de klein son fijos: no se envían", "name=\"steps\"" !in body)
     }
 
     @Test
-    fun `el boceto para Cloudflare cabe en su limite de 512 px y lleva el agujero en su sitio`() {
+    fun `el boceto para Cloudflare cabe en su limite de 512 px`() {
         enableCloudflare()
         generate()
 
-        val sketch = pngInside(requests.single().body.readByteArray())
+        val sketch = pngInside(requests.single().body.clone().readByteArray())
         assertEquals(288, sketch.width)
         assertEquals(512, sketch.height)
         assertTrue("límite de Cloudflare", sketch.width <= 512 && sketch.height <= 512)
-        val pixels = IntArray(sketch.width * sketch.height)
-        sketch.getPixels(pixels, 0, sketch.width, 0, 0, sketch.width, sketch.height)
-        assertTrue(HoleCheck.darkFraction(pixels, sketch.width, sketch.height, level) >= HoleCheck.MIN_DARK_FRACTION)
+        assertTrue("es el puesto: pared y mostrador", sketch.at(0.5f, 0.4f) != sketch.at(0.5f, 0.9f))
     }
 
     @Test
     fun `si Cloudflare agota la cuota gratuita se pasa a FLUX 3 sin reintentar`() {
         enableCloudflare()
         cloudflare = { json("""{"result": null, "success": false, "errors": [{"code": 4006, "message": "daily free allocation used up"}]}""", code = 429) }
-        fluxPolls += ready()
-        fluxImages += goodImage()
 
         assertNotNull(generate())
 
@@ -603,24 +442,9 @@ class AiBackgroundFallbackTest {
     }
 
     @Test
-    fun `si la imagen de Cloudflare deja el agujero fuera de sitio reintenta una vez y pasa a FLUX 3`() {
-        enableCloudflare()
-        cloudflare = { cloudflareImage(misplacedImage()) }
-        fluxPolls += ready()
-        fluxImages += goodImage()
-
-        assertNotNull(generate())
-
-        assertEquals(2, count(cloudflarePath))
-        assertEquals(1, count("/v1/flux-3-image"))
-    }
-
-    @Test
     fun `una respuesta de Cloudflare sin imagen cuenta como fallo`() {
         enableCloudflare()
         cloudflare = { json("""{"result": {}, "success": true, "errors": []}""") }
-        fluxPolls += ready()
-        fluxImages += goodImage()
 
         assertNotNull(generate())
 
@@ -631,7 +455,7 @@ class AiBackgroundFallbackTest {
     @Test
     fun `Cloudflare tambien vale si responde con la imagen sin envoltorio`() {
         enableCloudflare()
-        cloudflare = { json("""{"image": "${Base64.getEncoder().encodeToString(goodImage())}"}""") }
+        cloudflare = { json("""{"image": "${Base64.getEncoder().encodeToString(image())}"}""") }
 
         assertNotNull(generate())
 
@@ -642,13 +466,9 @@ class AiBackgroundFallbackTest {
     fun `sin id de cuenta o sin token Cloudflare se omite`() {
         for (account in listOf("", GenerationChain.KEY_PLACEHOLDER)) {
             enableCloudflare(account)
-            fluxPolls += ready()
-            fluxImages += goodImage()
             assertNotNull(generate())
         }
         AiBackground.config = AiBackground.config.copy(cloudflareAccount = "acct_test", cloudflareToken = GenerationChain.KEY_PLACEHOLDER)
-        fluxPolls += ready()
-        fluxImages += goodImage()
         assertNotNull(generate())
 
         assertEquals(0, requests.count { it.path!!.startsWith("/cf") })
@@ -670,5 +490,152 @@ class AiBackgroundFallbackTest {
         }
         assertEquals(1, count(cloudflarePath))
         assertNull(cached())
+    }
+
+    // ---- Texturas de los materiales ----
+
+    @Test
+    fun `sin generar no hay ninguna textura`() {
+        val none = cachedTextures(1)
+
+        Material.entries.forEach { assertNull("$it", none[it]) }
+        assertFalse(none.complete)
+        assertFalse(AiBackground.Textures.NONE.complete)
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun `genera una textura cuadrada por material, solo con texto, y las guarda`() {
+        enableCloudflare()
+        cloudflare = { cloudflareImage(image(Color.YELLOW, 64, 64)) }
+
+        val set = textures(1)
+
+        assertTrue(set.complete)
+        assertEquals(64, set[Material.WOOD]!!.width)
+        assertEquals("una petición por material", 3, count(cloudflarePath))
+        val sent = bodies(cloudflarePath)
+        assertEquals(Material.entries.map { BackgroundPrompts.texture(it, 1) }, sent.map { field(it, "prompt") })
+        sent.forEach {
+            assertEquals("${AiBackground.TEXTURE_SIZE}", field(it, "width"))
+            assertEquals("${AiBackground.TEXTURE_SIZE}", field(it, "height"))
+            assertTrue("sin boceto: una textura no tiene composición", "input_image_0" !in it)
+        }
+        assertEquals(setOf("wood_0.img", "rubber_0.img", "metal_0.img"), files("textures_"))
+        assertTrue("las texturas no se mezclan con los fondos", files("backgrounds_").isEmpty())
+    }
+
+    @Test
+    fun `las texturas en cache no vuelven a pedirse`() {
+        textures(1)
+        val calls = requests.size
+
+        val again = textures(1)
+        val loaded = cachedTextures(1)
+
+        assertEquals(calls, requests.size)
+        assertTrue(again.complete && loaded.complete)
+    }
+
+    @Test
+    fun `los stages del mismo puesto comparten madera, y la goma y el metal son de todos`() {
+        val booths = BackgroundPrompts.boothCount
+        textures(1)
+        assertEquals(3, count("/v1/flux-3-image"))
+
+        textures(1 + booths) // mismo puesto que el stage 1
+        assertEquals("nada nuevo que generar", 3, count("/v1/flux-3-image"))
+        assertTrue(cachedTextures(1 + booths).complete)
+
+        textures(2) // otro puesto: solo cambia la madera
+        assertEquals(4, count("/v1/flux-3-image"))
+        assertEquals(BackgroundPrompts.texture(Material.WOOD, 2), JSONObject(bodies("/v1/flux-3-image").last()).getString("prompt"))
+        assertEquals(setOf("wood_0.img", "wood_1.img", "rubber_0.img", "metal_0.img"), files("textures_"))
+    }
+
+    @Test
+    fun `FLUX 3 y Gemini reciben las texturas en formato cuadrado y sin imagen de referencia`() {
+        textures(1)
+        bodies("/v1/flux-3-image").map { JSONObject(it) }.forEach {
+            assertEquals("1:1", it.getString("aspect_ratio"))
+            assertFalse("sin boceto", it.has("images"))
+        }
+
+        AiBackground.config = AiBackground.config.copy(bflKey = "")
+        textures(2)
+        val body = JSONObject(bodies("/gemini").single())
+        val parts = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
+        assertEquals("solo el texto", 1, parts.length())
+        assertEquals(BackgroundPrompts.texture(Material.WOOD, 2), parts.getJSONObject(0).getString("text"))
+        assertEquals("1:1", body.getJSONObject("generationConfig").getJSONObject("imageConfig").getString("aspectRatio"))
+    }
+
+    @Test
+    fun `las texturas tambien pasan al modelo de reserva si el primero falla`() {
+        enableCloudflare()
+        cloudflare = { json("""{"success": false, "errors": [{"message": "cf caido"}]}""", code = 500) }
+
+        assertTrue(textures(1).complete)
+
+        assertEquals(3, count(cloudflarePath))
+        assertEquals(3, count("/v1/flux-3-image"))
+        assertEquals(0, count("/gemini"))
+    }
+
+    @Test
+    fun `si no se puede generar ninguna textura no falla - quedan vacias y no se guarda nada`() {
+        fluxSubmit = { json("""{"detail": "Insufficient credits"}""", code = 402) }
+        gemini = { json("""{"error": {"message": "quota exceeded"}}""", code = 429) }
+
+        val set = textures(1)
+
+        Material.entries.forEach { assertNull("$it", set[it]) }
+        assertTrue(files("textures_").isEmpty())
+    }
+
+    @Test
+    fun `sin ninguna clave las texturas quedan vacias sin llamar a nadie`() {
+        AiBackground.config = AiBackground.config.copy(bflKey = "", geminiKey = "")
+
+        assertFalse(textures(1).complete)
+
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun `si falla una sola textura las demas se guardan y despues solo se pide la que falta`() {
+        AiBackground.config = AiBackground.config.copy(bflKey = "")
+        val rubber = BackgroundPrompts.texture(Material.RUBBER, 1)
+        gemini = { body ->
+            if (JSONObject(body).toString().contains("molded rubber")) json("""{"error": {"message": "nope"}}""", code = 500)
+            else geminiImage(image(Color.YELLOW, 64, 64))
+        }
+
+        val first = textures(1)
+
+        assertNotNull(first[Material.WOOD])
+        assertNull(first[Material.RUBBER])
+        assertNotNull(first[Material.METAL])
+        assertFalse(first.complete)
+        assertEquals(setOf("wood_0.img", "metal_0.img"), files("textures_"))
+        assertEquals(3, count("/gemini"))
+
+        // Más adelante el modelo vuelve a funcionar
+        gemini = { geminiImage(image(Color.GREEN, 64, 64)) }
+        val second = textures(1)
+
+        assertTrue(second.complete)
+        assertEquals("solo se pide la goma", 4, count("/gemini"))
+        assertTrue(rubber in JSONObject(bodies("/gemini").last()).toString())
+    }
+
+    @Test
+    fun `una textura corrupta no se guarda`() {
+        AiBackground.config = AiBackground.config.copy(bflKey = "")
+        gemini = { geminiImage("esto no es una imagen".toByteArray()) }
+
+        assertFalse(textures(1).complete)
+
+        assertTrue(files("textures_").isEmpty())
     }
 }

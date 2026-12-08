@@ -831,38 +831,3 @@ object Physics {
     fun simulate(world: World, launchVel: Offset, maxFrames: Int = MAX_SHOT_FRAMES): ShotResult =
         fly(world, launchVel, maxFrames).result
 }
-
-/**
- * Comprueba si el fondo generado tiene el agujero donde dice el nivel: la boca del agujero es
- * oscura, así que se mide qué parte del interior del objetivo es casi negra. En pruebas reales,
- * las imágenes correctas dan ~100 % y una con el agujero desplazado dio 59 %.
- */
-object HoleCheck {
-    const val MIN_DARK_FRACTION = 0.85f
-    private const val DARK_LUMA = 60f
-    /** Solo el centro del agujero (60 % del radio): el borde puede tener sombras o el aro. */
-    private const val INNER_RADIUS = 0.6f
-
-    /** [pixels] en ARGB (como Bitmap.getPixels), imagen de [w]x[h] que ocupa el marco 9:16. */
-    fun darkFraction(pixels: IntArray, w: Int, h: Int, level: LevelSpec): Float {
-        val cx = level.holeU * w
-        val cy = level.holeV * h
-        val r = level.holeR * w * INNER_RADIUS
-        var total = 0
-        var dark = 0
-        for (y in (cy - r).toInt()..(cy + r).toInt()) {
-            if (y !in 0 until h) continue
-            for (x in (cx - r).toInt()..(cx + r).toInt()) {
-                if (x !in 0 until w) continue
-                val dx = x - cx
-                val dy = y - cy
-                if (dx * dx + dy * dy > r * r) continue
-                val p = pixels[y * w + x]
-                val luma = 0.299f * (p shr 16 and 0xFF) + 0.587f * (p shr 8 and 0xFF) + 0.114f * (p and 0xFF)
-                total++
-                if (luma < DARK_LUMA) dark++
-            }
-        }
-        return if (total == 0) 0f else dark.toFloat() / total
-    }
-}

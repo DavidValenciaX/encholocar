@@ -50,9 +50,10 @@ Todos viven en `app/src/test/java/com/example/`, un archivo por pieza de la apli
 | `Effects.kt` | `EffectsTest` | Chispas de celebración, estela de la bola, fuerza del indicador de viento y ráfagas. |
 | `Game.kt` → `World` | `WorldTest` | Colocación del marco 9:16 en cada pantalla y escala de la física. |
 | `Game.kt` → `Physics` | `PhysicsTest` | Gravedad, viento, rebotes en tablones, inclinados, clavijas y figuras geométricas, rebotadores, portales, cuenta de rebotes, bola parada, agujero, tirachinas, simulación. |
-| `Game.kt` → `HoleCheck` | `HoleCheckTest` | Comprobación de que el agujero de la imagen está donde debe. |
 | Niveles completos | `LevelReachabilityTest` | Que todos los stages se pueden ganar en varias pantallas y que los tiros terminan. |
-| `BackgroundPrompts.kt` | `BackgroundPromptsTest` | Prompts, cajas, temas sin personas ni animales, combinaciones sin repetir. |
+| `BackgroundPrompts.kt` | `BackgroundPromptsTest` | Prompt del puesto vacío y de cada textura, temas sin personas ni animales, combinaciones sin repetir. |
+| `Sprites.kt` | `SpritesTest` | Material de cada elemento, textura que toca a cada stage, nombres de caché, sombra y escala del mosaico. |
+| `LevelDrawing.kt` | `LevelDrawingTest` | Que cada elemento se pinta justo donde lo tiene la física, con y sin texturas. |
 | `GenerationChain.kt` | `GenerationChainTest` | Orden de proveedores, reintentos y fallback, con proveedores falsos. |
 | `AiBackground.kt` | `AiBackgroundFallbackTest` | Peticiones HTTP reales contra un servidor falso, errores de las APIs, caché. |
 | `MainActivity.kt` | `EncholocarAppTest` (incluye `EncholocarAppBackgroundTest` y `MainActivityTest`) | Interfaz: HUD, viento, intentos, estrellas, reto, mundo, game over, checkpoints, pasar de nivel, estado del fondo, modo dev. |
@@ -88,10 +89,18 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
 
 ## Reglas del proyecto que los tests vigilan
 
-- **`LevelManager.LAYOUT_VERSION`**: súbelo siempre que cambie la disposición de niveles que ya
-  pueden tener fondo generado. Los fondos en caché están pintados para una disposición concreta.
-  Actualiza los valores fijados en `LevelManagerTest`. Subirlo descarta todos los fondos ya
-  generados (y pagados): consúltalo antes con el dueño del proyecto.
+- **Los elementos los pinta el juego, no la IA.** El modelo de imagen solo genera el puesto vacío
+  de cada stage (`BackgroundPrompts.scene`) y una textura cuadrada por material
+  (`BackgroundPrompts.texture`). El agujero, los tablones y el resto los dibuja `drawLevel`
+  (`LevelDrawing.kt`) donde los tiene la física, rellenos con esas texturas. El prompt del puesto
+  nunca nombra elementos del juego: si lo hace, el modelo los pinta donde quiere.
+- **Texturas por material** (`Sprites.kt`): madera para tablones, inclinados, clavijas, figuras y
+  el aro del agujero (una por tipo de puesto, `BOOTHS`); goma para los rebotadores y metal para los
+  aros de los portales (una sola para todo el juego, teñida con el color del elemento). Se generan
+  una vez y se reutilizan; si falta alguna, el elemento se pinta con su color liso.
+- **`LevelManager.LAYOUT_VERSION`**: súbelo siempre que cambie la disposición de los niveles, y
+  actualiza los valores fijados en `LevelManagerTest`. Los fondos ya no dependen de él: el puesto
+  vacío sirve para cualquier disposición.
 - **La dificultad se mide, no se supone.** `levelFor` genera candidatas, mide qué parte de los
   tiros entra (`Difficulty.measure`) y sube o baja la intensidad hasta acercarse a
   `Difficulty.targetEase(stage)`. Para cambiar lo difícil que es el juego se toca esa curva
@@ -107,13 +116,12 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   rebotes (`Ball.bounces`), los retos cambian con ello.
 - **Niveles sin solapes ni rincones.** `levelFor` descarta las candidatas en las que `hasOverlaps`
   detecta elementos encimados o tan juntos que la bola se quedaría encajada. Si añades un tipo de
-  elemento nuevo, inclúyelo en esa comprobación, en el boceto (`AiBackground.sketchBitmap`), en
-  `BackgroundPrompts.elementsFor` y en el dibujo de `MainActivity`.
+  elemento nuevo, inclúyelo en esa comprobación, dale material en `Sprites` y píntalo en
+  `drawLevel` (`LevelDrawing.kt`), con su test en `LevelDrawingTest`.
 - **Las figuras geométricas son convexas.** `ShapeKind` lleva los vértices de cada una y la
   física las trata como polígonos (`Polygon`). Se estrenan una por mundo desde
   `LevelManager.FIRST_SHAPE_STAGE`. Una figura con entrantes (cruz, estrella) necesita además
   comprobar que la bola no se queda encajada en sus rincones: no basta con añadirla a `ShapeKind`.
-  Una figura nueva lleva también su nombre en `BackgroundPrompts.shapeName`.
 - **El viento se tiene que notar, y no puede sujetar la bola.** Va de `LevelManager.MIN_WIND` a
   `MAX_WIND` (fracción de la gravedad); el más fuerte desvía un tiro directo más de diámetro y
   medio de bola. Si subes `MAX_WIND`, sube también `MIN_SLOPE_DEG`: la tangente del inclinado más
@@ -122,13 +130,14 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   (`Physics.REST_FRAMES`, `MAX_SHOT_FRAMES`). `casi ningun tiro llega al limite de tiempo` vigila
   que el generador no deje rincones donde la bola se quede botando.
 - **Modo dev.** Con `DEV_MODE=true` en `.env` (o el extra `--ez dev true`), los builds debug no
-  generan fondos: muestran el boceto del nivel, y los intentos son infinitos. Úsalo mientras
-  cambias niveles o física; al terminar, sube `LAYOUT_VERSION` o `PROMPT_VERSION` si toca.
+  generan fondos ni texturas: muestran el boceto del puesto con los elementos en colores lisos, y
+  los intentos son infinitos. Úsalo mientras cambias niveles o física; al terminar, sube
+  `LAYOUT_VERSION` si toca.
 - **`levelFor` nunca en el hilo principal.** Calcular un nivel puede tardar segundos en un móvil
   y Android da la app por colgada. La interfaz usa `LevelManager.cached` (no calcula) y pide los
   niveles con `loadLevelInBackground`; mientras llega uno se sigue viendo el anterior.
-- **`AiBackground.PROMPT_VERSION`**: súbelo siempre que cambien los prompts o el boceto, para que
-  los fondos viejos no se reutilicen.
+- **`AiBackground.PROMPT_VERSION`**: súbelo siempre que cambien los prompts (del puesto o de las
+  texturas) o el boceto del puesto, para que los fondos y texturas viejos no se reutilicen.
 - **Listas de temas** (`BOOTHS`, `MURALS`, `LIGHTS`): sus tamaños deben ser coprimos entre sí para
   que las combinaciones no se repitan pronto. Los murales tienen un único motivo y no incluyen
   personas ni animales.
