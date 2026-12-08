@@ -335,9 +335,29 @@ class EffectsTest {
         assertEquals("nunca se desborra", steps.map { it.from }.sorted(), steps.map { it.from })
         assertEquals("empieza sin nada trazado", 0f, steps.first().to, 0f)
         assertEquals("acaba borrada del todo", 1f, steps.last().from, 0.001f)
-        assertTrue("se llega a ver entera", steps.any { it.from == 0f && it.to == 1f })
+        assertTrue("se llega a ver casi entera", steps.any { it.to - it.from > 0.9f })
         assertTrue("se ve a medio trazar", steps.any { it.from == 0f && it.to in 0.2f..0.8f })
         assertTrue("se ve a medio borrar", steps.any { it.to == 1f && it.from in 0.2f..0.8f })
+    }
+
+    @Test
+    fun `el trazo de una rafaga no se queda quieto mientras se ve`() {
+        for (wind in listOf(0.03f, 0.40f, -0.24f)) {
+            val frames = (0..400).map { Effects.gusts(wind, it / 400f) }
+            var seen = 0
+            frames.zipWithNext().forEach { (before, after) ->
+                before.zip(after).forEach { (a, b) ->
+                    // Las que acaban de terminar su vuelta empiezan otra: ahí no hay continuidad
+                    val restarted = b.to < a.to
+                    if (!restarted && a.alpha > 0.1f && b.alpha > 0.1f) {
+                        seen++
+                        val drawn = (b.to - a.to) + (b.from - a.from)
+                        assertTrue("trazo parado de $a a $b", drawn > 0.001f)
+                    }
+                }
+            }
+            assertTrue(seen > 400)
+        }
     }
 
     @Test

@@ -166,9 +166,10 @@ object Effects {
                 // Ya se ve del todo cuando va a medio trazar, y sigue viéndose a medio borrar
                 alpha = strength * smooth(progress / 0.2f) * (1f - smooth((progress - 0.8f) / 0.2f)),
                 shape = GustShape.entries[i % GustShape.entries.size],
-                // Se traza al aparecer y se borra desde la cola al irse
-                from = smooth((progress - 0.6f) / 0.4f),
-                to = smooth(progress / 0.4f),
+                // Se traza al aparecer y se borra desde la cola al irse. El borrado empieza antes
+                // de que acabe el trazado, así que el dibujo nunca se queda quieto
+                from = smooth((progress - 0.45f) / 0.55f),
+                to = smooth(progress / 0.55f),
             )
         }
     }
