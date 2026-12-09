@@ -410,7 +410,7 @@ class LevelManagerTest {
      */
     @Test
     fun `la disposicion de los niveles no cambia sin subir LAYOUT_VERSION`() {
-        assertEquals("actualiza este test junto con LAYOUT_VERSION", 24, LevelManager.LAYOUT_VERSION)
+        assertEquals("actualiza este test junto con LAYOUT_VERSION", 51, LevelManager.LAYOUT_VERSION)
 
         val s1 = LevelManager.levelFor(1)
         assertEquals(PINNED_S1_U, s1.holeU, 1e-6f)
@@ -475,30 +475,30 @@ class LevelManagerTest {
     }
 
     private companion object {
-        const val PINNED_S1_U = 0.41910106f
-        const val PINNED_S1_V = 0.40658486f
+        const val PINNED_S1_U = 0.6544194f
+        const val PINNED_S1_V = 0.34308845f
         const val PINNED_S1_R = 0.085f
-        const val PINNED_S4_U = 0.52158314f
-        const val PINNED_S4_V = 0.37532103f
+        const val PINNED_S4_U = 0.5398904f
+        const val PINNED_S4_V = 0.37954247f
         val PINNED_S4_PLANKS = listOf(
-            NRect(0.25075227f, 0.49641055f, 0.21730539f, 0.022f),
-            NRect(0.5801831f, 0.62310624f, 0.21981691f, 0.022f),
+            NRect(0.5647043f, 0.5181332f, 0.23529568f, 0.022f),
+            NRect(0.40884387f, 0.62213206f, 0.23545024f, 0.022f),
         )
-        const val PINNED_S6_SLOPES = "[NSlope(u1=0.6500545, v1=0.5055581, u2=0.8, v2=0.55220217, h=0.022, sway=null)]"
-        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.7527113, holeV=0.2932029, holeR=0.065344825, " +
-            "obstacles=[NRect(u=0.5003316, v=0.42586288, w=0.29966843, h=0.022, sway=null), " +
-            "NRect(u=0.5248314, v=0.5262462, w=0.27516863, h=0.022, sway=null), " +
-            "NRect(u=0.5231054, v=0.5882133, w=0.2768946, h=0.022, sway=null)], slopes=[], " +
-            "pegs=[NPeg(u=0.57276714, v=0.24959442, r=0.022, sway=null, orbit=null)], wind=-0.27320302, " +
-            "bumpers=[], portal=null, challenge=Challenge(atMost=false, bounces=3), shapes=[])"
-        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.31413463, v=0.32911244, r=0.057631854, angle=166.13191)]"
-        const val PINNED_S23_SWAY = "NSway(travel=0.09472152, period=201, phase=0.03147304, vertical=false)"
-        const val PINNED_S33_PEG = "NPeg(u=0.78554475, v=0.36812907, r=0.022, " +
-            "sway=NSway(travel=0.08591637, period=231, phase=0.6868484, vertical=true), orbit=null)"
-        const val PINNED_S43_PEG = "NPeg(u=0.34225202, v=0.21834433, r=0.022, sway=null, " +
-            "orbit=NOrbit(u=0.43260425, v=0.3032141, period=403, clockwise=false))"
-        const val PINNED_S71_SHAPES = "[NShape(kind=CROSS, u=0.2692592, v=0.32786897, r=0.06390048, angle=119.729324)]"
-        const val PINNED_S81_SHAPES = "[NShape(kind=STAR, u=0.49836498, v=0.304927, r=0.053871304, angle=322.64297)]"
+        const val PINNED_S6_SLOPES = "[NSlope(u1=0.28213698, v1=0.56842864, u2=0.4456076, v2=0.5196607, h=0.022, sway=null)]"
+        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.59658146, holeV=0.26296103, holeR=0.05759696, " +
+            "obstacles=[NRect(u=0.42880538, v=0.39470023, w=0.30651492, h=0.022, sway=null), " +
+            "NRect(u=0.48307502, v=0.5283932, w=0.316925, h=0.022, sway=null), " +
+            "NRect(u=0.3233831, v=0.6161307, w=0.3203819, h=0.022, sway=null)], slopes=[], " +
+            "pegs=[NPeg(u=0.51948774, v=0.17, r=0.022, sway=null, orbit=null)], wind=0.3458319, " +
+            "bumpers=[], portal=null, challenge=Challenge(atMost=false, bounces=2), shapes=[])"
+        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.49877784, v=0.28161833, r=0.081560306, angle=52.344147)]"
+        const val PINNED_S23_SWAY = "NSway(travel=0.107465, period=237, phase=0.8785269, vertical=false)"
+        const val PINNED_S33_PEG = "NPeg(u=0.28889358, v=0.37704337, r=0.022, " +
+            "sway=NSway(travel=0.05445691, period=267, phase=0.5367662, vertical=true), orbit=null)"
+        const val PINNED_S43_PEG = "NPeg(u=0.4687255, v=0.26968747, r=0.022, sway=null, " +
+            "orbit=NOrbit(u=0.5822562, v=0.30208564, period=248, clockwise=true))"
+        const val PINNED_S71_SHAPES = "[NShape(kind=CROSS, u=0.6942303, v=0.33096737, r=0.08052069, angle=346.81125)]"
+        const val PINNED_S81_SHAPES = "[NShape(kind=STAR, u=0.2955429, v=0.24820682, r=0.08955775, angle=213.06554)]"
     }
 
     @Test
@@ -699,7 +699,40 @@ class LevelManagerTest {
         assertEquals(ShapeKind.entries.toSet(), late.flatMap { it.shapes }.map { it.kind }.toSet())
         assertTrue(late.any { it.shapes.size == 2 })
         assertTrue(late.any { it.shapes.isEmpty() })
-        assertTrue("giradas de muchas maneras", late.flatMap { it.shapes }.map { (it.angle / 45).toInt() }.toSet().size >= 6)
+        assertTrue("giradas de muchas maneras", late.flatMap { it.shapes }.filter { !it.kind.upright }.map { (it.angle / 45).toInt() }.toSet().size >= 6)
+    }
+
+    @Test
+    fun `el rombo, el trapecio y el romboide salen siempre derechos y las demas figuras giradas`() {
+        assertEquals(listOf(ShapeKind.RHOMBUS, ShapeKind.TRAPEZOID, ShapeKind.RHOMBOID), ShapeKind.entries.filter { it.upright })
+        // Derechos: el rombo de pie y los otros dos con las dos bases horizontales
+        val rhombus = ShapeKind.RHOMBUS.outline
+        assertTrue("rombo más alto que ancho", rhombus.maxOf { it.second } > rhombus.maxOf { it.first } * 1.5f)
+        for (kind in listOf(ShapeKind.TRAPEZOID, ShapeKind.RHOMBOID)) {
+            assertEquals("${kind.label}: bases horizontales", 2, kind.outline.map { it.second }.toSet().size)
+        }
+
+        val shapes = (LevelManager.FIRST_SHAPE_STAGE..100).flatMap { LevelManager.levelFor(it).shapes }
+        for (kind in ShapeKind.entries) {
+            val angles = shapes.filter { it.kind == kind }.map { it.angle }
+            assertTrue("${kind.label}: sale varias veces (${angles.size})", angles.size >= 3)
+            if (kind.upright) assertTrue("${kind.label}: sin girar, $angles", angles.all { it == 0f })
+            else assertTrue("${kind.label}: con giros distintos, $angles", angles.toSet().size >= 3 && angles.none { it == 0f })
+        }
+    }
+
+    @Test
+    fun `las figuras son grandes - de tres a algo mas de cuatro radios de bola, como un tablon corto`() {
+        assertTrue(LevelManager.MIN_SHAPE_R >= LevelManager.BALL_R * 3f)
+        assertTrue(LevelManager.MAX_SHAPE_R <= LevelManager.BALL_R * 4.5f)
+        assertTrue(LevelManager.MAX_SHAPE_R > LevelManager.MIN_SHAPE_R * 1.25f)
+        val shapes = (LevelManager.FIRST_SHAPE_STAGE..100).flatMap { LevelManager.levelFor(it).shapes }
+        for (kind in ShapeKind.entries) {
+            // De lado a lado, la más estrecha (el rombo) ya es bastante más ancha que la bola
+            val widths = shapes.filter { it.kind == kind }.map { s -> s.vertices().let { v -> v.maxOf { it.first } - v.minOf { it.first } } }
+            assertTrue("${kind.label}: anchos $widths", widths.all { it > LevelManager.BALL_R * 3.5f })
+        }
+        assertTrue("las hay de tamaños distintos", shapes.maxOf { it.r } - shapes.minOf { it.r } > 0.02f)
     }
 
     @Test

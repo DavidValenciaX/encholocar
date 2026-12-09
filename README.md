@@ -47,7 +47,8 @@ No hace falta Android Studio: el proyecto se compila con el Gradle Wrapper inclu
   aros por los que la bola pasa de uno a otro (18). Desde el mundo 3, cada mundo estrena una
   figura geométrica que desvía la bola según la cara en la que rebote: triángulo (21), rombo
   (31), trapecio (41), romboide (51), pentágono (61), cruz (71) y estrella (81). Las dos últimas
-  tienen entrantes: una bola que se quede posada en uno pierde el intento.
+  tienen entrantes: una bola que se quede posada en uno pierde el intento. Son grandes, como un
+  tablón corto; el rombo, el trapecio y el romboide salen siempre derechos y las demás, giradas.
 
 ### Modo dev: niveles sin generar imágenes
 

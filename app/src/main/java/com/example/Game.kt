@@ -155,12 +155,18 @@ private fun starOutline(points: Int, inner: Float) = List(points * 2) {
  * estrella tienen entrantes ([concave]): la bola puede tocarlas con dos lados a la vez (lo resuelve
  * [Physics.step]) y quedarse posada en un entrante que mire hacia arriba, con lo que pierde el
  * intento igual que posada en un tablón. Son gruesas a propósito, con entrantes poco hondos.
+ *
+ * Las [upright] se colocan siempre derechas, sin girar: el rombo de pie y el trapecio y el
+ * romboide con las bases horizontales. Giradas no se reconocen. Las demás salen con cualquier giro.
  */
-enum class ShapeKind(val label: String, val plural: String, val outline: List<Pair<Float, Float>>, val concave: Boolean = false) {
+enum class ShapeKind(
+    val label: String, val plural: String, val outline: List<Pair<Float, Float>>,
+    val concave: Boolean = false, val upright: Boolean = false,
+) {
     TRIANGLE("triángulo", "triángulos", regularOutline(3)),
-    RHOMBUS("rombo", "rombos", listOf(0f to -1f, 0.6f to 0f, 0f to 1f, -0.6f to 0f)),
-    TRAPEZOID("trapecio", "trapecios", listOf(-0.55f to -0.5f, 0.55f to -0.5f, 0.87f to 0.5f, -0.87f to 0.5f)),
-    RHOMBOID("romboide", "romboides", listOf(-0.5f to -0.45f, 0.9f to -0.45f, 0.5f to 0.45f, -0.9f to 0.45f)),
+    RHOMBUS("rombo", "rombos", listOf(0f to -1f, 0.6f to 0f, 0f to 1f, -0.6f to 0f), upright = true),
+    TRAPEZOID("trapecio", "trapecios", listOf(-0.55f to -0.5f, 0.55f to -0.5f, 0.87f to 0.5f, -0.87f to 0.5f), upright = true),
+    RHOMBOID("romboide", "romboides", listOf(-0.5f to -0.45f, 0.9f to -0.45f, 0.5f to 0.45f, -0.9f to 0.45f), upright = true),
     PENTAGON("pentágono", "pentágonos", regularOutline(5)),
     CROSS("cruz", "cruces", crossOutline(), concave = true),
     STAR("estrella", "estrellas", starOutline(5, 0.5f), concave = true),
@@ -212,10 +218,11 @@ object LevelManager {
      * disposiciones, así que al subirla cambian todos los niveles. Algunas se saltaron (9, 10, 12): con
      * ellas el stage 1 no pedía entrar "sin tocar nada", dos stages tempranos quedaban lejos de
      * su dificultad objetivo o no salía ningún nivel con tres clavijas.
-     * También de la 15 a la 23: los guardianes en órbita salen en pocos niveles, y con esas semillas
-     * no había ningún rebotador en órbita pasada su presentación, o el agujero no se esquinaba.
+     * También de la 15 a la 23 y de la 25 a la 50: los guardianes en órbita salen en pocos niveles, y
+     * con casi todas esas semillas no había ningún rebotador en órbita pasada su presentación; con
+     * las demás el agujero no se esquinaba o algún stage quedaba lejos de su dificultad objetivo.
      */
-    const val LAYOUT_VERSION = 24
+    const val LAYOUT_VERSION = 51
 
     /** Altura (v) del borde del mostrador; la bola sale de encima de él. */
     const val COUNTER_V = 0.70f
@@ -321,12 +328,16 @@ object LevelManager {
     const val FIRST_SHAPE_STAGE = 21
     const val SHAPE_STAGE_STEP = 10
 
-    /** Tamaño de una figura: distancia del centro al vértice más lejano, en anchos de marco. */
     /** Sitios que se le prueban a cada figura antes de dejarla fuera de la candidata. */
     const val SHAPE_PLACE_TRIES = 12
 
-    const val MIN_SHAPE_R = 0.045f
-    const val MAX_SHAPE_R = 0.065f
+    /**
+     * Tamaño de una figura: distancia del centro al vértice más lejano, en anchos de marco. De
+     * tres a cuatro radios de bola: tan anchas como un tablón corto, para que sean un obstáculo
+     * de verdad y no un punto con otra forma.
+     */
+    const val MIN_SHAPE_R = 0.08f
+    const val MAX_SHAPE_R = 0.11f
 
     /** Radio de un rebotador y de cada aro de un portal, como fracción del ancho. */
     const val BUMPER_R = 0.035f
@@ -796,7 +807,8 @@ object LevelManager {
             val kind = if (introducesShape(stage)) kinds.last() else kinds[rnd.nextInt(kinds.size)]
             for (tries in 0 until SHAPE_PLACE_TRIES) {
                 val r = range(MIN_SHAPE_R, MAX_SHAPE_R)
-                val shape = NShape(kind, range(SIDE_MARGIN + r, 1f - SIDE_MARGIN - r), range(0.24f, 0.58f), r, range(0f, 360f))
+                val shape = NShape(kind, range(SIDE_MARGIN + r, 1f - SIDE_MARGIN - r), range(0.24f, 0.58f), r,
+                    if (kind.upright) 0f else range(0f, 360f))
                 if (!hasOverlaps(base.copy(shapes = shapes + shape))) {
                     shapes += shape
                     break
