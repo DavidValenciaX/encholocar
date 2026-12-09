@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
@@ -43,8 +44,9 @@ import java.util.concurrent.atomic.AtomicInteger
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w411dp-h914dp-xxhdpi")
 class AdminScreenTest {
-    @get:Rule val snapshots = SnapshotNotificationsRule()
-    @get:Rule val rule = createComposeRule()
+    @get:Rule(order = 0) val ai = AiConfigRule()
+    @get:Rule(order = 1) val snapshots = SnapshotNotificationsRule()
+    @get:Rule(order = 2) val rule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val server = MockWebServer()
@@ -85,10 +87,7 @@ class AdminScreenTest {
     }
 
     @After
-    fun tearDown() {
-        AiBackground.config = AiBackground.Config()
-        server.shutdown()
-    }
+    fun tearDown() = server.shutdown() // la configuración la restaura AiConfigRule
 
     private fun ComposeTestRule.waitForText(text: String, substring: Boolean = false) =
         waitUntil(20_000) { onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
@@ -304,13 +303,18 @@ class AdminScreenTest {
     fun `al volver, el juego recarga el fondo regenerado sin generarlo otra vez`() {
         rule.setContent { MyApplicationTheme { EncholocarApp(admin = true) } }
         rule.waitForText("🌟 Fondo IA generado")
-        assertEquals(1, scenes.get())
-        assertEquals(Material.entries.size, textures.get())
+        // Se espera a que el juego adelante el stage 2, para contar solo lo que pase después
+        rule.waitUntil(20_000) {
+            rule.onRoot().fetchSemanticsNode()
+            cachedBackground(2) != null && cachedTextures(2).complete
+        }
+        assertEquals("el del stage 1 y el adelantado del 2", 2, scenes.get())
+        assertEquals(Material.entries.size + 1, textures.get())
         rule.onNodeWithText(ADMIN_BUTTON).performClick()
         rule.waitForText("Regenerar fondo")
 
         click("Regenerar fondo")
-        rule.waitUntil(20_000) { scenes.get() == 2 && count("⏳ Generando el fondo del stage 1…") == 0 }
+        rule.waitUntil(20_000) { scenes.get() == 3 && count("⏳ Generando el fondo del stage 1…") == 0 }
         // El juego sigue debajo, con lo que tenía
         rule.onNodeWithText("🌟 Fondo IA generado").assertExists()
         click("Volver al juego")
@@ -318,7 +322,7 @@ class AdminScreenTest {
         // Al volver recarga el stage: ya no es un fondo recién generado por él
         rule.waitUntil(20_000) { count("🌟 Fondo IA generado") == 0 }
         rule.mainClock.advanceTimeBy(1_000)
-        assertEquals("el juego lo toma de la caché", 2, scenes.get())
-        assertEquals(Material.entries.size, textures.get())
+        assertEquals("el juego lo toma de la caché", 3, scenes.get())
+        assertEquals(Material.entries.size + 1, textures.get())
     }
 }

@@ -10,8 +10,13 @@ import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -23,6 +28,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Genera con IA lo que el juego no dibuja por sí mismo, y lo guarda en caché:
@@ -193,6 +199,70 @@ object AiBackground {
             .sorted()
     }
 
+    // Imágenes que se están generando, por archivo de caché: quien pida una que ya está en camino
+    // (el juego al llegar a un stage que se adelantaba con [prepare]) espera esa misma petición en
+    // vez de pagar otra. Corren fuera de quien las pide: si este deja de esperar, la imagen se
+    // termina y se guarda igual, porque ya se está pagando.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val inFlight = HashMap<String, Deferred<ImageBitmap>>()
+    /** Veces que alguien se ha unido a una imagen que ya se estaba generando, en vez de pedirla. */
+    internal val joined = AtomicInteger()
+
+    private suspend fun shared(file: File, make: suspend () -> ImageBitmap): ImageBitmap {
+        val work = synchronized(inFlight) {
+            inFlight[file.path]?.let {
+                joined.incrementAndGet()
+                Log.d(TAG, "${file.name}: ya se está generando, se espera a esa")
+            }
+            inFlight.getOrPut(file.path) {
+                scope.async {
+                    try {
+                        make()
+                    } finally {
+                        // Solo si sigue siendo la suya: tras [cancelPending] puede haber otra
+                        val self = coroutineContext.job
+                        synchronized(inFlight) { if (inFlight[file.path] === self) inFlight.remove(file.path) }
+                    }
+                }
+            }
+        }
+        return work.await()
+    }
+
+    /**
+     * Cancela las imágenes que se estén generando. Los tests lo llaman antes de restaurar
+     * [config]: una generación que siguiera en marcha llamaría con las claves reales.
+     */
+    internal fun cancelPending() = synchronized(inFlight) {
+        inFlight.values.forEach { it.cancel() }
+        inFlight.clear()
+    }
+
+    /**
+     * El fondo del stage: el guardado si existe; si no, lo genera (o espera al que ya se esté
+     * generando) y lo guarda. Lanza el último error si ningún modelo devuelve una imagen.
+     */
+    suspend fun background(context: Context, level: LevelSpec): ImageBitmap =
+        loadCached(context, level.stage) ?: shared(cacheFile(context, level.stage)) {
+            loadCached(context, level.stage) ?: generate(context, level)
+        }
+
+    /**
+     * Deja listos de antemano el fondo y las texturas del stage, para que al llegar a él no haya
+     * que esperar a los modelos. No lanza errores (salvo la cancelación): lo que falle se vuelve
+     * a intentar al llegar al stage.
+     */
+    suspend fun prepare(context: Context, level: LevelSpec) {
+        try {
+            background(context, level)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "No se pudo adelantar el fondo del stage ${level.stage}: ${e.message}")
+        }
+        generateTextures(context, level.stage)
+    }
+
     /**
      * Genera el fondo del stage (el puesto vacío con su mural), lo guarda en caché y lo devuelve.
      * Si ningún modelo devuelve una imagen, lanza el último error. Sirve también para regenerar
@@ -225,7 +295,11 @@ object AiBackground {
      */
     suspend fun generateTextures(context: Context, stage: Int): Textures = withContext(Dispatchers.IO) {
         suspend fun texture(material: Material): ImageBitmap? = cachedTexture(context, material, stage) ?: try {
-            newTexture(context, material, stage)
+            // La goma y el metal (y la madera de un mismo tipo de puesto) los comparten varios
+            // stages: si otro ya la está pidiendo, se espera a esa
+            shared(textureFile(context, material, stage)) {
+                cachedTexture(context, material, stage) ?: newTexture(context, material, stage)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

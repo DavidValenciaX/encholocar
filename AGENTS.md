@@ -69,7 +69,11 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   `GenerationChain.kt`) no dependen de Android y se prueban con JUnit puro, que es rápido. La
   lógica nueva va ahí siempre que se pueda; los composables solo pintan y recogen gestos.
 - **Nunca se llama a las APIs reales en un test.** Cuestan dinero y hacen el test inestable. La red
-  se simula con `MockWebServer`, apuntando `AiBackground.config` a su URL, y se restaura
+  se simula con `MockWebServer`, apuntando `AiBackground.config` a su URL. En las clases que
+  montan pantallas, la configuración la restaura `AiConfigRule` (`@get:Rule(order = 0)`, por
+  fuera de la de Compose), que antes cancela lo que se esté generando: un `@After` corre con la
+  pantalla aún montada, y el juego podría ponerse a adelantar el stage siguiente con las claves
+  reales. En los tests sin pantalla se llama a `AiBackground.cancelPending()` y se restaura
   `AiBackground.config = AiBackground.Config()` en el `@After`.
   Al crear un `AiBackground.Config` en un test, da valor a **todas** las claves (vacías si el
   modelo no interviene, p. ej. `cloudflareToken = ""`): las que no pongas toman la clave real de
@@ -218,6 +222,12 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   niveles con `loadLevelInBackground`; mientras llega uno se sigue viendo el anterior.
   `LevelLoader` abandona el cálculo de un stage que ya nadie espera en cuanto se pide otro, para
   que saltar muchos stages seguidos no deje la CPU ocupada y el juego perdiendo frames.
+- **El stage siguiente se adelanta.** Mientras se juega un stage ya se calcula el nivel del
+  siguiente y, en cuanto están el fondo y las texturas del actual, se generan los del siguiente
+  (`AiBackground.prepare`). Cada imagen se pide una sola vez aunque la quieran a la vez el
+  adelanto y el juego: quien llega después espera la misma petición (`AiBackground.background`,
+  `generateTextures`). Esas peticiones siguen aunque se deje de esperarlas, porque ya se están
+  pagando. En modo dev no se adelanta nada.
 - **`AiBackground.PROMPT_VERSION`**: súbelo siempre que cambien los prompts (del puesto o de las
   texturas) o el boceto del puesto, para que los fondos y texturas viejos no se reutilicen. Si solo cambian
   las texturas, basta con subir `AiBackground.TEXTURE_VERSION`, que no descarta los fondos.

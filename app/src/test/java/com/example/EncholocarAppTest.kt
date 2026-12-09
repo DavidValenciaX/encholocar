@@ -34,6 +34,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.example.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -96,6 +97,23 @@ class SnapshotNotificationsRule : ExternalResource() {
     override fun after() {
         handle?.dispose()
         handle = null
+    }
+}
+
+/**
+ * Restaura `AiBackground.config` al acabar el test, ya desmontada la pantalla, y antes cancela
+ * las imágenes que se estuvieran generando.
+ *
+ * Con un `@After` no basta: se ejecuta con la pantalla aún montada, y el juego puede ponerse
+ * entonces a adelantar el stage siguiente ([AiBackground.prepare]) con las claves reales, que
+ * cuestan dinero. Debe ir por fuera de la regla de Compose: `@get:Rule(order = 0)` y la de
+ * Compose con un orden mayor.
+ */
+class AiConfigRule : ExternalResource() {
+    override fun after() {
+        AiBackground.cancelPending()
+        AiBackground.config = AiBackground.Config()
+        AiBackground.debugSkipProviders = 0
     }
 }
 
@@ -171,8 +189,9 @@ private fun robustWinningShotOrNull(world: World): Offset? {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = PHONE)
 class EncholocarAppTest {
-    @get:Rule val snapshots = SnapshotNotificationsRule()
-    @get:Rule val rule = createComposeRule()
+    @get:Rule(order = 0) val ai = AiConfigRule()
+    @get:Rule(order = 1) val snapshots = SnapshotNotificationsRule()
+    @get:Rule(order = 2) val rule = createComposeRule()
 
     @Before fun setUp() = disableAi()
 
@@ -190,11 +209,6 @@ class EncholocarAppTest {
         } finally {
             composeNotificationSent.set(false)
         }
-    }
-
-    @After
-    fun tearDown() {
-        AiBackground.config = AiBackground.Config()
     }
 
     /** Abre la app y espera a que el nivel esté calculado y en pantalla. */
@@ -846,8 +860,9 @@ class EncholocarAppTest {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = PHONE)
 class SparkAnimationTest {
-    @get:Rule val snapshots = SnapshotNotificationsRule()
-    @get:Rule val rule = createComposeRule()
+    @get:Rule(order = 0) val ai = AiConfigRule()
+    @get:Rule(order = 1) val snapshots = SnapshotNotificationsRule()
+    @get:Rule(order = 2) val rule = createComposeRule()
 
     private fun burst(seed: Int) = Effects.burst(Offset(100f, 100f), Effects.BOUNCE_SPARKS, 2f, seed)
 
@@ -886,8 +901,9 @@ class SparkAnimationTest {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = PHONE)
 class EncholocarAppBackgroundTest {
-    @get:Rule val snapshots = SnapshotNotificationsRule()
-    @get:Rule val rule = createComposeRule()
+    @get:Rule(order = 0) val ai = AiConfigRule()
+    @get:Rule(order = 1) val snapshots = SnapshotNotificationsRule()
+    @get:Rule(order = 2) val rule = createComposeRule()
     private val server = MockWebServer()
     // Peticiones a los modelos: fondos de stage y texturas de materiales, por separado
     private val scenes = AtomicInteger()
@@ -917,9 +933,23 @@ class EncholocarAppBackgroundTest {
     }
 
     @After
-    fun tearDown() {
-        AiBackground.config = AiBackground.Config()
-        server.shutdown()
+    fun tearDown() = server.shutdown() // la configuración la restaura AiConfigRule
+
+    private val context: Context get() = ApplicationProvider.getApplicationContext()
+    private fun cachedFiles() = context.filesDir.walkTopDown().filter { it.isFile }.map { it.name }.toSet()
+
+    /**
+     * Espera a [condition] dejando que la pantalla avance mientras tanto: `waitUntil` con una
+     * condición que no mira la interfaz no hace correr los efectos de Compose.
+     */
+    private fun waitWhilePlaying(condition: () -> Boolean) = rule.waitUntil(20_000) {
+        rule.onRoot().fetchSemanticsNode()
+        condition()
+    }
+
+    /** Espera a que el fondo y las texturas que se adelantan de [stage] estén guardados. */
+    private fun waitForPrepared(stage: Int) = waitWhilePlaying {
+        "stage_$stage.img" in cachedFiles() && runBlocking { AiBackground.loadCachedTextures(context, stage) }.complete
     }
 
     @Test
@@ -929,42 +959,55 @@ class EncholocarAppBackgroundTest {
         rule.waitForText("🌟 Fondo IA generado")
 
         rule.onNodeWithText("⚠️", substring = true).assertDoesNotExist()
-        assertEquals("una sola generación por stage", 1, scenes.get())
-        assertEquals("una textura por material", Material.entries.size, textures.get())
+        assertTrue("el fondo del stage 1, antes que el del siguiente", scenes.get() >= 1)
+    }
+
+    @Test
+    fun `al terminar el stage adelanta el fondo y las texturas del siguiente`() {
+        rule.setContent { MyApplicationTheme { EncholocarApp() } }
+        rule.waitForText("🌟 Fondo IA generado")
+
+        waitForPrepared(2)
+
+        rule.onNodeWithText("Stage: 1").assertIsDisplayed()
+        assertEquals("el del stage 1 y el del 2", 2, scenes.get())
+        // El stage 2 es otro tipo de puesto: estrena madera, pero la goma y el metal ya estaban
+        assertEquals(Material.entries.size + 1, textures.get())
+        assertEquals(setOf("stage_1.img", "stage_2.img", "wood_0.img", "wood_1.img", "rubber_0.img", "metal_0.img"), cachedFiles())
     }
 
     @Test
     fun `reiniciar el mismo stage no vuelve a generar el fondo`() {
         rule.setContent { MyApplicationTheme { EncholocarApp() } }
         rule.waitForText("🌟 Fondo IA generado")
+        waitForPrepared(2)
         val world = rule.worldFor(1)
 
         repeat(3) { rule.weakShot(world); rule.waitForText(if (it < 2) "Intentos: ${2 - it}" else "FIN DEL JUEGO") }
         rule.onNodeWithText("Reiniciar desde Stage 1").performClick()
         rule.waitForText("Intentos: 3")
 
-        assertEquals(1, scenes.get())
-        assertEquals(Material.entries.size, textures.get())
+        assertEquals(2, scenes.get())
+        assertEquals(Material.entries.size + 1, textures.get())
     }
 
     @Test
-    fun `cada stage nuevo genera su propio fondo`() {
+    fun `el stage siguiente sale con el fondo ya hecho y adelanta el suyo`() {
         rule.setContent { MyApplicationTheme { EncholocarApp() } }
         rule.waitForText("🌟 Fondo IA generado")
+        waitForPrepared(2)
         val world = rule.worldFor(1)
 
         rule.shoot(world, robustWinningShot(world))
         rule.waitForText("¡ENCHOLOCADO!")
         rule.onNodeWithText("Siguiente Nivel").performClick()
         rule.waitForText("Stage: 2")
-        rule.waitForText("🌟 Fondo IA generado")
+        waitWhilePlaying { ShadowToast.showedToast("Nivel 2 (ya descubierto)") }
+        waitForPrepared(3)
 
-        assertEquals(2, scenes.get())
-        // El stage 2 es otro tipo de puesto: estrena madera, pero la goma y el metal ya estaban
-        assertEquals(Material.entries.size + 1, textures.get())
-        val context: Context = ApplicationProvider.getApplicationContext()
-        val cached = context.filesDir.walkTopDown().filter { it.isFile }.map { it.name }.toSet()
-        assertEquals(setOf("stage_1.img", "stage_2.img", "wood_0.img", "wood_1.img", "rubber_0.img", "metal_0.img"), cached)
+        assertFalse("no se espera a los modelos", ShadowToast.showedToast("🌟 ¡Nivel 2 VIRGEN! Generando fondo con IA..."))
+        assertEquals("cada stage, una sola vez", 3, scenes.get())
+        assertEquals("solo la madera del stage 3 es nueva", Material.entries.size + 2, textures.get())
     }
 
     @Test
@@ -1004,17 +1047,12 @@ class EncholocarAppBackgroundTest {
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = PHONE)
 class MainActivityTest {
-    @get:Rule val snapshots = SnapshotNotificationsRule()
-    @get:Rule val rule = createEmptyComposeRule()
+    @get:Rule(order = 0) val ai = AiConfigRule()
+    @get:Rule(order = 1) val snapshots = SnapshotNotificationsRule()
+    @get:Rule(order = 2) val rule = createEmptyComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Before fun setUp() = disableAi()
-
-    @After
-    fun tearDown() {
-        AiBackground.config = AiBackground.Config()
-        AiBackground.debugSkipProviders = 0
-    }
 
     @Test
     fun `la actividad arranca en el stage 1`() {

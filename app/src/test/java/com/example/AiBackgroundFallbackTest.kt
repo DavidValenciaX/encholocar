@@ -6,7 +6,13 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -18,6 +24,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -29,6 +36,8 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Pruebas de extremo a extremo de [AiBackground] contra un servidor HTTP falso que hace de
@@ -106,6 +115,7 @@ class AiBackgroundFallbackTest {
 
     @After
     fun tearDown() {
+        AiBackground.cancelPending() // antes de volver a las claves reales
         AiBackground.config = AiBackground.Config()
         AiBackground.debugSkipProviders = 0
         server.shutdown()
@@ -685,6 +695,74 @@ class AiBackgroundFallbackTest {
         assertTrue(second.complete)
         assertEquals("solo se pide la goma", 4, count("/gemini"))
         assertTrue(rubber in JSONObject(bodies("/gemini").last()).toString())
+    }
+
+    // ---- Adelantar el stage siguiente ----
+
+    @Test
+    fun `prepare deja listos el fondo y las texturas del stage, y despues ya no pide nada`() {
+        AiBackground.config = AiBackground.config.copy(bflKey = "")
+
+        runBlocking { AiBackground.prepare(context, level) }
+
+        assertNotNull(cached())
+        assertTrue(cachedTextures(level.stage).complete)
+        assertEquals("un fondo y una textura por material", 1 + Material.entries.size, count("/gemini"))
+
+        runBlocking { AiBackground.prepare(context, level) }
+        assertNotNull(runBlocking { AiBackground.background(context, level) })
+        assertEquals("todo sale de la caché", 1 + Material.entries.size, count("/gemini"))
+    }
+
+    @Test
+    fun `prepare no falla si ningun modelo responde, y no guarda nada`() {
+        fluxSubmit = { json("""{"detail": "Insufficient credits"}""", code = 402) }
+        gemini = { json("""{"error": {"message": "quota exceeded"}}""", code = 429) }
+
+        runBlocking { AiBackground.prepare(context, level) }
+
+        assertNull(cached())
+        assertTrue(files("textures_").isEmpty())
+    }
+
+    @Test
+    fun `quien pide un fondo que ya se esta generando espera esa misma peticion`() {
+        AiBackground.config = AiBackground.config.copy(bflKey = "")
+        val arrived = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        gemini = { arrived.countDown(); release.await(10, TimeUnit.SECONDS); geminiImage(image()) }
+        val joinedBefore = AiBackground.joined.get()
+
+        runBlocking {
+            val first = async(Dispatchers.IO) { AiBackground.background(context, level) }
+            assertTrue("la primera petición llega al modelo", arrived.await(10, TimeUnit.SECONDS))
+            val second = async(Dispatchers.IO) { AiBackground.background(context, level) }
+            withTimeout(10_000) { while (AiBackground.joined.get() == joinedBefore) delay(1) }
+            release.countDown()
+            assertSame("las dos reciben la misma imagen", first.await(), second.await())
+        }
+
+        assertEquals("una sola petición", 1, count("/gemini"))
+    }
+
+    @Test
+    fun `si quien lo pedia deja de esperar, el fondo se termina y se guarda igual`() {
+        AiBackground.config = AiBackground.config.copy(bflKey = "")
+        val arrived = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        gemini = { arrived.countDown(); release.await(10, TimeUnit.SECONDS); geminiImage(image()) }
+
+        runBlocking {
+            val first = launch(Dispatchers.IO) { AiBackground.background(context, level) }
+            assertTrue(arrived.await(10, TimeUnit.SECONDS))
+            first.cancelAndJoin()
+            release.countDown()
+            // Al llegar al stage se aprovecha la que ya estaba pagada
+            assertNotNull(AiBackground.background(context, level))
+        }
+
+        assertEquals("no se paga otra", 1, count("/gemini"))
+        assertNotNull(cached())
     }
 
     @Test

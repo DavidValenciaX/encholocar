@@ -242,7 +242,7 @@ fun EncholocarApp(
             Text(preparingLabel(targetStage), color = Color.White, fontSize = 20.sp)
         }
     } else {
-        GameScreen(shown, targetStage, devMode, assetsVersion) { targetStage = it.coerceAtLeast(1) }
+        GameScreen(shown, targetStage, devMode, assetsVersion, loadLevel) { targetStage = it.coerceAtLeast(1) }
     }
 
     if (admin) {
@@ -265,7 +265,14 @@ fun EncholocarApp(
 
 /** El juego en el nivel [level]. [targetStage] es el stage pedido con [goTo], si aún no ha llegado. */
 @Composable
-private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, assetsVersion: Int, goTo: (Int) -> Unit) {
+private fun GameScreen(
+    level: LevelSpec,
+    targetStage: Int,
+    devMode: Boolean,
+    assetsVersion: Int,
+    loadLevel: suspend (Int) -> LevelSpec,
+    goTo: (Int) -> Unit,
+) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     var screenW by remember { mutableFloatStateOf(1000f) }
@@ -325,6 +332,8 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, ass
     // Fondo IA: si ya existe se reutiliza (stage descubierto); si no, el stage es virgen y se
     // genera una sola vez. Solo depende del stage: reiniciar el mismo stage no lo repite.
     // Las texturas de los elementos se comparten entre stages: solo se generan las que falten.
+    // Después se adelantan las del stage siguiente; si se llega a él mientras aún se generan, se
+    // espera a esas mismas peticiones en vez de repetirlas.
     // En modo dev no se toca la caché ni se llama a ningún modelo: boceto del puesto y colores lisos.
     LaunchedEffect(stage, devMode, assetsVersion) {
         background = null
@@ -350,7 +359,7 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, ass
         var error: String? = null
         if (isVirginStage) {
             try {
-                background = AiBackground.generate(context, level)
+                background = AiBackground.background(context, level)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -362,6 +371,9 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, ass
         // Si falta alguna textura se genera ahora; la que falle se queda en color liso
         if (!textures.complete) textures = AiBackground.generateTextures(context, stage)
         if (isVirginStage && error == null) bgStatus = "🌟 Fondo IA generado"
+        // Con lo de este stage ya listo, se adelanta el fondo y las texturas del siguiente para
+        // que al pasar de nivel no haya que esperar a los modelos
+        AiBackground.prepare(context, loadLevel(stage + 1))
     }
 
     // Entre tiro y tiro el reloj avanza solo, al ritmo de la física. Durante el tiro lo lleva la
