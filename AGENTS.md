@@ -140,8 +140,8 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   resultado válido, y `Difficulty.measure` ya lo cuenta. Una figura nueva con entrantes debe ser
   gruesa (entrantes poco hondos) y pasar los tests de entrantes de `PhysicsTest`, que recorren
   todas las de `ShapeKind`. Su centro (el origen de `outline`) debe quedar a más de 0,3 de
-  cualquier lado: `hasOverlaps` tapa ahí un círculo de ese radio. Las figuras no
-  giran: una que gire necesita su zona barrida en `hasOverlaps`.
+  cualquier lado: `hasOverlaps` tapa ahí un círculo de ese radio. Las únicas que giran son
+  los molinillos (ver más abajo).
 - **Las figuras son grandes y algunas van derechas.** Miden de `MIN_SHAPE_R` a `MAX_SHAPE_R` (de
   tres a cuatro radios de bola), como un tablón corto: más pequeñas parecen puntos y no estorban.
   El rombo, el trapecio, el romboide y la cuña (`ShapeKind.upright`) se colocan siempre a 0°; la
@@ -172,6 +172,14 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   mientras se mueve no hay guardianes en órbita, que giran alrededor de un centro fijo. El centro
   se queda entre `HOLE_MIN_U` y `HOLE_MAX_U` en todo el recorrido. Se sortea solo desde su
   estreno.
+- **Molinillos.** Desde `LevelManager.FIRST_SPINNING_SHAPE_STAGE` una figura de madera sin
+  entrantes (`ShapeKind.canSpin`) y sin vaivén puede girar sobre su centro (`NShape.spin`; en
+  píxeles, `World.shapeSpins`, y `Polygon.pivot` es el eje que se pinta). La física y el dibujo
+  la ven girada lo que toca en cada frame (`World.shapePoints`), y el rebote se mide respecto a
+  la velocidad del punto del borde que toca (`World.shapeSurface`, `Spin.velocity`): crece con
+  la distancia al eje. En `hasOverlaps` cuenta como el círculo entero que barre, de radio `r`, así
+  que ninguna esquina aplasta la bola contra otra cosa. Las de entrantes no giran (la bola se
+  quedaría atrapada en uno) ni las de goma. Se sortea solo desde su estreno.
 - **Los obstáculos móviles van y vienen por una línea que ya ocupan.** Un tablón horizontal se
   mueve de lado a lado y uno inclinado se desliza siguiendo su inclinación (`NSway` en `NRect` y
   `NSlope`), así que su recorrido es un tablón quieto más grande (`swept()`), y eso es lo que

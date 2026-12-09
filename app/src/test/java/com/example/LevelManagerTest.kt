@@ -468,6 +468,7 @@ class LevelManagerTest {
         assertEquals(PINNED_S136_SHAPES, LevelManager.levelFor(136).shapes.toString())
         val s146 = LevelManager.levelFor(146)
         assertEquals(PINNED_S146_HOLE, "${s146.holeU} ${s146.holeV} ${s146.holeSway}")
+        assertEquals(PINNED_S156_SHAPES, LevelManager.levelFor(156).shapes.toString())
     }
 
     @Test
@@ -526,21 +527,23 @@ class LevelManagerTest {
             "NRect(u=0.3233831, v=0.6161307, w=0.3203819, h=0.022, sway=null)], slopes=[], " +
             "pegs=[NPeg(u=0.51948774, v=0.17, r=0.022, sway=null, orbit=null)], wind=0.3458319, " +
             "bumpers=[], portal=null, challenge=Challenge(atMost=false, bounces=2), shapes=[], holeSway=null)"
-        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.49877784, v=0.28161833, r=0.081560306, angle=52.344147, rubber=false, sway=null)]"
+        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.49877784, v=0.28161833, r=0.081560306, angle=52.344147, rubber=false, sway=null, spin=null)]"
         const val PINNED_S23_SWAY = "NSway(travel=0.107465, period=237, phase=0.8785269, vertical=false)"
         const val PINNED_S33_PEG = "NPeg(u=0.28889358, v=0.37704337, r=0.022, " +
             "sway=NSway(travel=0.05445691, period=267, phase=0.5367662, vertical=true), orbit=null)"
         const val PINNED_S43_PEG = "NPeg(u=0.4687255, v=0.26968747, r=0.022, sway=null, " +
             "orbit=NOrbit(u=0.5822562, v=0.30208564, period=248, clockwise=true))"
-        const val PINNED_S71_SHAPES = "[NShape(kind=CROSS, u=0.6942303, v=0.33096737, r=0.08052069, angle=346.81125, rubber=false, sway=null)]"
-        const val PINNED_S81_SHAPES = "[NShape(kind=STAR, u=0.2955429, v=0.24820682, r=0.08955775, angle=213.06554, rubber=false, sway=null)]"
-        const val PINNED_S91_SHAPES = "[NShape(kind=HEXAGON, u=0.4813552, v=0.3904814, r=0.090795085, angle=179.32028, rubber=false, sway=null)]"
-        const val PINNED_S101_SHAPES = "[NShape(kind=WEDGE, u=0.6551658, v=0.2843712, r=0.08778212, angle=0.0, rubber=false, sway=null)]"
-        const val PINNED_S111_SHAPES = "[NShape(kind=ARROW, u=0.704097, v=0.33460537, r=0.082132995, angle=129.52962, rubber=false, sway=null)]"
-        const val PINNED_S121_SHAPES = "[NShape(kind=STAR4, u=0.628533, v=0.24398811, r=0.10530159, angle=357.31097, rubber=false, sway=null)]"
-        const val PINNED_S126_SHAPES = "[NShape(kind=RHOMBUS, u=0.52946997, v=0.24216719, r=0.10282332, angle=0.0, rubber=true, sway=null)]"
+        const val PINNED_S71_SHAPES = "[NShape(kind=CROSS, u=0.6942303, v=0.33096737, r=0.08052069, angle=346.81125, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S81_SHAPES = "[NShape(kind=STAR, u=0.2955429, v=0.24820682, r=0.08955775, angle=213.06554, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S91_SHAPES = "[NShape(kind=HEXAGON, u=0.4813552, v=0.3904814, r=0.090795085, angle=179.32028, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S101_SHAPES = "[NShape(kind=WEDGE, u=0.6551658, v=0.2843712, r=0.08778212, angle=0.0, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S111_SHAPES = "[NShape(kind=ARROW, u=0.704097, v=0.33460537, r=0.082132995, angle=129.52962, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S121_SHAPES = "[NShape(kind=STAR4, u=0.628533, v=0.24398811, r=0.10530159, angle=357.31097, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S126_SHAPES = "[NShape(kind=RHOMBUS, u=0.52946997, v=0.24216719, r=0.10282332, angle=0.0, rubber=true, sway=null, spin=null)]"
         const val PINNED_S136_SHAPES = "[NShape(kind=WEDGE, u=0.6487594, v=0.33101287, r=0.09021947, angle=0.0, rubber=false, " +
-            "sway=NSway(travel=0.071224876, period=189, phase=0.36182034, vertical=true))]"
+            "sway=NSway(travel=0.071224876, period=189, phase=0.36182034, vertical=true), spin=null)]"
+        const val PINNED_S156_SHAPES = "[NShape(kind=TRAPEZOID, u=0.69525373, v=0.33383298, r=0.09294814, angle=0.0, rubber=false, " +
+            "sway=null, spin=NSpin(period=266, clockwise=false))]"
         const val PINNED_S146_HOLE = "0.27694744 0.34616488 NSway(travel=0.09694743, period=284, phase=0.4694519, vertical=false)"
     }
 
@@ -998,7 +1001,8 @@ class LevelManagerTest {
 
     @Test
     fun `tras su estreno salen figuras de goma de varias clases, entre otras de madera`() {
-        val late = (LevelManager.FIRST_RUBBER_SHAPE_STAGE + 2..manyStages.last).flatMap { LevelManager.levelFor(it).shapes }
+        // Hasta donde llegan también los tests de lo que se mueve, que ya calculan esos niveles
+        val late = (LevelManager.FIRST_RUBBER_SHAPE_STAGE + 2..LevelManager.FIRST_RUBBER_SHAPE_STAGE + 90).flatMap { LevelManager.levelFor(it).shapes }
         val rubber = late.filter { it.rubber }
         assertTrue("salen de goma: ${rubber.size}", rubber.size >= 3)
         assertTrue("de varias clases: ${rubber.map { it.kind }}", rubber.map { it.kind }.toSet().size >= 3)
@@ -1167,6 +1171,70 @@ class LevelManagerTest {
         val moving = still.copy(holeSway = NSway(0.05f, 240))
         assertTrue("moviéndose de lado pisa la de al lado", LevelManager.hasOverlaps(moving))
         assertTrue("y la de encima no estorba", !LevelManager.hasOverlaps(moving.copy(pegs = listOf(above))))
+    }
+
+    // ---- Molinillos ----
+
+    @Test
+    fun `solo giran las figuras sin entrantes`() {
+        assertEquals(ShapeKind.entries.filter { !it.concave }, ShapeKind.entries.filter { it.canSpin })
+        assertTrue(ShapeKind.TRAPEZOID.canSpin && !ShapeKind.CROSS.canSpin && !ShapeKind.STAR4.canSpin)
+    }
+
+    @Test
+    fun `los molinillos se estrenan solos en el 156 y el 157, y antes no gira ninguna figura`() {
+        assertEquals(156, LevelManager.FIRST_SPINNING_SHAPE_STAGE)
+        assertEquals("en el respiro de la mitad del mundo", Difficulty.RHYTHM.max(),
+            Difficulty.RHYTHM[Difficulty.placeInWorld(LevelManager.FIRST_SPINNING_SHAPE_STAGE) - 1])
+        assertEquals(listOf(156, 157), (1..300).filter { LevelManager.introducesSpinningShape(it) })
+        assertTrue("sin chocar con otros estrenos", (1..300).none {
+            LevelManager.introducesSpinningShape(it) && (LevelManager.introducesShape(it) || LevelManager.introducesRubberShape(it) ||
+                LevelManager.introducesMovingShape(it) || LevelManager.introducesMovingHole(it))
+        })
+
+        for (stage in 1..LevelManager.FIRST_SPINNING_SHAPE_STAGE + 1) {
+            val level = LevelManager.levelFor(stage)
+            if (stage < LevelManager.FIRST_SPINNING_SHAPE_STAGE) assertTrue("stage $stage: aún no gira ninguna", level.shapes.none { it.spin != null })
+            if (LevelManager.introducesSpinningShape(stage)) {
+                val shape = level.shapes.single()
+                assertNotNull("stage $stage: la figura gira", shape.spin)
+                assertTrue("stage $stage: de madera y sin vaivén", !shape.rubber && shape.sway == null)
+                assertEquals("stage $stage: nada más se mueve", 0, movers(level))
+                assertNull("stage $stage: ni el agujero", level.holeSway)
+                assertTrue("stage $stage: sin solapes", !LevelManager.hasOverlaps(level))
+                assertTrue("stage $stage: algún tiro entra", Difficulty.measure(level).wins > 0)
+            }
+        }
+    }
+
+    @Test
+    fun `a la larga giran figuras de varias clases y en los dos sentidos, siempre de madera, sin entrantes y sin vaiven`() {
+        val first = LevelManager.FIRST_SPINNING_SHAPE_STAGE
+        val shapes = (first + 2..first + 90).flatMap { stage -> LevelManager.levelFor(stage).shapes.map { stage to it } }
+        val spinning = shapes.filter { it.second.spin != null }
+        assertTrue("giran varias: ${spinning.size}", spinning.size >= 5)
+        assertTrue("de varias clases", spinning.map { it.second.kind }.toSet().size >= 3)
+        assertEquals("en los dos sentidos", setOf(true, false), spinning.map { it.second.spin!!.clockwise }.toSet())
+        assertTrue("pero no todas", spinning.size < shapes.count { it.second.kind.canSpin })
+        for ((stage, s) in spinning) {
+            val what = "stage $stage: $s"
+            assertTrue("$what: sin entrantes", s.kind.canSpin)
+            assertTrue("$what: de madera", !s.rubber)
+            assertTrue("$what: sin vaivén", s.sway == null)
+            assertTrue(what, s.spin!!.period in LevelManager.MIN_SPIN_PERIOD..LevelManager.MAX_SPIN_PERIOD)
+            // El círculo que barre queda lejos de los lados
+            assertTrue(what, s.u - s.r >= LevelManager.SIDE_MARGIN - 1e-5f && s.u + s.r <= 1f - LevelManager.SIDE_MARGIN + 1e-5f)
+        }
+    }
+
+    @Test
+    fun `un molinillo cuenta por todo el circulo que barre al buscar elementos encimados`() {
+        // Rombo de pie, alto y estrecho (de lado a lado mide 0.6 r a cada lado del centro)
+        val rhombus = NShape(ShapeKind.RHOMBUS, 0.50f, 0.50f, 0.10f, 0f)
+        val beside = NPeg(0.50f + 0.06f + 0.022f + 0.065f, 0.50f, 0.022f)
+        val level = level(pegs = listOf(beside)).copy(shapes = listOf(rhombus))
+        assertTrue("quieto no la roza", !LevelManager.hasOverlaps(level))
+        assertTrue("girando, sus puntas pasan junto a ella", LevelManager.hasOverlaps(level.copy(shapes = listOf(rhombus.copy(spin = NSpin(300))))))
     }
 
     // ---- Obstáculos móviles ----

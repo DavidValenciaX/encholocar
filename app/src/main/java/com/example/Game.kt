@@ -242,17 +242,31 @@ enum class ShapeKind(
      * sin llevársela, porque no hay rozamiento.
      */
     fun canSway(vertical: Boolean, angle: Float): Boolean = !concave && (!vertical || rubberFits(angle))
+
+    /**
+     * ¿Puede girar sobre sí misma, como un molinillo? Solo las que no tienen entrantes: en uno la
+     * bola podría quedarse atrapada mientras gira. Al girar pasa por todas las posiciones, así que
+     * aquí no cuentan las caras planas: ninguna se queda plana más que un momento.
+     */
+    val canSpin: Boolean get() = !concave
 }
+
+/**
+ * Giro de una figura sobre su centro, como un molinillo: una vuelta cada [period] frames, en el
+ * sentido de las agujas del reloj si [clockwise]. En el frame 0 está girada su ángulo de partida.
+ */
+data class NSpin(val period: Int, val clockwise: Boolean = true)
 
 /**
  * Figura colocada en el nivel: centro en ([u], [v]), vértice más lejano a [r] anchos de marco del
  * centro y girada [angle] grados en el sentido de las agujas del reloj. Las de goma ([rubber])
  * despiden la bola como un rebotador; las demás son de madera. Con [sway] va y viene, de lado a
- * lado o de arriba abajo, sin girar.
+ * lado o de arriba abajo, sin girar; con [spin] gira sobre su centro sin moverse de sitio. Nunca
+ * las dos cosas a la vez.
  */
 data class NShape(
     val kind: ShapeKind, val u: Float, val v: Float, val r: Float, val angle: Float, val rubber: Boolean = false,
-    val sway: NSway? = null,
+    val sway: NSway? = null, val spin: NSpin? = null,
 ) {
     /** Vértices en coordenadas del marco (u, v). */
     fun vertices(): List<Pair<Float, Float>> {
@@ -433,6 +447,18 @@ object LevelManager {
     /** El centro del agujero se queda entre estas u, para que se vea también en pantallas estrechas. */
     const val HOLE_MIN_U = 0.18f
     const val HOLE_MAX_U = 0.82f
+
+    /**
+     * Molinillos: figuras de madera sin entrantes que giran sobre su centro ([NSpin]). Se presentan
+     * en el [FIRST_SPINNING_SHAPE_STAGE] y el siguiente (el respiro de la mitad del mundo 16), con
+     * una sola figura, que gira, y nada más moviéndose. Después, cada figura de madera que pueda
+     * ([ShapeKind.canSpin]) y no vaya y venga gira con probabilidad [SPINNING_SHAPE_SHARE], si le
+     * cabe el círculo que barre. Una vuelta tarda de [MIN_SPIN_PERIOD] a [MAX_SPIN_PERIOD] frames.
+     */
+    const val FIRST_SPINNING_SHAPE_STAGE = 156
+    const val SPINNING_SHAPE_SHARE = 0.6f
+    const val MIN_SPIN_PERIOD = 240
+    const val MAX_SPIN_PERIOD = 420
 
     /**
      * Figuras móviles: van y vienen como las clavijas y los rebotadores ([NSway]). Se presentan en
@@ -628,11 +654,13 @@ object LevelManager {
      * Una figura, como sus lados (cápsulas sin grosor) más un círculo en el centro, para que
      * también cuente como pisado lo que quede del todo dentro de ella.
      *
-     * Si se mueve, todo su recorrido: el borde de la zona que barre está hecho de sus lados en los
+     * Si gira, el círculo entero que barre. Si se mueve, todo su recorrido: el borde de la zona que barre está hecho de sus lados en los
      * dos extremos y de las líneas que trazan sus vértices, y el círculo del centro se alarga en
      * una cápsula de un extremo al otro.
      */
     private fun body(s: NShape): List<Capsule> {
+        // Al girar barre el círculo entero que llega hasta su vértice más lejano
+        if (s.spin != null) return listOf(Capsule(s.u, s.v * V_TO_X, s.u, s.v * V_TO_X, s.r))
         val du = s.sway?.du ?: 0f
         val dy = (s.sway?.dv ?: 0f) * V_TO_X
         val points = s.vertices().map { (u, v) -> u to v * V_TO_X }
@@ -749,7 +777,7 @@ object LevelManager {
         // si no le cabe el recorrido, se acerca al centro lo justo
         val holeSway = when {
             introducesMovingHole(stage) -> true
-            stage < FIRST_MOVING_HOLE_STAGE -> false
+            stage < FIRST_MOVING_HOLE_STAGE || introducesSpinningShape(stage) -> false
             else -> rnd.nextFloat() < MOVING_HOLE_SHARE
         }.let { moving ->
             if (!moving) null else NSway(range(MIN_HOLE_TRAVEL, MAX_HOLE_TRAVEL), rnd.nextInt(MIN_SWAY_PERIOD, MAX_SWAY_PERIOD + 1), rnd.nextFloat())
@@ -787,7 +815,7 @@ object LevelManager {
                 introducesMovingPlank(stage) || introducesMovingSlope(stage) -> i == 0
                 // Al presentar un círculo móvil, nada más se mueve
                 introducesMovingPeg(stage) || introducesMovingBumper(stage) || showsOrbit || introducesMovingShape(stage) ||
-                    introducesMovingHole(stage) -> false
+                    introducesMovingHole(stage) || introducesSpinningShape(stage) -> false
                 // Hasta que se presentan los inclinados móviles, solo se mueven los horizontales
                 stage < FIRST_MOVING_SLOPE_STAGE -> !inclined && rnd.nextFloat() < MOVING_SHARE
                 else -> rnd.nextFloat() < MOVING_SHARE
@@ -871,7 +899,7 @@ object LevelManager {
         val kinds = shapeKindsFor(stage)
         val shapeCount = when {
             kinds.isEmpty() -> 0
-            introducesShape(stage) || introducesRubberShape(stage) || introducesMovingShape(stage) -> 1
+            introducesShape(stage) || introducesRubberShape(stage) || introducesMovingShape(stage) || introducesSpinningShape(stage) -> 1
             else -> rnd.nextInt(3)
         }
         // Cada figura ocupa el sitio de una clavija suelta, para no llenar la pared; la que vigila
@@ -899,7 +927,8 @@ object LevelManager {
         }
         // Un stage que presenta un círculo móvil no vale sin él: se descarta poniendo una clavija en el agujero
         fun discarded() = still.copy(pegs = still.pegs + NPeg(holeU, holeV, PEG_R))
-        if (stage >= FIRST_MOVING_PEG_STAGE && !introducesMovingBumper(stage) && !showsOrbit && !introducesMovingShape(stage) && !introducesMovingHole(stage)) {
+        if (stage >= FIRST_MOVING_PEG_STAGE && !introducesMovingBumper(stage) && !showsOrbit && !introducesMovingShape(stage) && !introducesMovingHole(stage) &&
+            !introducesSpinningShape(stage)) {
             for (i in 1 until base.pegs.size) { // la que vigila el agujero se queda quieta
                 val wanted = if (introducesMovingPeg(stage)) i == 1 else rnd.nextFloat() < ROUND_MOVING_SHARE
                 if (!wanted) continue
@@ -910,7 +939,8 @@ object LevelManager {
                 if (sway != null) base = with(sway) else if (introducesMovingPeg(stage)) return discarded()
             }
         }
-        if (stage >= FIRST_MOVING_BUMPER_STAGE && !showsOrbit && !introducesMovingShape(stage) && !introducesMovingHole(stage)) {
+        if (stage >= FIRST_MOVING_BUMPER_STAGE && !showsOrbit && !introducesMovingShape(stage) && !introducesMovingHole(stage) &&
+            !introducesSpinningShape(stage)) {
             for (i in base.bumpers.indices) {
                 val wanted = if (introducesMovingBumper(stage)) i == 0 else rnd.nextFloat() < ROUND_MOVING_SHARE
                 if (!wanted) continue
@@ -925,7 +955,7 @@ object LevelManager {
         // Guardián en órbita: la clavija que vigila el agujero, o el primer rebotador, pasa a dar
         // vueltas a su alrededor. Solo si la vuelta entera cabe en la pared, lejos de los lados y
         // sin acercarse a nada; si no, se queda como estaba
-        if (stage >= FIRST_ORBIT_PEG_STAGE && !introducesMovingShape(stage) && holeSway == null && (showsOrbit || rnd.nextFloat() < ORBIT_SHARE)) {
+        if (stage >= FIRST_ORBIT_PEG_STAGE && !introducesMovingShape(stage) && !introducesSpinningShape(stage) && holeSway == null && (showsOrbit || rnd.nextFloat() < ORBIT_SHARE)) {
             val bumperTurn = when {
                 introducesOrbitingBumper(stage) -> true
                 introducesOrbitingPeg(stage) || stage < FIRST_ORBIT_BUMPER_STAGE || base.bumpers.isEmpty() -> false
@@ -982,11 +1012,12 @@ object LevelManager {
                 introducesShape(stage) -> kinds.last()
                 introducesRubberShape(stage) -> kinds.filter { it.canBeRubber }.let { it[rnd.nextInt(it.size)] }
                 introducesMovingShape(stage) -> kinds.filter { !it.concave }.let { it[rnd.nextInt(it.size)] }
+                introducesSpinningShape(stage) -> kinds.filter { it.canSpin }.let { it[rnd.nextInt(it.size)] }
                 else -> kinds[rnd.nextInt(kinds.size)]
             }
             val rubber = when {
                 introducesRubberShape(stage) -> true
-                stage < FIRST_RUBBER_SHAPE_STAGE || !kind.canBeRubber || introducesMovingShape(stage) -> false
+                stage < FIRST_RUBBER_SHAPE_STAGE || !kind.canBeRubber || introducesMovingShape(stage) || introducesSpinningShape(stage) -> false
                 else -> rnd.nextFloat() < RUBBER_SHAPE_SHARE
             }
             for (tries in 0 until SHAPE_PLACE_TRIES) {
@@ -1005,17 +1036,27 @@ object LevelManager {
                 // la figura tiene que moverse, y si no le cabe se busca otro sitio
                 val wanted = when {
                     introducesMovingShape(stage) -> true
-                    stage < FIRST_MOVING_SHAPE_STAGE || kind.concave || introducesMovingHole(stage) -> false
+                    stage < FIRST_MOVING_SHAPE_STAGE || kind.concave || introducesMovingHole(stage) || introducesSpinningShape(stage) -> false
                     else -> rnd.nextFloat() < MOVING_SHAPE_SHARE
                 }
                 val sway = if (wanted) shapeSway(shape, shapes) else null
                 if (sway == null && introducesMovingShape(stage)) continue
-                shapes += shape.copy(sway = sway)
+                // Molinillos: de madera, sin entrantes y sin vaivén; tiene que caberles el círculo que barren
+                val spinWanted = when {
+                    introducesSpinningShape(stage) -> true
+                    stage < FIRST_SPINNING_SHAPE_STAGE || !kind.canSpin || rubber || sway != null || introducesMovingHole(stage) -> false
+                    else -> rnd.nextFloat() < SPINNING_SHAPE_SHARE
+                }
+                val spin = if (!spinWanted) null else NSpin(rnd.nextInt(MIN_SPIN_PERIOD, MAX_SPIN_PERIOD + 1), rnd.nextBoolean())
+                    .takeIf { !hasOverlaps(base.copy(shapes = shapes + shape.copy(spin = it))) }
+                if (spin == null && introducesSpinningShape(stage)) continue
+                shapes += shape.copy(sway = sway, spin = spin)
                 break
             }
         }
         // Un stage que presenta una figura (la goma o el vaivén) no vale sin ella: sin sitio, la candidata se descarta
-        if ((introducesShape(stage) || introducesRubberShape(stage) || introducesMovingShape(stage)) && shapes.isEmpty()) return base.copy(shapes = listOf(NShape(kinds.last(), holeU, holeV, MIN_SHAPE_R, 0f)))
+        if ((introducesShape(stage) || introducesRubberShape(stage) || introducesMovingShape(stage) || introducesSpinningShape(stage)) &&
+            shapes.isEmpty()) return base.copy(shapes = listOf(NShape(kinds.last(), holeU, holeV, MIN_SHAPE_R, 0f)))
         return base.copy(shapes = shapes)
     }
 
@@ -1042,6 +1083,9 @@ object LevelManager {
     /** ¿Es uno de los dos stages en los que se presenta el rebotador guardián en órbita? */
     fun introducesOrbitingBumper(stage: Int) = stage in FIRST_ORBIT_BUMPER_STAGE..FIRST_ORBIT_BUMPER_STAGE + 1
 
+    /** ¿Es uno de los dos stages en los que se presentan los molinillos? */
+    fun introducesSpinningShape(stage: Int) = stage in FIRST_SPINNING_SHAPE_STAGE..FIRST_SPINNING_SHAPE_STAGE + 1
+
     /** ¿Es uno de los dos stages en los que se presenta el agujero móvil? */
     fun introducesMovingHole(stage: Int) = stage in FIRST_MOVING_HOLE_STAGE..FIRST_MOVING_HOLE_STAGE + 1
 
@@ -1063,8 +1107,36 @@ data class Peg(val center: Offset, val radius: Float)
 /** Tablón inclinado en píxeles: una cápsula, el segmento de [a] a [b] engordado [radius]. */
 data class Slope(val a: Offset, val b: Offset, val radius: Float)
 
-/** Figura geométrica en píxeles: sus vértices, en orden. Si es de goma ([rubber]), despide la bola como un rebotador. */
-data class Polygon(val points: List<Offset>, val rubber: Boolean = false)
+/**
+ * Figura geométrica en píxeles: sus vértices, en orden. Si es de goma ([rubber]), despide la bola
+ * como un rebotador. [pivot] es el eje sobre el que gira un molinillo, para pintarlo; null si no gira.
+ */
+data class Polygon(val points: List<Offset>, val rubber: Boolean = false, val pivot: Offset? = null)
+
+/**
+ * Giro en píxeles de un molinillo alrededor de [pivot]: una vuelta cada [period] frames. Con la y
+ * hacia abajo, un ángulo positivo gira en el sentido de las agujas del reloj.
+ */
+data class Spin(val pivot: Offset, val period: Int, val clockwise: Boolean = true) {
+    private val step: Float get() = 2 * PI.toFloat() / period * if (clockwise) 1f else -1f
+
+    /** Lo que ha girado en el frame [frame], en radianes. */
+    fun angle(frame: Int): Float = step * frame.mod(period)
+
+    /** El punto [p] (en su sitio del frame 0) girado lo que toca en el frame [frame]. */
+    fun turn(p: Offset, frame: Int): Offset = rotate(p, angle(frame))
+
+    /**
+     * Velocidad, en px/frame, del punto [p] de la figura tal como está ahora: lo que ha avanzado
+     * desde el frame anterior. Crece con la distancia al eje.
+     */
+    fun velocity(p: Offset): Offset = p - rotate(p, -step)
+
+    private fun rotate(p: Offset, a: Float): Offset {
+        val d = p - pivot
+        return pivot + Offset(d.x * cos(a) - d.y * sin(a), d.x * sin(a) + d.y * cos(a))
+    }
+}
 
 /**
  * Vaivén de un obstáculo móvil en píxeles: se aparta hasta [reach] a cada lado de su sitio, con un
@@ -1131,6 +1203,8 @@ data class World(
     val pegMotions: List<Motion?> = emptyList(),
     val bumperMotions: List<Motion?> = emptyList(),
     val shapeMotions: List<Motion?> = emptyList(),
+    /** Giro de cada figura de [shapes], en el mismo orden; null (o sin entrada) para las que no giran. */
+    val shapeSpins: List<Spin?> = emptyList(),
     /** Vaivén del agujero, alrededor de [hole]; null si está quieto. */
     val holeMotion: Sway? = null,
     /**
@@ -1143,7 +1217,19 @@ data class World(
     val moves: Boolean
         get() = plankSways.any { it != null } || slopeSways.any { it != null } ||
             pegMotions.any { it != null } || bumperMotions.any { it != null } || shapeMotions.any { it != null } ||
-            holeMotion != null
+            shapeSpins.any { it != null } || holeMotion != null
+
+    /** Vértices de la figura [i] en el frame [frame] del reloj del juego, movida o girada. */
+    fun shapePoints(i: Int, frame: Int): List<Offset> {
+        val shape = shapes[i]
+        shapeSpins.getOrNull(i)?.let { spin -> return shape.points.map { spin.turn(it, frame) } }
+        val o = shapeMotions.getOrNull(i)?.offset(frame) ?: return shape.points
+        return shape.points.map { it + o }
+    }
+
+    /** Velocidad, en el frame [frame], del punto [p] del borde de la figura [i] (que ya está donde toca). */
+    fun shapeSurface(i: Int, frame: Int, p: Offset): Offset =
+        shapeSpins.getOrNull(i)?.velocity(p) ?: shapeMotions.getOrNull(i)?.velocity(frame) ?: Offset.Zero
 
     /**
      * El mundo tal y como está en el frame [frame] del reloj del juego: cada obstáculo móvil en el
@@ -1158,12 +1244,13 @@ data class World(
         },
         pegs = pegs.mapIndexed { i, p -> pegMotions.getOrNull(i)?.let { Peg(p.center + it.offset(frame), p.radius) } ?: p },
         bumpers = bumpers.mapIndexed { i, b -> bumperMotions.getOrNull(i)?.let { Peg(b.center + it.offset(frame), b.radius) } ?: b },
-        shapes = shapes.mapIndexed { i, s -> shapeMotions.getOrNull(i)?.offset(frame)?.let { o -> s.copy(points = s.points.map { it + o }) } ?: s },
+        shapes = shapes.mapIndexed { i, s -> s.copy(points = shapePoints(i, frame)) },
         plankSways = emptyList(),
         slopeSways = emptyList(),
         pegMotions = emptyList(),
         bumperMotions = emptyList(),
         shapeMotions = emptyList(),
+        shapeSpins = emptyList(),
     )
 
     companion object {
@@ -1207,7 +1294,10 @@ data class World(
                 wind = level.wind * gravity,
                 bumpers = level.bumpers.map { Peg(at(it.u, it.v), it.r * frameW) },
                 portal = level.portal?.let { Portal(at(it.u1, it.v1), at(it.u2, it.v2), it.r * frameW) },
-                shapes = level.shapes.map { shape -> Polygon(shape.vertices().map { (u, v) -> at(u, v) }, shape.rubber) },
+                shapes = level.shapes.map { shape ->
+                    Polygon(shape.vertices().map { (u, v) -> at(u, v) }, shape.rubber, pivot = shape.spin?.let { at(shape.u, shape.v) })
+                },
+                shapeSpins = level.shapes.map { shape -> shape.spin?.let { Spin(at(shape.u, shape.v), it.period, it.clockwise) } },
                 plankSways = level.obstacles.map { p ->
                     p.sway?.let { Sway(Offset(it.travel * frameW, 0f), it.period, it.phase) }
                 },
@@ -1470,10 +1560,9 @@ object Physics {
         for (i in world.shapes.indices) {
             val shape = world.shapes[i]
             if (shape.rubber) continue // las de goma, con los rebotadores
-            val motion = world.shapeMotions.getOrNull(i)
-            val points = motion?.offset(time)?.let { o -> shape.points.map { it + o } } ?: shape.points
-            // Si se mueve, el choque se mide respecto a ella: la que viene hacia la bola la empuja
-            val surface = motion?.velocity(time) ?: Offset.Zero
+            // Donde está en este frame. Si se mueve o gira, el choque se mide respecto al punto del
+            // borde que toca: el que viene hacia la bola la empuja
+            val points = world.shapePoints(i, time)
             // En el entrante de una cruz o de una estrella la bola toca dos lados a la vez: al
             // sacarla del más cercano puede seguir hundida en el otro, así que se repite. En una
             // figura convexa la segunda vuelta nunca encuentra nada
@@ -1488,7 +1577,7 @@ object Physics {
                     val depth = out.getDistance()
                     edge + (if (depth > 0.0001f) out / depth else Offset(0f, -1f)) * 0.01f
                 }
-                val hit = bounceOff(from, vel, edge, r, accel, surface) ?: break
+                val hit = bounceOff(from, vel, edge, r, accel, world.shapeSurface(i, time, edge)) ?: break
                 if (hit.vel != vel) hits++
                 pos = hit.pos; vel = hit.vel
             }
@@ -1516,8 +1605,7 @@ object Physics {
         for (i in world.shapes.indices) {
             val shape = world.shapes[i]
             if (!shape.rubber) continue
-            val motion = world.shapeMotions.getOrNull(i)
-            val points = motion?.offset(time)?.let { o -> shape.points.map { it + o } } ?: shape.points
+            val points = world.shapePoints(i, time)
             val edge = closestOnPolygon(points, pos)
             val inside = isInside(points, pos)
             val d = if (inside) edge - pos else pos - edge
@@ -1525,7 +1613,7 @@ object Physics {
             if (!inside && dist >= r) continue
             val n = if (dist > 0.0001f) d / dist else Offset(0f, -1f)
             pos = edge + n * r
-            vel = kick(world, vel, n, motion?.velocity(time) ?: Offset.Zero) ?: continue
+            vel = kick(world, vel, n, world.shapeSurface(i, time, edge)) ?: continue
             bumped = true
             bounces++
         }

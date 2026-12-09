@@ -428,4 +428,26 @@ class WorldTest {
         assertNull(still.holeTrack)
         assertTrue(!still.moves)
     }
+
+    @Test
+    fun `un molinillo gira sobre su centro y el mundo de cada frame lo lleva girado`() {
+        val shapes = listOf(
+            NShape(ShapeKind.RHOMBUS, 0.5f, 0.4f, 0.1f, 0f, spin = NSpin(200)),
+            NShape(ShapeKind.TRIANGLE, 0.3f, 0.55f, 0.08f, 0f),
+        )
+        val world = World.of(LevelSpec(160, 0.25f, 0.3f, 0.08f, emptyList(), shapes = shapes), 900f, 1600f)
+        val pivot = Offset(450f, 640f)
+
+        assertEquals(listOf(Spin(pivot, 200, true), null), world.shapeSpins)
+        assertEquals(listOf(pivot, null), world.shapes.map { it.pivot })
+        assertTrue(world.moves)
+
+        // Un cuarto de vuelta: la punta de arriba del rombo (a 90 px del eje) pasa a la derecha
+        val moved = world.at(50)
+        val tip = world.shapes[0].points.minBy { it.y }
+        assertEquals(0f, (tip - (pivot + Offset(0f, -90f))).getDistance(), 0.01f)
+        assertEquals(0f, (moved.shapes[0].points[world.shapes[0].points.indexOf(tip)] - (pivot + Offset(90f, 0f))).getDistance(), 0.01f)
+        assertEquals("la otra no gira", world.shapes[1], moved.shapes[1])
+        assertTrue(!moved.moves)
+    }
 }

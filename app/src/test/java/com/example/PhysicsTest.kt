@@ -1343,4 +1343,74 @@ class PhysicsTest {
         assertTrue("llega cuando está 300 px a la derecha: no entra",
             Physics.fly(w, straightUp, launchedAt = 0).result != ShotResult.HOLED)
     }
+
+    // ---- Molinillos ----
+
+    private val pivot = Offset(500f, 1100f)
+    /** El cuadrado de 200 px centrado en [pivot], girando: una vuelta cada 200 frames. */
+    private fun spinningWorld(clockwise: Boolean = true, shape: Polygon = square) =
+        world().copy(shapes = listOf(shape.copy(pivot = pivot)), shapeSpins = listOf(Spin(pivot, 200, clockwise)))
+
+    @Test
+    fun `el borde de un molinillo va mas deprisa cuanto mas lejos del eje, y en su sentido`() {
+        val spin = Spin(pivot, 200)
+        val step = 2 * Math.PI.toFloat() * 100f / 200f // lo que recorre en un frame un punto a 100 px
+        // Con la y hacia abajo, en el sentido de las agujas del reloj el punto de la derecha baja
+        val right = spin.velocity(pivot + Offset(100f, 0f))
+        assertEquals(0f, right.x, 0.1f)
+        assertEquals(step, right.y, 0.05f)
+        assertEquals(2 * step, spin.velocity(pivot + Offset(200f, 0f)).getDistance(), 0.1f)
+        assertEquals(0f, spin.velocity(pivot).getDistance(), 0.0001f)
+        assertTrue("al revés, sube", Spin(pivot, 200, clockwise = false).velocity(pivot + Offset(100f, 0f)).y < 0f)
+    }
+
+    @Test
+    fun `un molinillo esta girado lo que toca en cada frame`() {
+        val w = spinningWorld()
+        // En el frame 50 ha dado un cuarto de vuelta: la esquina de arriba a la izquierda pasa a arriba a la derecha
+        val quarter = w.shapePoints(0, 50)
+        assertEquals(0f, (quarter[0] - Offset(600f, 1000f)).getDistance(), 0.01f)
+        assertEquals("en el 200 vuelve a estar como al principio", 0f, (w.shapePoints(0, 200)[0] - square.points[0]).getDistance(), 0.01f)
+        assertEquals("y en el mundo de ese frame", quarter, w.at(50).shapes.single().points)
+        assertEquals("el eje no se mueve", pivot, w.at(50).shapes.single().pivot)
+    }
+
+    @Test
+    fun `la cara de un molinillo que sube al encuentro de la bola la devuelve con mas fuerza, y la que baja con menos`() {
+        // En el frame 200 está derecho; girando como las agujas del reloj, la mitad izquierda de la
+        // cara de arriba sube y la derecha baja
+        fun bounce(x: Float, w: World) = Physics.step(w, Ball(Offset(x, 960f), Offset(0f, 20f), launchedAt = 199)).first
+        val still = bounce(420f, shapeWorld(square)).vel.y
+        val rising = bounce(420f, spinningWorld())
+        val sinking = bounce(580f, spinningWorld())
+
+        assertTrue("donde sube: ${rising.vel.y} frente a $still", rising.vel.y < still - 2f)
+        assertTrue("donde baja: ${sinking.vel.y} frente a $still", sinking.vel.y > still + 2f && sinking.vel.y < 0f)
+        assertEquals(1, rising.bounces)
+        assertTrue("sin rozamiento, la cara no la arrastra de lado: ${rising.vel.x}", kotlin.math.abs(rising.vel.x) < 0.5f)
+    }
+
+    @Test
+    fun `la esquina de un molinillo aparta la bola sin meterse dentro de ella`() {
+        // Sin gravedad, la bola espera a 130 px del eje: las esquinas (a 141 px) pasan por donde está
+        val w = spinningWorld().copy(gravity = 0f)
+        var ball = Ball(pivot + Offset(130f, 0f), Offset.Zero)
+        var pushed = false
+        repeat(120) {
+            ball = Physics.step(w, ball).first
+            val shape = w.at(ball.clock).shapes.single()
+            assertTrue("frame ${ball.frames}: hundida ${30f - distanceTo(shape, ball.pos)} px", distanceTo(shape, ball.pos) > 29f)
+            if (ball.vel.getDistance() > 1f) pushed = true
+        }
+        assertTrue("la esquina la empujó", pushed)
+    }
+
+    @Test
+    fun `una bola posada en un molinillo acaba cayendo antes del limite de tiempo`() {
+        for (clockwise in listOf(true, false)) {
+            val ended = fly(spinningWorld(clockwise), Offset(500f, 969f), Offset.Zero)
+            assertTrue("se quedó ${ended.frames} frames", ended.frames < Physics.MAX_SHOT_FRAMES)
+            assertTrue("cayó por abajo: y=${ended.pos.y}", ended.pos.y > 2000f)
+        }
+    }
 }

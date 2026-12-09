@@ -54,7 +54,8 @@ No hace falta Android Studio: el proyecto se compila con el Gradle Wrapper inclu
   un rebotador: solo las que no tienen entrantes, y nunca con una cara casi plana arriba. Y desde
   el 136, figuras que van y vienen, de lado a lado o de arriba abajo, como las clavijas. Desde el
   146, en algunos niveles el agujero se desliza de lado a lado por un carril: hay que calcular
-  cuándo lanzar.
+  cuándo lanzar. Y desde el 156, molinillos: figuras que giran sobre un eje, y la cara que sube
+  al encuentro de la bola la devuelve con más fuerza.
 
 ### Modo dev: niveles sin generar imágenes
 

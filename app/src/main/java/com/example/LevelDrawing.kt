@@ -133,6 +133,13 @@ fun DrawScope.drawLevel(world: World, brushes: LevelBrushes) {
             drawPath(path, brush = wood)
         }
         drawPath(path, edge, style = Stroke(edgeWidth, join = StrokeJoin.Round))
+        // Un molinillo lleva su eje a la vista: un remache de metal oscuro en el centro
+        it.pivot?.let { pivot ->
+            val hub = world.ballRadius * 0.4f
+            drawCircle(Color(0xFF3A3A3A), hub, pivot)
+            drawCircle(Color.White.copy(alpha = 0.5f), hub * 0.45f, pivot - Offset(hub * 0.2f, hub * 0.2f))
+            drawCircle(edge, hub, pivot, style = Stroke(edgeWidth))
+        }
     }
 
     world.bumpers.forEach {

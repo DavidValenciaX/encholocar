@@ -467,4 +467,31 @@ class LevelDrawingTest {
         val still = renderAt(World.of(level.copy(holeSway = null), 540f, 960f))
         assertTrue(isWall(still.at(hole + Offset(ring + 20f, 0f))))
     }
+
+    @Test
+    fun `un molinillo se pinta girado lo que toca, con su eje en el centro`() {
+        val spinning = World.of(LevelSpec(
+            stage = 160, holeU = 0.30f, holeV = 0.20f, holeR = 0.05f, obstacles = emptyList(),
+            shapes = listOf(NShape(ShapeKind.RHOMBUS, 0.50f, 0.50f, 0.15f, 0f, spin = NSpin(200))),
+        ), 540f, 960f)
+        fun renderAt(frame: Int): Bitmap {
+            val image = ImageBitmap(540, 960)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(540f, 960f)) {
+                drawRect(wall)
+                drawLevel(spinning.at(frame), levelBrushes(AiBackground.Textures.NONE, spinning.frame.width))
+            }
+            return image.asAndroidBitmap()
+        }
+        val pivot = spinning.shapes.single().pivot!!
+        val reach = spinning.frame.width * 0.15f * 0.8f
+        val up = Offset(0f, -reach)
+        val side = Offset(reach, 0f)
+
+        // El rombo es alto y estrecho: de pie ocupa arriba y no el lado, y tumbado al revés
+        val upright = renderAt(0)
+        assertTrue(isPlainWood(upright.at(pivot + up)) && isWall(upright.at(pivot + side)))
+        val lying = renderAt(50)
+        assertTrue("un cuarto de vuelta después, tumbado", isPlainWood(lying.at(pivot + side)) && isWall(lying.at(pivot + up)))
+        assertTrue("el eje, oscuro en el centro", luma(upright.at(pivot + Offset(2f, 2f))) < 90f)
+    }
 }
