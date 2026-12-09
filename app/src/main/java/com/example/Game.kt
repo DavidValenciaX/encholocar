@@ -178,6 +178,9 @@ private fun arrowOutline(): List<Pair<Float, Float>> {
  * con las bases horizontales y la cuña apoyada en su base, como una rampa. Giradas no se reconocen.
  * Las demás salen con cualquier giro.
  *
+ * Las que no tienen entrantes pueden ser de goma ([NShape.rubber]), salvo si tienen arriba una cara
+ * casi plana: ver [rubberAngles].
+ *
  * El orden es el de estreno: una figura nueva va siempre al final, para no mover las anteriores.
  */
 enum class ShapeKind(
@@ -195,13 +198,49 @@ enum class ShapeKind(
     WEDGE("cuña", "cuñas", wedgeOutline(), upright = true),
     ARROW("flecha", "flechas", arrowOutline(), concave = true),
     STAR4("estrella de cuatro puntas", "estrellas de cuatro puntas", starOutline(4, 0.4f), concave = true),
+    ;
+
+    /**
+     * ¿Puede ser de goma girada [angle] grados? Una figura de goma despide la bola como un
+     * rebotador, así que una cara que mire hacia arriba y esté casi plana la haría botar sin fin
+     * en el mismo sitio: todas las que miran hacia arriba deben estar inclinadas al menos
+     * [LevelManager.RUBBER_MIN_TILT_DEG], para que cada bote la eche hacia un lado. Las caras
+     * derechas o que miran hacia abajo no estorban. Las figuras con entrantes nunca son de goma:
+     * en un entrante la bola rebotaría de un lado a otro sin salir.
+     */
+    fun rubberFits(angle: Float): Boolean {
+        if (concave) return false
+        val a = angle * PI.toFloat() / 180f
+        val points = outline.map { (x, y) -> (x * cos(a) - y * sin(a)) to (x * sin(a) + y * cos(a)) }
+        val flattest = cos(LevelManager.RUBBER_MIN_TILT_DEG * PI.toFloat() / 180f)
+        return points.indices.all { i ->
+            val (ax, ay) = points[i]
+            val (bx, by) = points[(i + 1) % points.size]
+            // Normal de la cara hacia fuera: el centro queda dentro de una figura convexa
+            var nx = by - ay
+            var ny = ax - bx
+            if (nx * (ax + bx) + ny * (ay + by) < 0f) { nx = -nx; ny = -ny }
+            val up = -ny / hypot(nx, ny) // con la y hacia abajo, mirar arriba es ny < 0
+            up <= flattest + 1e-4f
+        }
+    }
+
+    /**
+     * Giros, en grados enteros, con los que puede ser de goma ([rubberFits]). Las [upright] solo
+     * se colocan a 0°; las que no pueden ser de goma de ninguna manera, vacía.
+     */
+    val rubberAngles: List<Int> by lazy { (if (upright) listOf(0) else (0 until 360).toList()).filter { rubberFits(it.toFloat()) } }
+
+    /** ¿Puede ser de goma con algún giro? */
+    val canBeRubber: Boolean get() = rubberAngles.isNotEmpty()
 }
 
 /**
  * Figura colocada en el nivel: centro en ([u], [v]), vértice más lejano a [r] anchos de marco del
- * centro y girada [angle] grados en el sentido de las agujas del reloj.
+ * centro y girada [angle] grados en el sentido de las agujas del reloj. Las de goma ([rubber])
+ * despiden la bola como un rebotador; las demás son de madera.
  */
-data class NShape(val kind: ShapeKind, val u: Float, val v: Float, val r: Float, val angle: Float) {
+data class NShape(val kind: ShapeKind, val u: Float, val v: Float, val r: Float, val angle: Float, val rubber: Boolean = false) {
     /** Vértices en coordenadas del marco (u, v). */
     fun vertices(): List<Pair<Float, Float>> {
         val a = angle * PI.toFloat() / 180f
@@ -353,6 +392,21 @@ object LevelManager {
      */
     const val FIRST_SHAPE_STAGE = 21
     const val SHAPE_STAGE_STEP = 10
+
+    /**
+     * Figuras de goma: rebotan como los rebotadores. Se presentan en el [FIRST_RUBBER_SHAPE_STAGE]
+     * y el siguiente (el respiro de la mitad del mundo 13, fuera de los estrenos de figuras), con
+     * una sola figura y de goma. Después, cada figura que pueda serlo ([ShapeKind.canBeRubber]) es
+     * de goma con probabilidad [RUBBER_SHAPE_SHARE].
+     */
+    const val FIRST_RUBBER_SHAPE_STAGE = 126
+    const val RUBBER_SHAPE_SHARE = 0.35f
+
+    /**
+     * Inclinación mínima, en grados, de las caras de una figura de goma que miran hacia arriba (ver
+     * [ShapeKind.rubberFits]): la misma que [MIN_SLOPE_DEG], la de los tablones inclinados.
+     */
+    const val RUBBER_MIN_TILT_DEG = 24f
 
     /** Sitios que se le prueban a cada figura antes de dejarla fuera de la candidata. */
     const val SHAPE_PLACE_TRIES = 12
@@ -748,7 +802,7 @@ object LevelManager {
         val kinds = shapeKindsFor(stage)
         val shapeCount = when {
             kinds.isEmpty() -> 0
-            introducesShape(stage) -> 1
+            introducesShape(stage) || introducesRubberShape(stage) -> 1
             else -> rnd.nextInt(3)
         }
         // Cada figura ocupa el sitio de una clavija suelta, para no llenar la pared; la que vigila
@@ -837,21 +891,38 @@ object LevelManager {
 
         // A cada figura se le busca un sitio libre, en vez de tirar la candidata entera si el
         // primero no vale: con la pared llena casi ninguna pasaría
+        // Las de goma solo se sortean desde su estreno: así los stages anteriores no cambian
         val shapes = mutableListOf<NShape>()
         repeat(shapeCount) {
-            val kind = if (introducesShape(stage)) kinds.last() else kinds[rnd.nextInt(kinds.size)]
+            val kind = when {
+                introducesShape(stage) -> kinds.last()
+                introducesRubberShape(stage) -> kinds.filter { it.canBeRubber }.let { it[rnd.nextInt(it.size)] }
+                else -> kinds[rnd.nextInt(kinds.size)]
+            }
+            val rubber = when {
+                introducesRubberShape(stage) -> true
+                stage < FIRST_RUBBER_SHAPE_STAGE || !kind.canBeRubber -> false
+                else -> rnd.nextFloat() < RUBBER_SHAPE_SHARE
+            }
             for (tries in 0 until SHAPE_PLACE_TRIES) {
+                // Tamaño, sitio y giro, en este orden: cambiarlo cambiaría todos los niveles con figuras
                 val r = range(MIN_SHAPE_R, MAX_SHAPE_R)
-                val shape = NShape(kind, range(SIDE_MARGIN + r, 1f - SIDE_MARGIN - r), range(0.24f, 0.58f), r,
-                    if (kind.upright) 0f else range(0f, 360f))
+                val u = range(SIDE_MARGIN + r, 1f - SIDE_MARGIN - r)
+                val v = range(0.24f, 0.58f)
+                val angle = when {
+                    kind.upright -> 0f
+                    rubber -> kind.rubberAngles[rnd.nextInt(kind.rubberAngles.size)].toFloat()
+                    else -> range(0f, 360f)
+                }
+                val shape = NShape(kind, u, v, r, angle, rubber)
                 if (!hasOverlaps(base.copy(shapes = shapes + shape))) {
                     shapes += shape
                     break
                 }
             }
         }
-        // Un stage que presenta una figura no vale sin ella: sin sitio, la candidata se descarta
-        if (introducesShape(stage) && shapes.isEmpty()) return base.copy(shapes = listOf(NShape(kinds.last(), holeU, holeV, MIN_SHAPE_R, 0f)))
+        // Un stage que presenta una figura (o la goma) no vale sin ella: sin sitio, la candidata se descarta
+        if ((introducesShape(stage) || introducesRubberShape(stage)) && shapes.isEmpty()) return base.copy(shapes = listOf(NShape(kinds.last(), holeU, holeV, MIN_SHAPE_R, 0f)))
         return base.copy(shapes = shapes)
     }
 
@@ -878,6 +949,9 @@ object LevelManager {
     /** ¿Es uno de los dos stages en los que se presenta el rebotador guardián en órbita? */
     fun introducesOrbitingBumper(stage: Int) = stage in FIRST_ORBIT_BUMPER_STAGE..FIRST_ORBIT_BUMPER_STAGE + 1
 
+    /** ¿Es uno de los dos stages en los que se presentan las figuras de goma? */
+    fun introducesRubberShape(stage: Int) = stage in FIRST_RUBBER_SHAPE_STAGE..FIRST_RUBBER_SHAPE_STAGE + 1
+
     /** ¿Es uno de los dos stages en los que se presenta una figura nueva? */
     fun introducesShape(stage: Int): Boolean =
         stage >= FIRST_SHAPE_STAGE && (stage - FIRST_SHAPE_STAGE) % SHAPE_STAGE_STEP < 2 &&
@@ -890,8 +964,8 @@ data class Peg(val center: Offset, val radius: Float)
 /** Tablón inclinado en píxeles: una cápsula, el segmento de [a] a [b] engordado [radius]. */
 data class Slope(val a: Offset, val b: Offset, val radius: Float)
 
-/** Figura geométrica en píxeles: sus vértices, en orden. */
-data class Polygon(val points: List<Offset>)
+/** Figura geométrica en píxeles: sus vértices, en orden. Si es de goma ([rubber]), despide la bola como un rebotador. */
+data class Polygon(val points: List<Offset>, val rubber: Boolean = false)
 
 /**
  * Vaivén de un obstáculo móvil en píxeles: se aparta hasta [reach] a cada lado de su sitio, con un
@@ -1020,7 +1094,7 @@ data class World(
                 wind = level.wind * gravity,
                 bumpers = level.bumpers.map { Peg(at(it.u, it.v), it.r * frameW) },
                 portal = level.portal?.let { Portal(at(it.u1, it.v1), at(it.u2, it.v2), it.r * frameW) },
-                shapes = level.shapes.map { shape -> Polygon(shape.vertices().map { (u, v) -> at(u, v) }) },
+                shapes = level.shapes.map { shape -> Polygon(shape.vertices().map { (u, v) -> at(u, v) }, shape.rubber) },
                 plankSways = level.obstacles.map { p ->
                     p.sway?.let { Sway(Offset(it.travel * frameW, 0f), it.period, it.phase) }
                 },
@@ -1188,6 +1262,23 @@ object Physics {
         return Ball(center + n * minDist, vel + n * (into - out))
     }
 
+    /**
+     * Velocidad de la bola despedida por un rebotador o una figura de goma que la toca en la
+     * dirección [n] (de la goma hacia la bola) y se mueve a [surface]: [BUMPER_BOUNCE] veces la
+     * velocidad del choque, como mínimo [BUMPER_KICK] y como máximo [BUMPER_MAX_SPEED] veces la
+     * velocidad máxima de lanzamiento. Null si la bola ya se aleja.
+     */
+    private fun kick(world: World, vel: Offset, n: Offset, surface: Offset): Offset? {
+        val into = -((vel.x - surface.x) * n.x + (vel.y - surface.y) * n.y)
+        if (into <= 0f) return null
+        val out = maxOf(into * BUMPER_BOUNCE, world.maxLaunchSpeed * BUMPER_KICK)
+        var next = vel + n * (into + out)
+        val speed = next.getDistance()
+        val max = world.maxLaunchSpeed * BUMPER_MAX_SPEED
+        if (speed > max) next *= max / speed
+        return next
+    }
+
     /** Avanza un frame (~16 ms). El juego y los tests usan exactamente esta función. */
     fun step(world: World, ball: Ball): Pair<Ball, ShotResult> {
         var pos = ball.pos + ball.vel
@@ -1258,6 +1349,7 @@ object Physics {
                 ?.let { if (it.vel != vel) hits++; pos = it.pos; vel = it.vel }
         }
         for (shape in world.shapes) {
+            if (shape.rubber) continue // las de goma, con los rebotadores
             // En el entrante de una cruz o de una estrella la bola toca dos lados a la vez: al
             // sacarla del más cercano puede seguir hundida en el otro, así que se repite. En una
             // figura convexa la segunda vuelta nunca encuentra nada
@@ -1291,15 +1383,24 @@ object Physics {
             if (dist >= minDist) continue
             val n = if (dist > 0.0001f) d / dist else Offset(0f, -1f)
             pos = center + n * minDist
-            val into = -((vel.x - surface.x) * n.x + (vel.y - surface.y) * n.y)
-            if (into <= 0f) continue // ya se aleja
-            val out = maxOf(into * BUMPER_BOUNCE, world.maxLaunchSpeed * BUMPER_KICK)
-            vel += n * (into + out)
-            val speed = vel.getDistance()
-            val max = world.maxLaunchSpeed * BUMPER_MAX_SPEED
-            if (speed > max) vel *= max / speed
+            vel = kick(world, vel, n, surface) ?: continue // ya se aleja
             bumped = true
             bounces++ // un rebotador siempre cuenta: la bola sale despedida
+        }
+        // Figuras de goma: como un rebotador, en la dirección de la cara que toca. Son convexas,
+        // así que basta con un contacto
+        for (shape in world.shapes) {
+            if (!shape.rubber) continue
+            val edge = closestOnPolygon(shape.points, pos)
+            val inside = isInside(shape.points, pos)
+            val d = if (inside) edge - pos else pos - edge
+            val dist = d.getDistance()
+            if (!inside && dist >= r) continue
+            val n = if (dist > 0.0001f) d / dist else Offset(0f, -1f)
+            pos = edge + n * r
+            vel = kick(world, vel, n, Offset.Zero) ?: continue
+            bumped = true
+            bounces++
         }
 
         val still = if (vel.getDistance() < REST_SPEED * world.gravity) ball.stillFrames + 1 else 0

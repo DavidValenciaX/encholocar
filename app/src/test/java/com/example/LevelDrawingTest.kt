@@ -374,4 +374,44 @@ class LevelDrawingTest {
         assertTrue("media vuelta: al otro lado", isWall(half.at(below)) && !isWall(half.at(left)))
         assertTrue("el agujero sigue en su sitio", luma(half.at(guarded.hole)) < 40f)
     }
+
+    @Test
+    fun `una figura de goma se pinta verde como un rebotador, con y sin textura, y la de madera no`() {
+        val rubberLevel = level.copy(shapes = listOf(
+            NShape(ShapeKind.PENTAGON, 0.50f, 0.42f, 0.08f, 0f, rubber = true),
+            NShape(ShapeKind.TRIANGLE, 0.45f, 0.70f, 0.08f, 0f),
+        ))
+        val rubberWorld = World.of(rubberLevel, 540f, 960f)
+        val gray = 0xFFB0B0B0.toInt()
+        for (textures in listOf(AiBackground.Textures.NONE, AiBackground.Textures(wood = null, rubber = solid(gray), metal = null))) {
+            val image = ImageBitmap(540, 960)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(540f, 960f)) {
+                drawRect(wall)
+                drawLevel(rubberWorld, levelBrushes(textures, rubberWorld.frame.width))
+            }
+            val bitmap = image.asAndroidBitmap()
+            val (goma, madera) = rubberWorld.shapes
+            val c = goma.points.reduce { a, b -> a + b } / goma.points.size.toFloat()
+            val g = bitmap.at(c)
+            assertTrue("figura de goma verde: ${Integer.toHexString(g)}", green(g) > red(g) && green(g) > blue(g))
+            assertTrue("no es madera", !isPlainWood(g))
+            // Llega hasta sus vértices, y fuera se ve la pared
+            val top = goma.points.minBy { it.y }
+            val nearTop = bitmap.at(top + (c - top) * 0.15f)
+            assertTrue("verde junto a la punta", green(nearTop) > red(nearTop) && green(nearTop) > blue(nearTop))
+            assertTrue("pared por encima", isWall(bitmap.at(top - Offset(0f, 20f))))
+            val m = madera.points.reduce { a, b -> a + b } / madera.points.size.toFloat()
+            assertTrue("la otra sigue de madera", isPlainWood(bitmap.at(m)))
+        }
+    }
+
+    @Test
+    fun `una figura encogida conserva su centro y se acerca a el`() {
+        val shape = Polygon(listOf(Offset(0f, 0f), Offset(100f, 0f), Offset(100f, 100f), Offset(0f, 100f)))
+        val inset = insetPolygon(shape, 0.6f).points
+        listOf(Offset(20f, 20f), Offset(80f, 20f), Offset(80f, 80f), Offset(20f, 80f)).zip(inset).forEach { (want, got) ->
+            assertEquals(0f, (want - got).getDistance(), 0.001f)
+        }
+        assertTrue(insetPolygon(shape.copy(rubber = true), 0.5f).rubber)
+    }
 }

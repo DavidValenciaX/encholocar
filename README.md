@@ -50,7 +50,8 @@ No hace falta Android Studio: el proyecto se compila con el Gradle Wrapper inclu
   cuña (101), flecha (111) y estrella de cuatro puntas (121). La cruz, las estrellas y la flecha
   tienen entrantes: una bola que se quede posada en uno pierde el intento. Son grandes, como un
   tablón corto; el rombo, el trapecio, el romboide y la cuña (una rampa) salen siempre derechos y
-  las demás, giradas.
+  las demás, giradas. Desde el 126 hay también figuras de goma, verdes, que despiden la bola como
+  un rebotador: solo las que no tienen entrantes, y nunca con una cara casi plana arriba.
 
 ### Modo dev: niveles sin generar imágenes
 

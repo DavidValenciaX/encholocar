@@ -1173,4 +1173,91 @@ class PhysicsTest {
         assertEquals(1, kicked.bounces)
         assertTrue(kicked.vel.y < 0f)
     }
+
+    // ---- Figuras de goma ----
+
+    private fun rubber(shape: Polygon) = shape.copy(rubber = true)
+
+    /** Todas las figuras sin entrantes, de goma y giradas [angle] grados, en un mundo para cada una. */
+    private fun rubberFigures(angle: Float) = ShapeKind.entries.filter { !it.concave }.map { it to figure(it, 120f, angle).copy(rubber = true) }
+
+    @Test
+    fun `una figura de goma despide la bola como un rebotador, y una de madera no`() {
+        val (wood, _) = step(shapeWorld(square), Offset(500f, 960f), Offset(0f, 20f))
+        val (ball, result) = step(shapeWorld(rubber(square)), Offset(500f, 960f), Offset(0f, 20f))
+
+        assertEquals(ShotResult.FLYING, result)
+        assertEquals("queda tocando la cara de arriba por fuera", 970f, ball.pos.y, 0.01f)
+        assertEquals("sale 1,3 veces más rápida de lo que llegó (20,5)", -20.5f * Physics.BUMPER_BOUNCE, ball.vel.y, 0.01f)
+        assertEquals("sin desviarse de lado", 0f, ball.vel.x, 0.001f)
+        assertTrue("la madera la devuelve más lenta: ${wood.vel.y}", wood.vel.y > -20.5f)
+        assertEquals(1, ball.bounces)
+    }
+
+    @Test
+    fun `una figura de goma da la patada minima a la bola que llega despacio, sin pasar del tope`() {
+        val (slow, _) = step(shapeWorld(rubber(square)), Offset(500f, 969f), Offset(0f, 2f))
+        assertEquals(-50f * Physics.BUMPER_KICK, slow.vel.y, 0.01f)
+
+        val (fast, _) = step(shapeWorld(rubber(square)), Offset(500f, 930f), Offset(0f, 48f))
+        assertEquals(50f * Physics.BUMPER_MAX_SPEED, fast.vel.getDistance(), 0.01f)
+        assertTrue(fast.vel.y < 0)
+    }
+
+    @Test
+    fun `una figura de goma despide la bola en la direccion de la cara que toca`() {
+        // Caras de los lados del triángulo: empinadas, miran hacia fuera y un poco hacia arriba (2 de lado por 1 de alto)
+        val right = step(shapeWorld(rubber(triangle)), Offset(575f, 1080f), Offset(0f, 20f)).first
+        val left = step(shapeWorld(rubber(triangle)), Offset(425f, 1080f), Offset(0f, 20f)).first
+
+        assertTrue("hacia la derecha: ${right.vel}", right.vel.x > 0)
+        assertEquals("simétrico", right.vel.x, -left.vel.x, 0.01f)
+        assertEquals(right.vel.y, left.vel.y, 0.01f)
+        assertEquals("queda tocando la cara por fuera", 30f, distanceTo(rubber(triangle), right.pos), 0.01f)
+        // Llegó a la cara a 20,5·1/√5 ≈ 9,2 y sale con la patada mínima, 15, en su perpendicular
+        val n = Offset(2f, -1f) / kotlin.math.sqrt(5f)
+        assertEquals(50f * Physics.BUMPER_KICK, right.vel.x * n.x + right.vel.y * n.y, 0.01f)
+        // A lo largo de la cara conserva lo que llevaba: no hay rozamiento
+        val along = Offset(1f, 2f) / kotlin.math.sqrt(5f)
+        assertEquals(20.5f * 2f / kotlin.math.sqrt(5f), right.vel.x * along.x + right.vel.y * along.y, 0.01f)
+    }
+
+    @Test
+    fun `la bola que se mete dentro de una figura de goma sale por el lado mas cercano`() {
+        val (ball, _) = step(shapeWorld(rubber(square)), Offset(500f, 1010f), Offset.Zero)
+
+        assertEquals("fuera, apoyada en la cara de arriba", Offset(500f, 970f), ball.pos)
+        assertEquals(-50f * Physics.BUMPER_KICK, ball.vel.y, 0.01f)
+    }
+
+    @Test
+    fun `la bola no se queda posada en una figura de goma que el generador puede poner`() {
+        for (angle in listOf(0f, 90f, 200f)) for ((kind, shape) in rubberFigures(angle)) {
+            if (!kind.rubberFits(angle) || (kind.upright && angle != 0f)) continue
+            val top = shape.points.minBy { it.y }
+            // Un pelo descentrada, como cualquier tiro real
+            val ended = fly(shapeWorld(shape), top + Offset(3f, -60f), Offset.Zero)
+            val what = "${kind.label} girada $angle°"
+            assertTrue("$what: se quedó ${ended.frames} frames", ended.frames < Physics.MAX_SHOT_FRAMES)
+            assertTrue("$what: acabó cayendo por abajo", ended.pos.y > 2000f)
+            assertTrue("$what: y cada bote contó", ended.bounces >= 1)
+        }
+    }
+
+    @Test
+    fun `sobre una cara plana de goma la bola botaria sin fin - por eso el generador no las pone`() {
+        assertTrue(!ShapeKind.TRAPEZOID.canBeRubber)
+        // (con el agujero apartado: cada bote sube más, hasta el tope, y pasaría por él)
+        val ended = fly(world(hole = Offset(100f, 200f)).copy(shapes = listOf(rubber(square))), Offset(500f, 900f), Offset.Zero)
+        assertEquals("bota en el mismo sitio hasta el límite de tiempo", Physics.MAX_SHOT_FRAMES, ended.frames)
+        assertTrue(ended.pos.y < 1000f)
+        assertEquals("sin moverse de lado", 500f, ended.pos.x, 0.01f)
+    }
+
+    @Test
+    fun `una figura de goma que la bola no toca no cambia nada`() {
+        val free = step(world(), Offset(200f, 1000f), Offset(5f, 20f)).first
+        val near = step(shapeWorld(rubber(square)), Offset(200f, 1000f), Offset(5f, 20f)).first
+        assertEquals(free, near)
+    }
 }

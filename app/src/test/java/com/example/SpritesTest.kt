@@ -30,7 +30,7 @@ class SpritesTest {
         assertEquals(listOf("madera", "goma", "metal"), Material.entries.map { Sprites.label(it) })
         assertTrue("Tablones" in Sprites.usage(Sprites.PLANK))
         assertTrue("agujero" in Sprites.usage(Sprites.RING))
-        assertEquals("Rebotadores", Sprites.usage(Sprites.BUMPER))
+        assertEquals("Rebotadores y figuras de goma", Sprites.usage(Sprites.BUMPER))
         assertEquals("Aros del portal", Sprites.usage(Sprites.HOOP))
     }
 
@@ -58,6 +58,7 @@ class SpritesTest {
         assertEquals(Material.WOOD, Sprites.SHAPE)
         assertEquals(Material.WOOD, Sprites.RING)
         assertEquals(Material.RUBBER, Sprites.BUMPER)
+        assertEquals("las figuras de goma, como los rebotadores", Material.RUBBER, Sprites.RUBBER_SHAPE)
         assertEquals(Material.METAL, Sprites.HOOP)
     }
 

@@ -463,6 +463,7 @@ class LevelManagerTest {
         assertEquals(PINNED_S101_SHAPES, LevelManager.levelFor(101).shapes.toString())
         assertEquals(PINNED_S111_SHAPES, LevelManager.levelFor(111).shapes.toString())
         assertEquals(PINNED_S121_SHAPES, LevelManager.levelFor(121).shapes.toString())
+        assertEquals(PINNED_S126_SHAPES, LevelManager.levelFor(126).shapes.toString())
     }
 
     @Test
@@ -521,18 +522,19 @@ class LevelManagerTest {
             "NRect(u=0.3233831, v=0.6161307, w=0.3203819, h=0.022, sway=null)], slopes=[], " +
             "pegs=[NPeg(u=0.51948774, v=0.17, r=0.022, sway=null, orbit=null)], wind=0.3458319, " +
             "bumpers=[], portal=null, challenge=Challenge(atMost=false, bounces=2), shapes=[])"
-        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.49877784, v=0.28161833, r=0.081560306, angle=52.344147)]"
+        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.49877784, v=0.28161833, r=0.081560306, angle=52.344147, rubber=false)]"
         const val PINNED_S23_SWAY = "NSway(travel=0.107465, period=237, phase=0.8785269, vertical=false)"
         const val PINNED_S33_PEG = "NPeg(u=0.28889358, v=0.37704337, r=0.022, " +
             "sway=NSway(travel=0.05445691, period=267, phase=0.5367662, vertical=true), orbit=null)"
         const val PINNED_S43_PEG = "NPeg(u=0.4687255, v=0.26968747, r=0.022, sway=null, " +
             "orbit=NOrbit(u=0.5822562, v=0.30208564, period=248, clockwise=true))"
-        const val PINNED_S71_SHAPES = "[NShape(kind=CROSS, u=0.6942303, v=0.33096737, r=0.08052069, angle=346.81125)]"
-        const val PINNED_S81_SHAPES = "[NShape(kind=STAR, u=0.2955429, v=0.24820682, r=0.08955775, angle=213.06554)]"
-        const val PINNED_S91_SHAPES = "[NShape(kind=HEXAGON, u=0.4813552, v=0.3904814, r=0.090795085, angle=179.32028)]"
-        const val PINNED_S101_SHAPES = "[NShape(kind=WEDGE, u=0.6551658, v=0.2843712, r=0.08778212, angle=0.0)]"
-        const val PINNED_S111_SHAPES = "[NShape(kind=ARROW, u=0.704097, v=0.33460537, r=0.082132995, angle=129.52962)]"
-        const val PINNED_S121_SHAPES = "[NShape(kind=STAR4, u=0.628533, v=0.24398811, r=0.10530159, angle=357.31097)]"
+        const val PINNED_S71_SHAPES = "[NShape(kind=CROSS, u=0.6942303, v=0.33096737, r=0.08052069, angle=346.81125, rubber=false)]"
+        const val PINNED_S81_SHAPES = "[NShape(kind=STAR, u=0.2955429, v=0.24820682, r=0.08955775, angle=213.06554, rubber=false)]"
+        const val PINNED_S91_SHAPES = "[NShape(kind=HEXAGON, u=0.4813552, v=0.3904814, r=0.090795085, angle=179.32028, rubber=false)]"
+        const val PINNED_S101_SHAPES = "[NShape(kind=WEDGE, u=0.6551658, v=0.2843712, r=0.08778212, angle=0.0, rubber=false)]"
+        const val PINNED_S111_SHAPES = "[NShape(kind=ARROW, u=0.704097, v=0.33460537, r=0.082132995, angle=129.52962, rubber=false)]"
+        const val PINNED_S121_SHAPES = "[NShape(kind=STAR4, u=0.628533, v=0.24398811, r=0.10530159, angle=357.31097, rubber=false)]"
+        const val PINNED_S126_SHAPES = "[NShape(kind=RHOMBUS, u=0.52946997, v=0.24216719, r=0.10282332, angle=0.0, rubber=true)]"
     }
 
     @Test
@@ -918,6 +920,84 @@ class LevelManagerTest {
             assertTrue("stage $stage: sin solapes", !LevelManager.hasOverlaps(level))
             assertTrue("stage $stage: algún tiro entra", Difficulty.measure(level).wins > 0)
         }
+    }
+
+    // ---- Figuras de goma ----
+
+    @Test
+    fun `solo pueden ser de goma las figuras sin entrantes, y giradas sin caras casi planas arriba`() {
+        assertEquals(listOf(ShapeKind.TRIANGLE, ShapeKind.RHOMBUS, ShapeKind.PENTAGON, ShapeKind.HEXAGON, ShapeKind.WEDGE),
+            ShapeKind.entries.filter { it.canBeRubber })
+        for (kind in ShapeKind.entries.filter { it.concave }) assertTrue(kind.label, kind.rubberAngles.isEmpty())
+        // El trapecio y el romboide van derechos, con la base de arriba plana
+        assertTrue(ShapeKind.TRAPEZOID.rubberAngles.isEmpty() && ShapeKind.RHOMBOID.rubberAngles.isEmpty())
+        assertEquals("el rombo y la cuña, derechos", listOf(0), ShapeKind.RHOMBUS.rubberAngles)
+        assertEquals(listOf(0), ShapeKind.WEDGE.rubberAngles)
+        // Con una punta arriba sí; con una cara plana arriba, no
+        assertTrue(ShapeKind.TRIANGLE.rubberFits(0f) && !ShapeKind.TRIANGLE.rubberFits(180f))
+        assertTrue(ShapeKind.HEXAGON.rubberFits(0f) && !ShapeKind.HEXAGON.rubberFits(30f))
+        assertTrue(ShapeKind.PENTAGON.rubberFits(0f) && !ShapeKind.PENTAGON.rubberFits(36f))
+        // Las que giran tienen muchos giros posibles, y ninguno con una cara casi plana arriba
+        for (kind in listOf(ShapeKind.TRIANGLE, ShapeKind.PENTAGON, ShapeKind.HEXAGON)) {
+            assertTrue("${kind.label}: ${kind.rubberAngles.size} giros", kind.rubberAngles.size >= 40)
+            for (angle in kind.rubberAngles) {
+                val flattest = flattestUpFace(NShape(kind, 0.5f, 0.5f, 0.1f, angle.toFloat()))
+                assertTrue("${kind.label} a $angle°: cara de arriba a $flattest°", flattest >= LevelManager.RUBBER_MIN_TILT_DEG - 0.01f)
+            }
+        }
+        assertEquals("la misma inclinación mínima que los tablones inclinados", LevelManager.MIN_SLOPE_DEG, LevelManager.RUBBER_MIN_TILT_DEG)
+    }
+
+    /**
+     * Inclinación, en grados, de la cara más plana de las que miran hacia arriba (su punto medio
+     * queda por encima del centro), medida en píxeles, sin deformar.
+     */
+    private fun flattestUpFace(shape: NShape): Float {
+        val pts = shape.vertices().map { (u, v) -> Offset(u, v / World.FRAME_ASPECT) }
+        val center = Offset(shape.u, shape.v / World.FRAME_ASPECT)
+        return pts.indices.mapNotNull { i ->
+            val a = pts[i]
+            val b = pts[(i + 1) % pts.size]
+            val tilt = Math.toDegrees(kotlin.math.atan2(abs(b.y - a.y), abs(b.x - a.x)).toDouble()).toFloat()
+            // Una cara casi plana mira hacia arriba si queda por encima del centro
+            if ((a.y + b.y) / 2 < center.y && tilt < 89f) tilt else null
+        }.minOrNull() ?: 90f
+    }
+
+    @Test
+    fun `las figuras de goma se estrenan solas en el 126 y el 127, y antes no hay ninguna`() {
+        assertEquals(126, LevelManager.FIRST_RUBBER_SHAPE_STAGE)
+        assertEquals("en el respiro de la mitad del mundo", Difficulty.RHYTHM.max(),
+            Difficulty.RHYTHM[Difficulty.placeInWorld(LevelManager.FIRST_RUBBER_SHAPE_STAGE) - 1])
+        assertEquals(listOf(126, 127), (1..300).filter { LevelManager.introducesRubberShape(it) })
+        assertTrue("sin chocar con el estreno de una figura", (1..300).none { LevelManager.introducesRubberShape(it) && LevelManager.introducesShape(it) })
+        // Si se añade otra figura, se estrena en el 131: después de la goma
+        assertEquals(131, LevelManager.FIRST_SHAPE_STAGE + ShapeKind.entries.size * LevelManager.SHAPE_STAGE_STEP)
+
+        for (stage in manyStages) {
+            val level = LevelManager.levelFor(stage)
+            if (stage < LevelManager.FIRST_RUBBER_SHAPE_STAGE) assertTrue("stage $stage: aún sin goma", level.shapes.none { it.rubber })
+            if (LevelManager.introducesRubberShape(stage)) {
+                assertEquals("stage $stage: una sola figura, de goma", listOf(true), level.shapes.map { it.rubber })
+                assertTrue("stage $stage: sin solapes", !LevelManager.hasOverlaps(level))
+                assertTrue("stage $stage: algún tiro entra", Difficulty.measure(level).wins > 0)
+            }
+            for (shape in level.shapes.filter { it.rubber }) {
+                assertTrue("stage $stage: ${shape.kind.label} puede ser de goma", shape.kind.canBeRubber)
+                assertTrue("stage $stage: $shape sin caras planas arriba", flattestUpFace(shape) >= LevelManager.RUBBER_MIN_TILT_DEG - 0.01f)
+            }
+        }
+    }
+
+    @Test
+    fun `tras su estreno salen figuras de goma de varias clases, entre otras de madera`() {
+        val late = (LevelManager.FIRST_RUBBER_SHAPE_STAGE + 2..manyStages.last).flatMap { LevelManager.levelFor(it).shapes }
+        val rubber = late.filter { it.rubber }
+        assertTrue("salen de goma: ${rubber.size}", rubber.size >= 3)
+        assertTrue("de varias clases: ${rubber.map { it.kind }}", rubber.map { it.kind }.toSet().size >= 3)
+        val canBe = late.filter { it.kind.canBeRubber }
+        assertTrue("pero la mayoría de las que podrían serlo son de madera: ${rubber.size} de ${canBe.size}", rubber.size < canBe.size / 2)
+        assertTrue("y las que no pueden serlo siguen saliendo", late.any { !it.kind.canBeRubber })
     }
 
     // ---- Obstáculos móviles ----

@@ -147,6 +147,14 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   El rombo, el trapecio, el romboide y la cuña (`ShapeKind.upright`) se colocan siempre a 0°; la
   cuña es una rampa que baja hacia la derecha, más empinada de lo que el viento puede sujetar. Las
   demás, con un giro al azar.
+- **Figuras de goma.** Desde `LevelManager.FIRST_RUBBER_SHAPE_STAGE` una figura puede ser de goma
+  (`NShape.rubber`): despide la bola como un rebotador (`Physics.kick`, con las mismas
+  constantes `BUMPER_*`) y se pinta verde con la textura de goma. Solo las que no tienen entrantes,
+  y solo giradas de forma que ninguna cara que mire hacia arriba quede más plana que
+  `RUBBER_MIN_TILT_DEG` (`ShapeKind.rubberFits`, `rubberAngles`): sobre una cara plana de goma la
+  bola botaría sin fin, cada vez más alto. Lo de goma se sortea solo desde su estreno, y en
+  `candidate` el orden de los sorteos de una figura (tamaño, sitio, giro) no se toca: así los
+  stages anteriores no cambian.
 - **Los obstáculos móviles van y vienen por una línea que ya ocupan.** Un tablón horizontal se
   mueve de lado a lado y uno inclinado se desliza siguiendo su inclinación (`NSway` en `NRect` y
   `NSlope`), así que su recorrido es un tablón quieto más grande (`swept()`), y eso es lo que

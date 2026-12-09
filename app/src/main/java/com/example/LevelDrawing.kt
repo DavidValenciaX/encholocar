@@ -69,9 +69,16 @@ fun polygonPath(polygon: Polygon) = Path().apply {
     close()
 }
 
+/** La figura encogida a [scale] de su tamaño alrededor del promedio de sus vértices (sirve para las convexas). */
+fun insetPolygon(polygon: Polygon, scale: Float): Polygon {
+    val c = polygon.points.reduce { acc, p -> acc + p } / polygon.points.size.toFloat()
+    return polygon.copy(points = polygon.points.map { c + (it - c) * scale })
+}
+
 /**
  * Pinta todos los elementos del nivel sobre el fondo, cada uno exactamente donde lo ve la física:
- * el agujero con su aro, los tablones, los inclinados, las clavijas, las figuras, los rebotadores
+ * el agujero con su aro, los tablones, los inclinados, las clavijas, las figuras (de madera o de
+ * goma), los rebotadores
  * y los aros del portal. Cada uno con su textura, una sombra sobre la pared y algo de relieve.
  */
 fun DrawScope.drawLevel(world: World, brushes: LevelBrushes) {
@@ -117,7 +124,14 @@ fun DrawScope.drawLevel(world: World, brushes: LevelBrushes) {
     world.shapes.forEach {
         val path = polygonPath(it)
         translate(shadow.x, shadow.y) { drawPath(path, shadowColor) }
-        drawPath(path, brush = wood)
+        if (it.rubber) {
+            // De goma: con el color y la textura de los rebotadores, y su aro claro por dentro
+            drawPath(path, Color(Sprites.BUMPER_COLOR))
+            brushes[Sprites.RUBBER_SHAPE]?.let { rubber -> drawPath(path, brush = rubber, alpha = 0.55f, blendMode = BlendMode.Multiply) }
+            drawPath(polygonPath(insetPolygon(it, 0.6f)), Color(0xFF7CFC9A), style = Stroke(edgeWidth * 1.5f, join = StrokeJoin.Round))
+        } else {
+            drawPath(path, brush = wood)
+        }
         drawPath(path, edge, style = Stroke(edgeWidth, join = StrokeJoin.Round))
     }
 

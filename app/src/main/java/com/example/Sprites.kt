@@ -35,7 +35,6 @@ object Sprites {
     fun cacheName(material: Material, stage: Int) =
         "${material.name.lowercase()}_${variant(material, stage)}.img"
 
-    /** Qué material lleva cada tipo de elemento. */
     /** Nombre del material en la pantalla de administración. */
     fun label(material: Material) = when (material) {
         Material.WOOD -> "madera"
@@ -46,15 +45,17 @@ object Sprites {
     /** Qué elementos del nivel se pintan con cada material. */
     fun usage(material: Material) = when (material) {
         Material.WOOD -> "Tablones, inclinados, clavijas, figuras y aro del agujero"
-        Material.RUBBER -> "Rebotadores"
+        Material.RUBBER -> "Rebotadores y figuras de goma"
         Material.METAL -> "Aros del portal"
     }
 
+    /** Qué material lleva cada tipo de elemento. */
     val PLANK = Material.WOOD
     val PEG = Material.WOOD
     val SHAPE = Material.WOOD
     val RING = Material.WOOD
     val BUMPER = Material.RUBBER
+    val RUBBER_SHAPE = Material.RUBBER
     val HOOP = Material.METAL
 
     /** La luz viene de arriba a la izquierda: la sombra cae abajo a la derecha, según la bola. */

@@ -373,4 +373,13 @@ class WorldTest {
         assertEquals("la clavija suelta no se mueve", world.pegs[1], quarter.pegs[1])
         assertTrue(!quarter.moves)
     }
+
+    @Test
+    fun `una figura de goma sigue siendo de goma en el mundo, y una de madera de madera`() {
+        val shapes = listOf(NShape(ShapeKind.HEXAGON, 0.4f, 0.5f, 0.06f, 0f, rubber = true), NShape(ShapeKind.TRAPEZOID, 0.6f, 0.3f, 0.06f, 0f))
+        val world = World.of(LevelSpec(1, 0.5f, 0.35f, 0.08f, emptyList(), shapes = shapes), 1080f, 2400f)
+
+        assertEquals(listOf(true, false), world.shapes.map { it.rubber })
+        assertEquals(listOf(true, false), world.at(500).shapes.map { it.rubber })
+    }
 }
