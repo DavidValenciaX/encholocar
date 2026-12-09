@@ -382,4 +382,25 @@ class WorldTest {
         assertEquals(listOf(true, false), world.shapes.map { it.rubber })
         assertEquals(listOf(true, false), world.at(500).shapes.map { it.rubber })
     }
+
+    @Test
+    fun `una figura movil va de lado a lado o de arriba abajo y el mundo de cada frame la lleva consigo`() {
+        val shapes = listOf(
+            NShape(ShapeKind.TRIANGLE, 0.5f, 0.4f, 0.08f, 0f, sway = NSway(0.1f, 200)),
+            NShape(ShapeKind.HEXAGON, 0.4f, 0.55f, 0.08f, 0f, rubber = true, sway = NSway(0.1f, 200, vertical = true)),
+            NShape(ShapeKind.CROSS, 0.6f, 0.3f, 0.08f, 0f),
+        )
+        val world = World.of(LevelSpec(40, 0.25f, 0.3f, 0.08f, emptyList(), shapes = shapes), 900f, 1600f)
+
+        // 0.1 anchos de marco son 90 px, en horizontal o en vertical
+        assertEquals(listOf(Sway(Offset(90f, 0f), 200), Sway(Offset(0f, 90f), 200), null), world.shapeMotions)
+        assertTrue(world.moves)
+
+        val moved = world.at(50)
+        world.shapes[0].points.zip(moved.shapes[0].points).forEach { (a, b) -> assertEquals(a + Offset(90f, 0f), b) }
+        world.shapes[1].points.zip(moved.shapes[1].points).forEach { (a, b) -> assertEquals(a + Offset(0f, 90f), b) }
+        assertEquals("la quieta no se mueve", world.shapes[2], moved.shapes[2])
+        assertEquals("y la de goma sigue siendo de goma", listOf(false, true, false), moved.shapes.map { it.rubber })
+        assertTrue(!moved.moves)
+    }
 }

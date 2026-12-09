@@ -414,4 +414,28 @@ class LevelDrawingTest {
         }
         assertTrue(insetPolygon(shape.copy(rubber = true), 0.5f).rubber)
     }
+
+    @Test
+    fun `una figura movil se pinta en el punto de su recorrido en el que esta`() {
+        val moving = World.of(LevelSpec(
+            stage = 140, holeU = 0.30f, holeV = 0.25f, holeR = 0.07f, obstacles = emptyList(),
+            shapes = listOf(NShape(ShapeKind.HEXAGON, 0.40f, 0.50f, 0.06f, 0f, sway = NSway(travel = 0.25f, period = 200))),
+        ), 540f, 960f)
+        fun renderAt(frame: Int): Bitmap {
+            val image = ImageBitmap(540, 960)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(540f, 960f)) {
+                drawRect(wall)
+                drawLevel(moving.at(frame), levelBrushes(AiBackground.Textures.NONE, moving.frame.width))
+            }
+            return image.asAndroidBitmap()
+        }
+        val shape = moving.shapes.single()
+        val center = shape.points.reduce { a, b -> a + b } / shape.points.size.toFloat()
+        val reach = (moving.shapeMotions.single() as Sway).reach
+
+        val atRest = renderAt(0)
+        assertTrue(isPlainWood(atRest.at(center)) && isWall(atRest.at(center + reach)))
+        val away = renderAt(50)
+        assertTrue("se ha ido a la derecha", isPlainWood(away.at(center + reach)) && isWall(away.at(center)))
+    }
 }

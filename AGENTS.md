@@ -141,7 +141,7 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   gruesa (entrantes poco hondos) y pasar los tests de entrantes de `PhysicsTest`, que recorren
   todas las de `ShapeKind`. Su centro (el origen de `outline`) debe quedar a más de 0,3 de
   cualquier lado: `hasOverlaps` tapa ahí un círculo de ese radio. Las figuras no
-  se mueven ni giran: una que gire necesita su zona barrida en `hasOverlaps`.
+  giran: una que gire necesita su zona barrida en `hasOverlaps`.
 - **Las figuras son grandes y algunas van derechas.** Miden de `MIN_SHAPE_R` a `MAX_SHAPE_R` (de
   tres a cuatro radios de bola), como un tablón corto: más pequeñas parecen puntos y no estorban.
   El rombo, el trapecio, el romboide y la cuña (`ShapeKind.upright`) se colocan siempre a 0°; la
@@ -155,6 +155,15 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   bola botaría sin fin, cada vez más alto. Lo de goma se sortea solo desde su estreno, y en
   `candidate` el orden de los sorteos de una figura (tamaño, sitio, giro) no se toca: así los
   stages anteriores no cambian.
+- **Figuras móviles.** Desde `LevelManager.FIRST_MOVING_SHAPE_STAGE` una figura puede ir y venir
+  (`NShape.sway`, de lado a lado o de arriba abajo, sin girar; en píxeles, `World.shapeMotions`).
+  Solo las que no tienen entrantes, y de arriba abajo solo sin caras casi planas arriba
+  (`ShapeKind.canSway`): si no, la bola iría a cuestas sin pararse y el tiro acabaría por
+  tiempo. En `hasOverlaps` cuenta toda la zona que barre (sus lados en los dos extremos, la
+  línea que traza cada vértice y el círculo del centro alargado), así que en ningún punto del
+  recorrido aplasta la bola contra otra cosa; los lados quedan a `SIDE_MARGIN` y el centro en
+  la franja `SHAPE_TOP_V`..`SHAPE_BOTTOM_V`. Como con la goma, lo de moverse se sortea solo
+  desde su estreno.
 - **Los obstáculos móviles van y vienen por una línea que ya ocupan.** Un tablón horizontal se
   mueve de lado a lado y uno inclinado se desliza siguiendo su inclinación (`NSway` en `NRect` y
   `NSlope`), así que su recorrido es un tablón quieto más grande (`swept()`), y eso es lo que

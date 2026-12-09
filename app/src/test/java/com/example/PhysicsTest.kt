@@ -1260,4 +1260,63 @@ class PhysicsTest {
         val near = step(shapeWorld(rubber(square)), Offset(200f, 1000f), Offset(5f, 20f)).first
         assertEquals(free, near)
     }
+
+    // ---- Figuras móviles ----
+
+    private fun movingShapeWorld(shape: Polygon, sway: Sway?) = world().copy(shapes = listOf(shape), shapeMotions = listOf(sway))
+
+    @Test
+    fun `la bola choca con la figura movil donde esta en ese momento`() {
+        val w = movingShapeWorld(square, sideways)
+        fun fall(x: Float, launchedAt: Int) = Physics.step(w, Ball(Offset(x, 960f), Offset(0f, 20f), launchedAt = launchedAt)).first
+
+        assertEquals("en el frame 50 ya no está en su sitio", 20.5f, fall(500f, 49).vel.y, 0.001f)
+        assertTrue("está 300 px a la derecha", fall(800f, 49).vel.y < 0f)
+        assertEquals(970f, fall(800f, 49).pos.y, 0.01f)
+        assertTrue("en el 200 ha vuelto", fall(500f, 199).vel.y < 0f)
+        assertEquals(1, fall(500f, 199).bounces)
+    }
+
+    @Test
+    fun `una figura que avanza de lado empuja la bola que tiene delante`() {
+        // Parte de su sitio hacia la derecha a unos 9,4 px por frame; la bola espera junto a su cara derecha
+        val (ball, _) = Physics.step(movingShapeWorld(square, sideways), Ball(Offset(632f, 1100f), Offset.Zero))
+        val face = 600f + sideways.offset(1).x
+
+        assertEquals("queda tocando la cara donde está ahora", face + 30f, ball.pos.x, 0.01f)
+        assertTrue("sale más deprisa que la figura: ${ball.vel.x}", ball.vel.x > sideways.velocity(1).x)
+        assertEquals(1, ball.bounces)
+    }
+
+    @Test
+    fun `una figura que sube al encuentro de la bola la devuelve con mas fuerza, y una que se aleja no la toca`() {
+        fun bounce(sway: Sway?) = Physics.step(movingShapeWorld(square, sway), Ball(Offset(500f, 960f), Offset(0f, 20f), launchedAt = 199)).first
+        val still = bounce(null).vel.y
+
+        assertTrue("subiendo: ${bounce(rising).vel.y} frente a $still", bounce(rising).vel.y < still - 10f)
+        // Bajando a unos 9,4 px por frame, más deprisa que una bola que cae a 5,5
+        val away = Physics.step(movingShapeWorld(square, sinking), Ball(Offset(500f, 972f), Offset(0f, 5f), launchedAt = 199)).first
+        assertEquals("no la despide", 5.5f, away.vel.y, 0.001f)
+        assertEquals(0, away.bounces)
+    }
+
+    @Test
+    fun `una figura de goma movil despide la bola respecto a como se mueve`() {
+        fun kick(sway: Sway?) = Physics.step(movingShapeWorld(rubber(square), sway), Ball(Offset(500f, 960f), Offset(0f, 20f), launchedAt = 199)).first.vel.y
+        assertEquals(-20.5f * Physics.BUMPER_BOUNCE, kick(null), 0.01f)
+        assertTrue("subiendo, más fuerte: ${kick(rising)}", kick(rising) < kick(null) - 5f)
+        assertTrue("sin pasar del tope", -kick(rising) <= 50f * Physics.BUMPER_MAX_SPEED + 0.01f)
+    }
+
+    @Test
+    fun `una figura que se desliza de lado no arrastra la bola posada encima`() {
+        // Sin rozamiento: la cara de arriba se va hacia la derecha por debajo de la bola, que no se mueve de lado
+        var ball = Ball(Offset(500f, 970f), Offset.Zero)
+        val w = movingShapeWorld(square, sideways)
+        repeat(10) { ball = Physics.step(w, ball).first }
+
+        assertTrue("la figura ya se ha movido ${sideways.offset(10).x} px", sideways.offset(10).x > 80f)
+        assertEquals(500f, ball.pos.x, 0.01f)
+        assertEquals("sigue encima", 970f, ball.pos.y, 1f)
+    }
 }

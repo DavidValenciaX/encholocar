@@ -3,6 +3,7 @@ package com.example
 import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -464,6 +465,7 @@ class LevelManagerTest {
         assertEquals(PINNED_S111_SHAPES, LevelManager.levelFor(111).shapes.toString())
         assertEquals(PINNED_S121_SHAPES, LevelManager.levelFor(121).shapes.toString())
         assertEquals(PINNED_S126_SHAPES, LevelManager.levelFor(126).shapes.toString())
+        assertEquals(PINNED_S136_SHAPES, LevelManager.levelFor(136).shapes.toString())
     }
 
     @Test
@@ -522,19 +524,21 @@ class LevelManagerTest {
             "NRect(u=0.3233831, v=0.6161307, w=0.3203819, h=0.022, sway=null)], slopes=[], " +
             "pegs=[NPeg(u=0.51948774, v=0.17, r=0.022, sway=null, orbit=null)], wind=0.3458319, " +
             "bumpers=[], portal=null, challenge=Challenge(atMost=false, bounces=2), shapes=[])"
-        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.49877784, v=0.28161833, r=0.081560306, angle=52.344147, rubber=false)]"
+        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.49877784, v=0.28161833, r=0.081560306, angle=52.344147, rubber=false, sway=null)]"
         const val PINNED_S23_SWAY = "NSway(travel=0.107465, period=237, phase=0.8785269, vertical=false)"
         const val PINNED_S33_PEG = "NPeg(u=0.28889358, v=0.37704337, r=0.022, " +
             "sway=NSway(travel=0.05445691, period=267, phase=0.5367662, vertical=true), orbit=null)"
         const val PINNED_S43_PEG = "NPeg(u=0.4687255, v=0.26968747, r=0.022, sway=null, " +
             "orbit=NOrbit(u=0.5822562, v=0.30208564, period=248, clockwise=true))"
-        const val PINNED_S71_SHAPES = "[NShape(kind=CROSS, u=0.6942303, v=0.33096737, r=0.08052069, angle=346.81125, rubber=false)]"
-        const val PINNED_S81_SHAPES = "[NShape(kind=STAR, u=0.2955429, v=0.24820682, r=0.08955775, angle=213.06554, rubber=false)]"
-        const val PINNED_S91_SHAPES = "[NShape(kind=HEXAGON, u=0.4813552, v=0.3904814, r=0.090795085, angle=179.32028, rubber=false)]"
-        const val PINNED_S101_SHAPES = "[NShape(kind=WEDGE, u=0.6551658, v=0.2843712, r=0.08778212, angle=0.0, rubber=false)]"
-        const val PINNED_S111_SHAPES = "[NShape(kind=ARROW, u=0.704097, v=0.33460537, r=0.082132995, angle=129.52962, rubber=false)]"
-        const val PINNED_S121_SHAPES = "[NShape(kind=STAR4, u=0.628533, v=0.24398811, r=0.10530159, angle=357.31097, rubber=false)]"
-        const val PINNED_S126_SHAPES = "[NShape(kind=RHOMBUS, u=0.52946997, v=0.24216719, r=0.10282332, angle=0.0, rubber=true)]"
+        const val PINNED_S71_SHAPES = "[NShape(kind=CROSS, u=0.6942303, v=0.33096737, r=0.08052069, angle=346.81125, rubber=false, sway=null)]"
+        const val PINNED_S81_SHAPES = "[NShape(kind=STAR, u=0.2955429, v=0.24820682, r=0.08955775, angle=213.06554, rubber=false, sway=null)]"
+        const val PINNED_S91_SHAPES = "[NShape(kind=HEXAGON, u=0.4813552, v=0.3904814, r=0.090795085, angle=179.32028, rubber=false, sway=null)]"
+        const val PINNED_S101_SHAPES = "[NShape(kind=WEDGE, u=0.6551658, v=0.2843712, r=0.08778212, angle=0.0, rubber=false, sway=null)]"
+        const val PINNED_S111_SHAPES = "[NShape(kind=ARROW, u=0.704097, v=0.33460537, r=0.082132995, angle=129.52962, rubber=false, sway=null)]"
+        const val PINNED_S121_SHAPES = "[NShape(kind=STAR4, u=0.628533, v=0.24398811, r=0.10530159, angle=357.31097, rubber=false, sway=null)]"
+        const val PINNED_S126_SHAPES = "[NShape(kind=RHOMBUS, u=0.52946997, v=0.24216719, r=0.10282332, angle=0.0, rubber=true, sway=null)]"
+        const val PINNED_S136_SHAPES = "[NShape(kind=WEDGE, u=0.6487594, v=0.33101287, r=0.09021947, angle=0.0, rubber=false, " +
+            "sway=NSway(travel=0.071224876, period=189, phase=0.36182034, vertical=true))]"
     }
 
     @Test
@@ -998,6 +1002,105 @@ class LevelManagerTest {
         val canBe = late.filter { it.kind.canBeRubber }
         assertTrue("pero la mayoría de las que podrían serlo son de madera: ${rubber.size} de ${canBe.size}", rubber.size < canBe.size / 2)
         assertTrue("y las que no pueden serlo siguen saliendo", late.any { !it.kind.canBeRubber })
+    }
+
+    // ---- Figuras móviles ----
+
+    @Test
+    fun `solo se mueven las figuras sin entrantes, y de arriba abajo solo sin caras casi planas arriba`() {
+        for (kind in ShapeKind.entries) for (angle in listOf(0f, 30f, 180f)) {
+            if (kind.concave) assertTrue("${kind.label}: nunca se mueve", !kind.canSway(false, angle) && !kind.canSway(true, angle))
+            else assertTrue("${kind.label}: de lado a lado, siempre", kind.canSway(false, angle))
+            assertEquals("${kind.label} a $angle°", kind.rubberFits(angle), kind.canSway(true, angle))
+        }
+        assertTrue("el trapecio, con la base de arriba plana, no sube y baja", !ShapeKind.TRAPEZOID.canSway(true, 0f))
+        assertTrue("el triángulo con la punta arriba, sí", ShapeKind.TRIANGLE.canSway(true, 0f))
+        assertTrue("con una cara plana arriba, no", !ShapeKind.TRIANGLE.canSway(true, 180f))
+    }
+
+    @Test
+    fun `las figuras moviles se estrenan solas en el 136 y el 137, y antes no se mueve ninguna`() {
+        assertEquals(136, LevelManager.FIRST_MOVING_SHAPE_STAGE)
+        assertEquals("en el respiro de la mitad del mundo", Difficulty.RHYTHM.max(),
+            Difficulty.RHYTHM[Difficulty.placeInWorld(LevelManager.FIRST_MOVING_SHAPE_STAGE) - 1])
+        assertEquals(listOf(136, 137), (1..300).filter { LevelManager.introducesMovingShape(it) })
+        assertTrue("sin chocar con otros estrenos", (1..300).none {
+            LevelManager.introducesMovingShape(it) && (LevelManager.introducesShape(it) || LevelManager.introducesRubberShape(it))
+        })
+
+        for (stage in manyStages) {
+            val level = LevelManager.levelFor(stage)
+            if (stage < LevelManager.FIRST_MOVING_SHAPE_STAGE) assertTrue("stage $stage: aún no se mueven", level.shapes.none { it.sway != null })
+            if (LevelManager.introducesMovingShape(stage)) {
+                val shape = level.shapes.single()
+                assertNotNull("stage $stage: la figura se mueve", shape.sway)
+                assertTrue("stage $stage: de madera", !shape.rubber)
+                assertEquals("stage $stage: nada más se mueve", 0, movers(level))
+                assertTrue("stage $stage: sin solapes", !LevelManager.hasOverlaps(level))
+                assertTrue("stage $stage: algún tiro entra", Difficulty.measure(level).wins > 0)
+            }
+        }
+    }
+
+    /** Stages en los que ya pueden moverse figuras, sin contar su presentación. */
+    private val movingShapeStages = LevelManager.FIRST_MOVING_SHAPE_STAGE + 2..LevelManager.FIRST_MOVING_SHAPE_STAGE + 80
+
+    @Test
+    fun `el recorrido entero de cada figura movil queda en su franja de la pared, lejos de los lados`() {
+        val moving = (LevelManager.FIRST_MOVING_SHAPE_STAGE..movingShapeStages.last).flatMap { stage ->
+            LevelManager.levelFor(stage).shapes.filter { it.sway != null }.map { stage to it }
+        }
+        assertTrue("salen varias: ${moving.size}", moving.size >= 6)
+        for ((stage, s) in moving) {
+            val sway = s.sway!!
+            val what = "stage $stage: $s"
+            assertTrue("$what: puede moverse así", s.kind.canSway(sway.vertical, s.angle))
+            assertTrue(what, sway.travel in LevelManager.MIN_ROUND_TRAVEL..LevelManager.MAX_ROUND_TRAVEL)
+            assertTrue(what, sway.period in LevelManager.MIN_SWAY_PERIOD..LevelManager.MAX_SWAY_PERIOD)
+            for (shift in listOf(-1f, 1f)) {
+                val end = s.vertices().map { (u, v) -> (u + sway.du * shift) to (v + sway.dv * shift) }
+                assertTrue("$what: lejos de los lados", end.all { (u, _) -> u >= LevelManager.SIDE_MARGIN && u <= 1f - LevelManager.SIDE_MARGIN })
+                val v = s.v + sway.dv * shift
+                assertTrue("$what: en su franja", v >= LevelManager.SHAPE_TOP_V - 1e-5f && v <= LevelManager.SHAPE_BOTTOM_V + 1e-5f)
+            }
+        }
+    }
+
+    @Test
+    fun `a la larga se mueven figuras de lado a lado y de arriba abajo, de madera y de goma, y otras se quedan quietas`() {
+        val shapes = movingShapeStages.flatMap { LevelManager.levelFor(it).shapes }
+        val moving = shapes.filter { it.sway != null }
+        assertTrue("de lado a lado", moving.any { !it.sway!!.vertical })
+        assertTrue("de arriba abajo", moving.any { it.sway!!.vertical })
+        assertTrue("de varias clases: ${moving.map { it.kind }}", moving.map { it.kind }.toSet().size >= 3)
+        assertTrue("las que pueden moverse no lo hacen todas: ${moving.size} de ${shapes.count { !it.kind.concave }}",
+            moving.size < shapes.count { !it.kind.concave })
+        assertTrue("las de entrantes siguen saliendo, quietas", shapes.any { it.kind.concave })
+    }
+
+    @Test
+    fun `una figura movil cuenta por todo su recorrido al buscar elementos encimados`() {
+        val hexagon = NShape(ShapeKind.HEXAGON, 0.50f, 0.50f, 0.08f, 0f)
+        fun with(shape: NShape, peg: NPeg) = level(pegs = listOf(peg)).copy(shapes = listOf(shape))
+
+        // Una clavija a un lado y otra debajo: quieta no las roza; moviéndose hacia ellas, sí
+        val beside = NPeg(0.66f, 0.50f, 0.022f)
+        val below = NPeg(0.50f, 0.50f + 0.17f * World.FRAME_ASPECT, 0.022f)
+        assertTrue(!LevelManager.hasOverlaps(with(hexagon, beside)) && !LevelManager.hasOverlaps(with(hexagon, below)))
+        val sideways = hexagon.copy(sway = NSway(0.05f, 240))
+        val upDown = hexagon.copy(sway = NSway(0.05f, 240, vertical = true))
+        assertTrue("de lado, hacia la de al lado", LevelManager.hasOverlaps(with(sideways, beside)))
+        assertTrue("de lado, la de debajo no estorba", !LevelManager.hasOverlaps(with(sideways, below)))
+        assertTrue("de arriba abajo, hacia la de debajo", LevelManager.hasOverlaps(with(upDown, below)))
+        assertTrue("de arriba abajo, la de al lado no estorba", !LevelManager.hasOverlaps(with(upDown, beside)))
+
+        // Una clavija justo encima de la mitad del recorrido: no está cerca de la figura en ninguno
+        // de los dos extremos, pero la punta de arriba pasa por debajo de ella
+        val wide = hexagon.copy(sway = NSway(0.15f, 240))
+        val top = 0.50f - 0.08f * World.FRAME_ASPECT
+        val over = NPeg(0.50f, top - (0.022f + 0.03f) * World.FRAME_ASPECT, 0.022f)
+        for (end in listOf(0.35f, 0.65f)) assertTrue("en el extremo $end no la roza", !LevelManager.hasOverlaps(with(hexagon.copy(u = end), over)))
+        assertTrue("a medio camino, sí", LevelManager.hasOverlaps(with(wide, over)))
     }
 
     // ---- Obstáculos móviles ----
