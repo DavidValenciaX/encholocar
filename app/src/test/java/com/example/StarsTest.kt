@@ -54,20 +54,6 @@ class StarsTest {
     }
 
     @Test
-    fun `al encholocar se celebra cada estrella de mas`() {
-        assertEquals(emptyList<String>(), Stars.praise(misses = 1, bounces = 5, challenge = fewBounces))
-        assertEquals(listOf("¡A la primera!"), Stars.praise(misses = 0, bounces = 5, challenge = fewBounces))
-        assertEquals(
-            listOf("¡A la primera!", "¡Reto conseguido: con 3 rebotes o más!"),
-            Stars.praise(misses = 0, bounces = 3, challenge = manyBounces),
-        )
-        // Lo que se celebra y las estrellas siempre cuadran
-        for (misses in 0..2) for (bounces in 0..5) for (challenge in listOf(fewBounces, manyBounces)) {
-            assertEquals(Stars.earned(misses, bounces, challenge) - 1, Stars.praise(misses, bounces, challenge).size)
-        }
-    }
-
-    @Test
     fun `el marcador dice el mundo, el puesto dentro de el y si es el jefe`() {
         assertEquals("Mundo 1 · 1/10", Stars.worldLabel(1))
         assertEquals("Mundo 1 · 9/10", Stars.worldLabel(9))

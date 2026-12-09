@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -52,11 +53,12 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowToast
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.cos
@@ -72,6 +74,10 @@ private fun disableAi() {
 
 private fun ComposeTestRule.waitForText(text: String, substring: Boolean = false, timeoutMs: Long = 20_000) =
     waitUntil(timeoutMs) { onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
+
+/** Como [waitForText], para lo que se describe y no se escribe (los intentos son bolitas). */
+private fun ComposeTestRule.waitForDescription(description: String, substring: Boolean = false, timeoutMs: Long = 20_000) =
+    waitUntil(timeoutMs) { onAllNodesWithContentDescription(description, substring = substring).fetchSemanticsNodes().isNotEmpty() }
 
 /**
  * Avisa a Compose de los cambios de estado en cada test, sin depender de su aviso global.
@@ -205,16 +211,16 @@ class EncholocarAppTest {
         try {
             rule.weakShot(world)
 
-            rule.waitForText("Intentos: 2")
+            rule.waitForDescription("Intentos: 2")
         } finally {
             composeNotificationSent.set(false)
         }
     }
 
     /** Abre la app y espera a que el nivel esté calculado y en pantalla. */
-    private fun launch(startStage: Int = 1, devMode: Boolean = false) {
-        rule.setContent { MyApplicationTheme { EncholocarApp(startStage, devMode) } }
-        rule.waitForText("Stage: $startStage")
+    private fun launch(startStage: Int = 1, devMode: Boolean = false, admin: Boolean = false) {
+        rule.setContent { MyApplicationTheme { EncholocarApp(startStage, devMode, admin) } }
+        rule.waitForText("Nivel $startStage")
     }
 
     /**
@@ -234,11 +240,11 @@ class EncholocarAppTest {
     fun `al abrir muestra el stage 1 con 3 intentos y su checkpoint`() {
         launch()
 
-        rule.onNodeWithText("Stage: 1").assertIsDisplayed()
-        rule.onNodeWithText("Intentos: 3").assertIsDisplayed()
-        rule.onNodeWithText("Checkpoint: Stage 1").assertIsDisplayed()
-        rule.onNodeWithText("¡ENCHOLOCADO!").assertDoesNotExist()
-        rule.onNodeWithText("FIN DEL JUEGO").assertDoesNotExist()
+        rule.onNodeWithText("Nivel 1").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Intentos: 3").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Checkpoint: nivel 1", substring = true).assertIsDisplayed()
+        rule.onNodeWithText(Hud.WIN_TITLE).assertDoesNotExist()
+        rule.onNodeWithText(Hud.GAME_OVER_TITLE).assertDoesNotExist()
     }
 
     @Test
@@ -345,7 +351,7 @@ class EncholocarAppTest {
             moveTo(world.start + side)
             up()
         }
-        rule.waitForText("Intentos: 2")
+        rule.waitForDescription("Intentos: 2")
     }
 
     @Test
@@ -364,7 +370,7 @@ class EncholocarAppTest {
         }
         rule.mainClock.advanceTimeBy(3_000)
 
-        rule.onNodeWithText("Intentos: 3").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Intentos: 3").assertIsDisplayed()
     }
 
     @Test
@@ -382,10 +388,10 @@ class EncholocarAppTest {
 
         assertEquals("el indicador desaparece", idle, aimPixels(world, speed))
         rule.mainClock.advanceTimeBy(3_000)
-        rule.onNodeWithText("Intentos: 3").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Intentos: 3").assertIsDisplayed()
         // Y se puede volver a tirar con normalidad
         rule.weakShot(world)
-        rule.waitForText("Intentos: 2")
+        rule.waitForDescription("Intentos: 2")
     }
 
     @Test
@@ -406,7 +412,7 @@ class EncholocarAppTest {
         assertTrue("sin tocar nada, el tablón ha cambiado de sitio", strip() != before)
 
         rule.weakShot(world)
-        rule.waitForText("Intentos: 2")
+        rule.waitForDescription("Intentos: 2")
         val afterShot = strip()
         rule.mainClock.advanceTimeBy(1_000)
         assertTrue("tras el tiro sigue moviéndose", strip() != afterShot)
@@ -429,27 +435,28 @@ class EncholocarAppTest {
     fun `se puede empezar en otro stage y muestra el checkpoint que le toca`() {
         launch(startStage = 7)
 
-        rule.onNodeWithText("Stage: 7").assertIsDisplayed()
-        rule.onNodeWithText("Checkpoint: Stage 6").assertIsDisplayed()
+        rule.onNodeWithText("Nivel 7").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Checkpoint: nivel 6", substring = true).assertIsDisplayed()
     }
 
     @Test
-    fun `un stage sin fondo se anuncia como virgen`() {
+    fun `si no se puede generar el fondo se avisa en pantalla, sin detalles tecnicos, y se puede seguir jugando`() {
         launch()
 
-        rule.waitUntil(20_000) { ShadowToast.showedToast("🌟 ¡Nivel 1 VIRGEN! Generando fondo con IA...") }
-    }
-
-    @Test
-    fun `si no se puede generar el fondo se avisa en pantalla y se puede seguir jugando`() {
-        launch()
-
-        rule.waitForText("⚠️ Error al generar fondo", substring = true)
-        rule.onNodeWithText("API key", substring = true).assertIsDisplayed()
+        rule.waitForText(Hud.backgroundError(null, debug = false))
+        rule.onNodeWithText("API key", substring = true).assertDoesNotExist()
 
         // El juego sigue funcionando sin fondo
         rule.weakShot(rule.worldFor(1))
-        rule.waitForText("Intentos: 2")
+        rule.waitForDescription("Intentos: 2")
+    }
+
+    @Test
+    fun `en los builds de desarrollo el aviso de error lleva el detalle tecnico`() {
+        launch(admin = true)
+
+        rule.waitForText("API key", substring = true)
+        rule.onNodeWithText(Hud.backgroundError(null, debug = false), substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -458,12 +465,12 @@ class EncholocarAppTest {
         val world = rule.worldFor(1)
 
         rule.weakShot(world)
-        rule.waitForText("Intentos: 2")
-        rule.onNodeWithText("FIN DEL JUEGO").assertDoesNotExist()
+        rule.waitForDescription("Intentos: 2")
+        rule.onNodeWithText(Hud.GAME_OVER_TITLE).assertDoesNotExist()
 
         rule.weakShot(world)
-        rule.waitForText("Intentos: 1")
-        rule.onNodeWithText("Stage: 1").assertIsDisplayed()
+        rule.waitForDescription("Intentos: 1")
+        rule.onNodeWithText("Nivel 1").assertIsDisplayed()
     }
 
     @Test
@@ -471,16 +478,16 @@ class EncholocarAppTest {
         launch()
         val world = rule.worldFor(1)
 
-        repeat(2) { rule.weakShot(world); rule.waitForText("Intentos: ${2 - it}") }
+        repeat(2) { rule.weakShot(world); rule.waitForDescription("Intentos: ${2 - it}") }
         rule.weakShot(world)
-        rule.waitForText("FIN DEL JUEGO")
-        rule.onNodeWithText("Volverás al checkpoint: Stage 1").assertIsDisplayed()
+        rule.waitForText(Hud.GAME_OVER_TITLE)
+        rule.onNodeWithText(Hud.backToCheckpoint(1)).assertIsDisplayed()
 
-        rule.onNodeWithText("Reiniciar desde Stage 1").performClick()
+        rule.onNodeWithText(Hud.retry(1)).performClick()
 
-        rule.waitForText("Intentos: 3")
-        rule.onNodeWithText("FIN DEL JUEGO").assertDoesNotExist()
-        rule.onNodeWithText("Stage: 1").assertIsDisplayed()
+        rule.waitForDescription("Intentos: 3")
+        rule.onNodeWithText(Hud.GAME_OVER_TITLE).assertDoesNotExist()
+        rule.onNodeWithText("Nivel 1").assertIsDisplayed()
     }
 
     @Test
@@ -488,15 +495,15 @@ class EncholocarAppTest {
         launch(startStage = 8)
         val world = rule.worldFor(8)
 
-        repeat(2) { rule.weakShot(world); rule.waitForText("Intentos: ${2 - it}") }
+        repeat(2) { rule.weakShot(world); rule.waitForDescription("Intentos: ${2 - it}") }
         rule.weakShot(world)
-        rule.waitForText("FIN DEL JUEGO")
+        rule.waitForText(Hud.GAME_OVER_TITLE)
 
-        rule.onNodeWithText("Reiniciar desde Stage 6").performClick()
+        rule.onNodeWithText(Hud.retry(6)).performClick()
 
-        rule.waitForText("Stage: 6")
-        rule.onNodeWithText("Intentos: 3").assertIsDisplayed()
-        rule.onNodeWithText("Checkpoint: Stage 6").assertIsDisplayed()
+        rule.waitForText("Nivel 6")
+        rule.onNodeWithContentDescription("Intentos: 3").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Checkpoint: nivel 6", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -510,10 +517,10 @@ class EncholocarAppTest {
         }
         rule.mainClock.advanceTimeBy(3_000)
 
-        rule.onNodeWithText("Intentos: 3").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Intentos: 3").assertIsDisplayed()
         // Y después se sigue pudiendo jugar con normalidad
         rule.weakShot(world)
-        rule.waitForText("Intentos: 2")
+        rule.waitForDescription("Intentos: 2")
     }
 
     @Test
@@ -522,38 +529,38 @@ class EncholocarAppTest {
         val world = rule.worldFor(1)
 
         rule.weakShot(world)
-        rule.waitForText("Intentos: 2")
+        rule.waitForDescription("Intentos: 2")
         rule.shoot(world, robustWinningShot(world))
-        rule.waitForText("¡ENCHOLOCADO!")
+        rule.waitForText(Hud.WIN_TITLE)
 
-        rule.onNodeWithText("Siguiente Nivel").performClick()
+        rule.onNodeWithText(Hud.NEXT_LEVEL).performClick()
 
-        rule.waitForText("Stage: 2")
-        rule.onNodeWithText("Intentos: 3").assertIsDisplayed()
-        rule.onNodeWithText("¡ENCHOLOCADO!").assertDoesNotExist()
+        rule.waitForText("Nivel 2")
+        rule.onNodeWithContentDescription("Intentos: 3").assertIsDisplayed()
+        rule.onNodeWithText(Hud.WIN_TITLE).assertDoesNotExist()
     }
 
     @Test
     fun `el marcador muestra el mundo, las estrellas y el reto del nivel`() {
         launch()
 
-        rule.onNodeWithText("Mundo 1 · 1/10").assertIsDisplayed()
-        rule.onNodeWithText("⭐ 0").assertIsDisplayed()
-        rule.onNodeWithText(Stars.challengeLabel(LevelManager.levelFor(1).challenge)).assertIsDisplayed()
-        rule.onNodeWithText("Racha", substring = true).assertDoesNotExist()
+        rule.onNodeWithContentDescription("Mundo 1 · 1/10", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("★ 0").assertIsDisplayed()
+        rule.onNodeWithText(LevelManager.levelFor(1).challenge.label).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Racha", substring = true).assertDoesNotExist()
     }
 
     @Test
     fun `el ultimo stage de un mundo se anuncia como jefe`() {
         launch(startStage = 10)
 
-        rule.onNodeWithText("Mundo 1 · 10/10 · 👑 Jefe").assertIsDisplayed()
-        rule.onNodeWithText(Stars.challengeLabel(LevelManager.levelFor(10).challenge)).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Mundo 1 · 10/10 · 👑 Jefe", substring = true).assertIsDisplayed()
+        rule.onNodeWithText(LevelManager.levelFor(10).challenge.label).assertIsDisplayed()
     }
 
-    /** Estrellas que hay en pantalla, según el texto de la celebración. */
+    /** Estrellas que hay en pantalla, según la tarjeta de la victoria. */
     private fun shownStars(): Int = (1..Stars.MAX).single {
-        rule.onAllNodesWithText(Stars.text(it)).fetchSemanticsNodes().isNotEmpty()
+        rule.onAllNodesWithContentDescription(Stars.text(it)).fetchSemanticsNodes().isNotEmpty()
     }
 
     @Test
@@ -562,20 +569,21 @@ class EncholocarAppTest {
         val world = rule.worldFor(1)
 
         rule.shoot(world, robustWinningShot(world))
-        rule.waitForText("¡ENCHOLOCADO!")
+        rule.waitForText(Hud.WIN_TITLE)
 
-        rule.onNodeWithText("¡A la primera!").assertIsDisplayed()
+        rule.onNodeWithContentDescription("A la primera: conseguida").assertIsDisplayed()
         val stars = shownStars()
         assertTrue("estrellas: $stars", stars >= 2)
-        // La tercera solo si se celebra el reto, y al revés
-        val challengeMet = rule.onAllNodesWithText("¡Reto conseguido", substring = true).fetchSemanticsNodes().isNotEmpty()
+        // La tercera solo si se marca el reto como conseguido, y al revés
+        val challengeLine = Stars.challengeLabel(LevelManager.levelFor(1).challenge)
+        val challengeMet = rule.onAllNodesWithContentDescription("$challengeLine: conseguida").fetchSemanticsNodes().isNotEmpty()
         assertEquals(challengeMet, stars == 3)
-        rule.onNodeWithText("⭐ $stars").assertIsDisplayed()
+        rule.onNodeWithText("★ $stars").assertIsDisplayed()
 
-        rule.onNodeWithText("Siguiente Nivel").performClick()
-        rule.waitForText("Stage: 2")
-        rule.onNodeWithText("⭐ $stars").assertIsDisplayed()
-        rule.onNodeWithText(Stars.challengeLabel(LevelManager.levelFor(2).challenge)).assertIsDisplayed()
+        rule.onNodeWithText(Hud.NEXT_LEVEL).performClick()
+        rule.waitForText("Nivel 2")
+        rule.onNodeWithText("★ $stars").assertIsDisplayed()
+        rule.onNodeWithText(LevelManager.levelFor(2).challenge.label).assertIsDisplayed()
     }
 
     @Test
@@ -584,15 +592,15 @@ class EncholocarAppTest {
         val world = rule.worldFor(1)
 
         rule.weakShot(world)
-        rule.waitForText("Intentos: 2")
-        rule.onNodeWithText("⭐ 0").assertIsDisplayed()
+        rule.waitForDescription("Intentos: 2")
+        rule.onNodeWithText("★ 0").assertIsDisplayed()
         rule.shoot(world, robustWinningShot(world))
-        rule.waitForText("¡ENCHOLOCADO!")
+        rule.waitForText(Hud.WIN_TITLE)
 
-        rule.onNodeWithText("¡A la primera!").assertDoesNotExist()
+        rule.onNodeWithContentDescription("A la primera: sin conseguir").assertIsDisplayed()
         val stars = shownStars()
         assertTrue("estrellas: $stars", stars in 1..2)
-        rule.onNodeWithText("⭐ $stars").assertIsDisplayed()
+        rule.onNodeWithText("★ $stars").assertIsDisplayed()
         rule.onNodeWithText("seguidos a la primera", substring = true).assertDoesNotExist()
     }
 
@@ -602,12 +610,12 @@ class EncholocarAppTest {
         val world = rule.worldFor(5)
 
         rule.shoot(world, robustWinningShot(world))
-        rule.waitForText("¡ENCHOLOCADO!")
-        rule.onNodeWithText("Siguiente Nivel").performClick()
-        rule.waitForText("Stage: 6")
+        rule.waitForText(Hud.WIN_TITLE)
+        rule.onNodeWithText(Hud.NEXT_LEVEL).performClick()
+        rule.waitForText("Nivel 6")
 
-        rule.waitUntil(20_000) { ShadowToast.showedToast("🚩 ¡Checkpoint alcanzado! Stage 6") }
-        rule.onNodeWithText("Checkpoint: Stage 6").assertIsDisplayed()
+        rule.waitForText(Hud.checkpointBanner(6))
+        rule.onNodeWithContentDescription("Checkpoint: nivel 6", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -631,7 +639,7 @@ class EncholocarAppTest {
     fun `el stage 1 no muestra viento`() {
         launch()
 
-        rule.onNodeWithText("Stage: 1").assertIsDisplayed()
+        rule.onNodeWithText("Nivel 1").assertIsDisplayed()
         rule.onNodeWithText("Viento", substring = true).assertDoesNotExist()
         rule.onNodeWithContentDescription("Viento", substring = true).assertDoesNotExist()
     }
@@ -666,18 +674,18 @@ class EncholocarAppTest {
         assertTrue(world.pegs.isNotEmpty() && world.wind != 0f)
 
         rule.weakShot(world)
-        rule.waitForText("Intentos: 2")
+        rule.waitForDescription("Intentos: 2")
         rule.shoot(world, robustWinningShot(world))
-        rule.waitForText("¡ENCHOLOCADO!")
+        rule.waitForText(Hud.WIN_TITLE)
     }
 
     @Test
     fun `fuera del modo dev no hay botones para saltar de stage ni datos de dificultad`() {
         launch()
 
-        rule.waitForText("⚠️ Error al generar fondo", substring = true)
-        rule.onNodeWithText("Stage ▶").assertDoesNotExist()
-        rule.onNodeWithText("◀ Stage").assertDoesNotExist()
+        rule.waitForText(Hud.backgroundError(null, debug = false), substring = true)
+        rule.onNodeWithText(NEXT_LEVEL_DEV).assertDoesNotExist()
+        rule.onNodeWithText(PREV_LEVEL).assertDoesNotExist()
         rule.onNodeWithText("Entra el", substring = true).assertDoesNotExist()
         rule.onNodeWithText("Fallos", substring = true).assertDoesNotExist()
         rule.onNodeWithText(DEV_MODE_STATUS).assertDoesNotExist()
@@ -690,8 +698,8 @@ class EncholocarAppTest {
         rule.waitForText(DEV_MODE_STATUS)
         rule.waitForText(Difficulty.summary(LevelManager.levelFor(1)))
         // Sin claves, intentar generar habría dejado el aviso de error
-        rule.onNodeWithText("⚠️", substring = true).assertDoesNotExist()
-        assertFalse(ShadowToast.showedToast("🌟 ¡Nivel 1 VIRGEN! Generando fondo con IA..."))
+        rule.onNodeWithText(Hud.backgroundError(null, debug = false), substring = true).assertDoesNotExist()
+        rule.onNodeWithText(Hud.PAINTING).assertDoesNotExist()
     }
 
     @Test
@@ -712,17 +720,17 @@ class EncholocarAppTest {
     fun `en modo dev se salta de stage adelante y atras sin tener que ganar`() {
         launch(devMode = true)
         rule.waitForText(DEV_MODE_STATUS)
-        rule.onNodeWithText("◀ Stage").assertIsNotEnabled() // no hay stage 0
+        rule.onNodeWithText(PREV_LEVEL).assertIsNotEnabled() // no hay stage 0
 
-        rule.onNodeWithText("Stage ▶").performClick()
-        rule.waitForText("Stage: 2")
-        rule.onNodeWithText("Stage ▶").performClick()
-        rule.waitForText("Stage: 3")
+        rule.onNodeWithText(NEXT_LEVEL_DEV).performClick()
+        rule.waitForText("Nivel 2")
+        rule.onNodeWithText(NEXT_LEVEL_DEV).performClick()
+        rule.waitForText("Nivel 3")
         rule.waitForText(Difficulty.summary(LevelManager.levelFor(3)))
-        rule.onNodeWithText("Intentos: ∞").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Intentos: ∞").assertIsDisplayed()
 
-        rule.onNodeWithText("◀ Stage").assertIsEnabled().performClick()
-        rule.waitForText("Stage: 2")
+        rule.onNodeWithText(PREV_LEVEL).assertIsEnabled().performClick()
+        rule.waitForText("Nivel 2")
         rule.onNodeWithText(DEV_MODE_STATUS).assertIsDisplayed()
     }
 
@@ -735,10 +743,10 @@ class EncholocarAppTest {
         rule.weakShot(world)
         rule.waitForText("Fallos: 1")
         rule.shoot(world, robustWinningShot(world))
-        rule.waitForText("¡ENCHOLOCADO!")
-        rule.onNodeWithText("Siguiente Nivel").performClick()
+        rule.waitForText(Hud.WIN_TITLE)
+        rule.onNodeWithText(Hud.NEXT_LEVEL).performClick()
 
-        rule.waitForText("Stage: 2")
+        rule.waitForText("Nivel 2")
         rule.waitForText(Difficulty.summary(LevelManager.levelFor(2)))
         rule.onNodeWithText("Fallos: 0").assertIsDisplayed()
     }
@@ -747,20 +755,20 @@ class EncholocarAppTest {
     fun `en modo dev los intentos son infinitos`() {
         launch(devMode = true)
         rule.waitForText(DEV_MODE_STATUS)
-        rule.onNodeWithText("Intentos: ∞").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Intentos: ∞").assertIsDisplayed()
         val world = rule.worldFor(1)
 
         // Más fallos de los que caben en una partida normal
         repeat(ATTEMPTS + 2) {
             rule.weakShot(world)
             rule.waitForText("Fallos: ${it + 1}")
-            rule.onNodeWithText("FIN DEL JUEGO").assertDoesNotExist()
-            rule.onNodeWithText("Intentos: ∞").assertIsDisplayed()
+            rule.onNodeWithText(Hud.GAME_OVER_TITLE).assertDoesNotExist()
+            rule.onNodeWithContentDescription("Intentos: ∞").assertIsDisplayed()
         }
 
         // Y se sigue pudiendo tirar: la bola volvió a la salida cada vez
         rule.shoot(world, robustWinningShot(world))
-        rule.waitForText("¡ENCHOLOCADO!")
+        rule.waitForText(Hud.WIN_TITLE)
     }
 
     @Test
@@ -778,14 +786,14 @@ class EncholocarAppTest {
         rule.waitForIdle()
 
         rule.onNodeWithText(preparingLabel(stage)).assertIsDisplayed()
-        rule.onNodeWithText("Stage: $stage").assertDoesNotExist()
+        rule.onNodeWithText("Nivel $stage").assertDoesNotExist()
         assertNull("componer la pantalla no debe calcular el nivel", LevelManager.cached(stage))
 
         release(stage)
 
-        rule.waitForText("Stage: $stage")
+        rule.waitForText("Nivel $stage")
         rule.onNodeWithText(preparingLabel(stage)).assertDoesNotExist()
-        rule.onNodeWithText("Intentos: 3").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Intentos: 3").assertIsDisplayed()
     }
 
     @Test
@@ -793,27 +801,27 @@ class EncholocarAppTest {
         val stage = 7101
         release(stage)
         rule.setContent { MyApplicationTheme { EncholocarApp(stage, devMode = true, loadLevel = gatedLoader) } }
-        rule.waitForText("Stage: $stage")
+        rule.waitForText("Nivel $stage")
         rule.waitForText(DEV_MODE_STATUS)
         rule.onNodeWithText("Preparando", substring = true).assertDoesNotExist()
 
-        rule.onNodeWithText("Stage ▶").performClick()
+        rule.onNodeWithText(NEXT_LEVEL_DEV).performClick()
         rule.waitForIdle()
 
         // Antes esto calculaba el nivel en el hilo de la interfaz y Android daba la app por colgada
         rule.onNodeWithText(preparingLabel(stage + 1)).assertIsDisplayed()
-        rule.onNodeWithText("Stage: $stage").assertIsDisplayed()
+        rule.onNodeWithText("Nivel $stage").assertIsDisplayed()
         assertNull(LevelManager.cached(stage + 1))
 
         // Otro toque sin esperar: se pide el siguiente y el de en medio ya no hace falta
-        rule.onNodeWithText("Stage ▶").performClick()
+        rule.onNodeWithText(NEXT_LEVEL_DEV).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(preparingLabel(stage + 2)).assertIsDisplayed()
-        rule.onNodeWithText("Stage: $stage").assertIsDisplayed()
+        rule.onNodeWithText("Nivel $stage").assertIsDisplayed()
 
         release(stage + 2)
 
-        rule.waitForText("Stage: ${stage + 2}")
+        rule.waitForText("Nivel ${stage + 2}")
         rule.onNodeWithText("Preparando", substring = true).assertDoesNotExist()
         rule.waitForText(Difficulty.summary(LevelManager.levelFor(stage + 2)))
         assertNull("el stage que se saltó no se llega a calcular", LevelManager.cached(stage + 1))
@@ -824,19 +832,19 @@ class EncholocarAppTest {
         val stage = 7201
         release(stage)
         rule.setContent { MyApplicationTheme { EncholocarApp(stage, devMode = true, loadLevel = gatedLoader) } }
-        rule.waitForText("Stage: $stage")
+        rule.waitForText("Nivel $stage")
 
-        rule.onNodeWithText("Stage ▶").performClick()
+        rule.onNodeWithText(NEXT_LEVEL_DEV).performClick()
         rule.waitForIdle()
         rule.onNodeWithText(preparingLabel(stage + 1)).assertIsDisplayed()
-        rule.onNodeWithText("◀ Stage").performClick()
+        rule.onNodeWithText(PREV_LEVEL).performClick()
         rule.waitForIdle()
 
         rule.onNodeWithText("Preparando", substring = true).assertDoesNotExist()
-        rule.onNodeWithText("Stage: $stage").assertIsDisplayed()
+        rule.onNodeWithText("Nivel $stage").assertIsDisplayed()
         release(stage + 1)
         rule.mainClock.advanceTimeBy(1_000)
-        rule.onNodeWithText("Stage: $stage").assertIsDisplayed()
+        rule.onNodeWithText("Nivel $stage").assertIsDisplayed()
     }
 
     @Test
@@ -846,12 +854,12 @@ class EncholocarAppTest {
         // Se salta con la bola en el aire
         rule.weakShot(rule.worldFor(1))
 
-        rule.onNodeWithText("Stage ▶").performClick()
+        rule.onNodeWithText(NEXT_LEVEL_DEV).performClick()
 
-        rule.waitForText("Stage: 2")
+        rule.waitForText("Nivel 2")
         val world = rule.worldFor(2)
         rule.shoot(world, robustWinningShot(world))
-        rule.waitForText("¡ENCHOLOCADO!")
+        rule.waitForText(Hud.WIN_TITLE)
     }
 }
 
@@ -908,6 +916,8 @@ class EncholocarAppBackgroundTest {
     // Peticiones a los modelos: fondos de stage y texturas de materiales, por separado
     private val scenes = AtomicInteger()
     private val textures = AtomicInteger()
+    // Si no es null, los fondos de stage no se entregan hasta que el test lo suelte
+    @Volatile private var holdScenes: CountDownLatch? = null
 
     private fun anyImage(): String {
         val bmp = Bitmap.createBitmap(90, 160, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GRAY) }
@@ -919,7 +929,11 @@ class EncholocarAppBackgroundTest {
     fun setUp() {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
-                if ("Seamless tileable texture" in request.body.readUtf8()) textures.incrementAndGet() else scenes.incrementAndGet()
+                if ("Seamless tileable texture" in request.body.readUtf8()) textures.incrementAndGet()
+                else {
+                    scenes.incrementAndGet()
+                    holdScenes?.await(20, TimeUnit.SECONDS)
+                }
                 return MockResponse().setHeader("Content-Type", "application/json").setBody(
                     """{"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", """ +
                         """"data": "${anyImage()}"}}]}}]}"""
@@ -933,7 +947,10 @@ class EncholocarAppBackgroundTest {
     }
 
     @After
-    fun tearDown() = server.shutdown() // la configuración la restaura AiConfigRule
+    fun tearDown() {
+        holdScenes?.countDown()
+        server.shutdown() // la configuración la restaura AiConfigRule
+    }
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private fun cachedFiles() = context.filesDir.walkTopDown().filter { it.isFile }.map { it.name }.toSet()
@@ -947,29 +964,37 @@ class EncholocarAppBackgroundTest {
         condition()
     }
 
+    /** Espera a que esté el fondo del stage 1 y se haya quitado el aviso de que se está pintando. */
+    private fun waitForBackground() = waitWhilePlaying {
+        "stage_1.img" in cachedFiles() && rule.onAllNodesWithText(Hud.PAINTING).fetchSemanticsNodes().isEmpty()
+    }
+
     /** Espera a que el fondo y las texturas que se adelantan de [stage] estén guardados. */
     private fun waitForPrepared(stage: Int) = waitWhilePlaying {
         "stage_$stage.img" in cachedFiles() && runBlocking { AiBackground.loadCachedTextures(context, stage) }.complete
     }
 
     @Test
-    fun `mientras genera lo indica y al terminar confirma el fondo`() {
+    fun `mientras genera el fondo lo indica y al terminar quita el aviso`() {
+        holdScenes = CountDownLatch(1)
         rule.setContent { MyApplicationTheme { EncholocarApp() } }
 
-        rule.waitForText("🌟 Fondo IA generado")
+        rule.waitForText(Hud.PAINTING)
+        holdScenes?.countDown()
+        waitForBackground()
 
-        rule.onNodeWithText("⚠️", substring = true).assertDoesNotExist()
+        rule.onNodeWithText(Hud.backgroundError(null, debug = false), substring = true).assertDoesNotExist()
         assertTrue("el fondo del stage 1, antes que el del siguiente", scenes.get() >= 1)
     }
 
     @Test
     fun `al terminar el stage adelanta el fondo y las texturas del siguiente`() {
         rule.setContent { MyApplicationTheme { EncholocarApp() } }
-        rule.waitForText("🌟 Fondo IA generado")
+        waitForBackground()
 
         waitForPrepared(2)
 
-        rule.onNodeWithText("Stage: 1").assertIsDisplayed()
+        rule.onNodeWithText("Nivel 1").assertIsDisplayed()
         assertEquals("el del stage 1 y el del 2", 2, scenes.get())
         // El stage 2 es otro tipo de puesto: estrena madera, pero la goma y el metal ya estaban
         assertEquals(Material.entries.size + 1, textures.get())
@@ -979,13 +1004,13 @@ class EncholocarAppBackgroundTest {
     @Test
     fun `reiniciar el mismo stage no vuelve a generar el fondo`() {
         rule.setContent { MyApplicationTheme { EncholocarApp() } }
-        rule.waitForText("🌟 Fondo IA generado")
+        waitForBackground()
         waitForPrepared(2)
         val world = rule.worldFor(1)
 
-        repeat(3) { rule.weakShot(world); rule.waitForText(if (it < 2) "Intentos: ${2 - it}" else "FIN DEL JUEGO") }
-        rule.onNodeWithText("Reiniciar desde Stage 1").performClick()
-        rule.waitForText("Intentos: 3")
+        repeat(3) { rule.weakShot(world); if (it < 2) rule.waitForDescription("Intentos: ${2 - it}") else rule.waitForText(Hud.GAME_OVER_TITLE) }
+        rule.onNodeWithText(Hud.retry(1)).performClick()
+        rule.waitForDescription("Intentos: 3")
 
         assertEquals(2, scenes.get())
         assertEquals(Material.entries.size + 1, textures.get())
@@ -994,18 +1019,17 @@ class EncholocarAppBackgroundTest {
     @Test
     fun `el stage siguiente sale con el fondo ya hecho y adelanta el suyo`() {
         rule.setContent { MyApplicationTheme { EncholocarApp() } }
-        rule.waitForText("🌟 Fondo IA generado")
+        waitForBackground()
         waitForPrepared(2)
         val world = rule.worldFor(1)
 
         rule.shoot(world, robustWinningShot(world))
-        rule.waitForText("¡ENCHOLOCADO!")
-        rule.onNodeWithText("Siguiente Nivel").performClick()
-        rule.waitForText("Stage: 2")
-        waitWhilePlaying { ShadowToast.showedToast("Nivel 2 (ya descubierto)") }
+        rule.waitForText(Hud.WIN_TITLE)
+        rule.onNodeWithText(Hud.NEXT_LEVEL).performClick()
+        rule.waitForText("Nivel 2")
         waitForPrepared(3)
 
-        assertFalse("no se espera a los modelos", ShadowToast.showedToast("🌟 ¡Nivel 2 VIRGEN! Generando fondo con IA..."))
+        rule.onNodeWithText(Hud.PAINTING).assertDoesNotExist() // no se espera a los modelos
         assertEquals("cada stage, una sola vez", 3, scenes.get())
         assertEquals("solo la madera del stage 3 es nueva", Material.entries.size + 2, textures.get())
     }
@@ -1014,15 +1038,15 @@ class EncholocarAppBackgroundTest {
     fun `en modo dev no se llama a ningun modelo ni se guarda ningun fondo, aunque haya claves`() {
         rule.setContent { MyApplicationTheme { EncholocarApp(devMode = true) } }
         rule.waitForText(DEV_MODE_STATUS)
-        rule.onNodeWithText("Stage ▶").performClick()
-        rule.waitForText("Stage: 2")
+        rule.onNodeWithText(NEXT_LEVEL_DEV).performClick()
+        rule.waitForText("Nivel 2")
         rule.waitForText(Difficulty.summary(LevelManager.levelFor(2)))
         rule.mainClock.advanceTimeBy(2_000)
 
         assertEquals("ninguna petición a los modelos", 0, scenes.get() + textures.get())
         val context: Context = ApplicationProvider.getApplicationContext()
         assertTrue("nada en caché", context.filesDir.walkTopDown().none { it.name.endsWith(".img") })
-        rule.onNodeWithText("🌟", substring = true).assertDoesNotExist()
+        rule.onNodeWithText(Hud.PAINTING).assertDoesNotExist()
     }
 
     @Test
@@ -1035,8 +1059,7 @@ class EncholocarAppBackgroundTest {
         // ...y en modo dev se sigue viendo el boceto, no ese fondo
         rule.setContent { MyApplicationTheme { EncholocarApp(devMode = true) } }
         rule.waitForText(DEV_MODE_STATUS)
-        rule.onNodeWithText("Nivel 1 (ya descubierto)").assertDoesNotExist()
-        assertFalse(ShadowToast.showedToast("Nivel 1 (ya descubierto)"))
+        rule.onNodeWithText(Hud.PAINTING).assertDoesNotExist()
         assertEquals(1, scenes.get())
         assertEquals("ni se generan texturas", 0, textures.get())
     }
@@ -1059,8 +1082,8 @@ class MainActivityTest {
         // Con el extra, para no depender de lo que diga DEV_MODE en el .env de cada uno
         val intent = Intent(context, MainActivity::class.java).putExtra("dev", false)
         ActivityScenario.launch<MainActivity>(intent).use {
-            rule.waitForText("Stage: 1")
-            rule.onNodeWithText("Intentos: 3").assertIsDisplayed()
+            rule.waitForText("Nivel 1")
+            rule.onNodeWithContentDescription("Intentos: 3").assertIsDisplayed()
             assertEquals(0, AiBackground.debugSkipProviders)
         }
     }
@@ -1069,8 +1092,8 @@ class MainActivityTest {
     fun `en debug el extra stage abre ese stage y skipModels salta modelos`() {
         val intent = Intent(context, MainActivity::class.java).putExtra("stage", 4).putExtra("skipModels", 1)
         ActivityScenario.launch<MainActivity>(intent).use {
-            rule.waitForText("Stage: 4")
-            rule.onNodeWithText("Checkpoint: Stage 1").assertIsDisplayed()
+            rule.waitForText("Nivel 4")
+            rule.onNodeWithContentDescription("Checkpoint: nivel 1", substring = true).assertIsDisplayed()
             assertEquals(1, AiBackground.debugSkipProviders)
         }
     }
@@ -1080,8 +1103,8 @@ class MainActivityTest {
         val intent = Intent(context, MainActivity::class.java).putExtra("dev", true)
         ActivityScenario.launch<MainActivity>(intent).use {
             rule.waitForText(DEV_MODE_STATUS)
-            rule.onNodeWithText("Stage ▶").assertIsDisplayed()
-            rule.onNodeWithText("Intentos: ∞").assertIsDisplayed()
+            rule.onNodeWithText(NEXT_LEVEL_DEV).assertIsDisplayed()
+            rule.onNodeWithContentDescription("Intentos: ∞").assertIsDisplayed()
         }
     }
 
@@ -1090,9 +1113,9 @@ class MainActivityTest {
         val intent = Intent(context, MainActivity::class.java).putExtra("dev", false)
         ActivityScenario.launch<MainActivity>(intent).use {
             // Sin claves la generación falla, pero eso prueba que se intentó
-            rule.waitForText("⚠️ Error al generar fondo", substring = true)
+            rule.waitForText(Hud.backgroundError(null, debug = false), substring = true)
             rule.onNodeWithText(DEV_MODE_STATUS).assertDoesNotExist()
-            rule.onNodeWithText("Stage ▶").assertDoesNotExist()
+            rule.onNodeWithText(NEXT_LEVEL_DEV).assertDoesNotExist()
         }
     }
 
@@ -1115,7 +1138,7 @@ class MainActivityTest {
     fun `un extra stage invalido no rompe la app`() {
         val intent = Intent(context, MainActivity::class.java).putExtra("stage", -3)
         ActivityScenario.launch<MainActivity>(intent).use {
-            rule.waitForText("Stage: 1")
+            rule.waitForText("Nivel 1")
         }
     }
 }

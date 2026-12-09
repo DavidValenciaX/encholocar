@@ -18,12 +18,6 @@ object Stars {
         return "★".repeat(n) + "☆".repeat(MAX - n)
     }
 
-    /** Lo que se celebra al encholocar, una línea por cada estrella de más. */
-    fun praise(misses: Int, bounces: Int, challenge: Challenge): List<String> = listOfNotNull(
-        if (misses == 0) "¡A la primera!" else null,
-        if (challenge.metBy(bounces)) "¡Reto conseguido: ${challenge.label}!" else null,
-    )
-
     /** Texto del reto para el marcador. */
     fun challengeLabel(challenge: Challenge) = "Reto: entra ${challenge.label}"
 

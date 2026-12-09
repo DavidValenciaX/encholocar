@@ -47,6 +47,8 @@ Todos viven en `app/src/test/java/com/example/`, un archivo por pieza de la apli
 | `Game.kt` → `LevelManager`, checkpoints | `LevelManagerTest` | Zonas del agujero y de cada obstáculo, orden en que aparecen las novedades, solapes, búsqueda por intensidad, disposición fija de cada stage. |
 | `Difficulty.kt` | `DifficultyTest` | Medida de la dificultad, curva objetivo, ritmo de los mundos, reto de cada nivel y que cada stage sigue su objetivo. |
 | `Stars.kt` | `StarsTest` | Estrellas de cada nivel, textos del reto y del mundo, total y racha de la partida. |
+| `Hud.kt` | `HudTest` | Textos del marcador y los avisos (siempre «nivel», nunca «stage»), barra del mundo con checkpoints y jefe, bolitas de intentos, contador de rebotes, lista de estrellas, error del fondo sin detalles técnicos fuera de debug. |
+| `HudViews.kt` | `HudViewsTest` | Barra de arriba, chips de reto, viento y estado, aviso pasajero, tarjetas de victoria y game over. Con `-Proborazzi.test.record=true` deja capturas en `app/build/outputs/roborazzi/` para revisarlas a ojo. |
 | `Effects.kt` | `EffectsTest` | Chispas de celebración, estela de la bola, fuerza del indicador de viento y ráfagas. |
 | `Game.kt` → `World` | `WorldTest` | Colocación del marco 9:16 en cada pantalla, escala de la física y posición de los obstáculos móviles en cada frame. |
 | `Game.kt` → `Physics` | `PhysicsTest` | Gravedad, viento, rebotes en tablones, inclinados, clavijas y figuras geométricas, rebotadores, portales, obstáculos móviles, cuenta de rebotes, bola parada, agujero, tirachinas, simulación. |
@@ -65,7 +67,7 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
 
 ## Convenciones
 
-- **Lógica sin Android.** Las reglas del juego (`Game.kt`, `Difficulty.kt`, `Stars.kt`, `Effects.kt`, `BackgroundPrompts.kt`,
+- **Lógica sin Android.** Las reglas del juego (`Game.kt`, `Difficulty.kt`, `Stars.kt`, `Effects.kt`, `Hud.kt`, `BackgroundPrompts.kt`,
   `GenerationChain.kt`) no dependen de Android y se prueban con JUnit puro, que es rápido. La
   lógica nueva va ahí siempre que se pueda; los composables solo pintan y recogen gestos.
 - **Nunca se llama a las APIs reales en un test.** Cuestan dinero y hacen el test inestable. La red
@@ -236,6 +238,12 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   personas ni animales.
 - **Todo stage debe poder ganarse.** Cualquier cambio en niveles o física tiene que seguir pasando
   `LevelReachabilityTest`.
+
+- **Interfaz del juego.** El marcador y los avisos se pintan con las piezas de `HudViews.kt` y
+  los colores de `GameColors`; sus textos salen de `Hud`. Al jugador se le habla de «nivel» (en el
+  código sigue siendo `stage`), sin Toasts (los avisos pasajeros van en `GameBanner`) y sin
+  detalles internos de la IA: solo «Pintando el puesto…» mientras se genera y un error amable si
+  falla; el mensaje técnico, solo en builds debug.
 
 ## Secretos
 

@@ -299,10 +299,10 @@ data class LevelSpec(
     val holeSway: NSway? = null,
 )
 
-/** Texto del viento para el marcador, o null si no sopla. La flecha indica hacia dónde empuja. */
+/** Texto del viento para el marcador, o null si no sopla: solo la fuerza, la dirección la dicen las flechas. */
 fun windLabel(wind: Float): String? {
     val force = (abs(wind) * 100).roundToInt()
-    return if (force == 0) null else "Viento: ${if (wind > 0) "→" else "←"} $force"
+    return if (force == 0) null else "Viento $force"
 }
 
 object LevelManager {

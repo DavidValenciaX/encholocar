@@ -1,9 +1,7 @@
 package com.example
 
-import android.content.Context
 import android.os.Bundle
 import android.util.Log
-import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -44,7 +42,10 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.GameColors
 import com.example.ui.theme.MyApplicationTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -62,6 +63,10 @@ fun checkpointFor(stage: Int) = ((stage - 1) / CHECKPOINT_INTERVAL) * CHECKPOINT
 
 const val DEV_MODE_STATUS = "🛠️ Modo dev: boceto del puesto, sin IA"
 
+/** Botones del modo dev para saltar de nivel. */
+const val PREV_LEVEL = "◀ Nivel"
+const val NEXT_LEVEL_DEV = "Nivel ▶"
+
 /**
  * ¿Arranca la app en modo dev? En modo dev no se genera ninguna imagen: cada nivel se ve con su
  * boceto, para trabajar en la estructura de los niveles sin esperar ni gastar saldo.
@@ -77,7 +82,7 @@ private val SPARK_COLORS = listOf(
     Color(0xFFF1C40F), Color(0xFFE74C3C), Color(0xFF2ECC71), Color(0xFF3498DB), Color.White,
 )
 
-private val WIND_COLOR = Color(0xFF7FDBFF)
+private val WIND_COLOR = GameColors.Wind
 
 /** Las ráfagas van casi blancas, sin borde. */
 private val GUST_COLOR = Color(0xFFF2FBFF)
@@ -164,7 +169,7 @@ const val ATTEMPTS = 3
 fun attemptsLabel(attemptsLeft: Int, devMode: Boolean) = "Intentos: " + if (devMode) "∞" else attemptsLeft
 
 /** Aviso mientras se calcula el nivel de un stage. */
-fun preparingLabel(stage: Int) = "Preparando stage $stage…"
+fun preparingLabel(stage: Int) = "Preparando nivel $stage…"
 
 private val levelLoader = LevelLoader()
 
@@ -175,9 +180,8 @@ private val levelLoader = LevelLoader()
  */
 suspend fun loadLevelInBackground(stage: Int): LevelSpec = levelLoader.load(stage)
 
-/** Los avisos siempre en el hilo principal, se llame desde donde se llame (un Toast lo exige). */
-private suspend fun toast(context: Context, text: String, duration: Int = Toast.LENGTH_LONG) =
-    withContext(Dispatchers.Main.immediate) { Toast.makeText(context, text, duration).show() }
+/** Aviso del estado del fondo: [text], con ruedita si aún se está generando ([busy]). */
+private data class BgStatus(val text: String, val busy: Boolean = false, val error: Boolean = false)
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -192,7 +196,8 @@ class MainActivity : ComponentActivity() {
     val devExtra = if (intent.hasExtra("dev")) intent.getBooleanExtra("dev", false) else null
     val devMode = devModeFor(BuildConfig.DEBUG, BuildConfig.DEV_MODE, devExtra)
     setContent {
-      MyApplicationTheme {
+      // Tema oscuro fijo: el juego tiene su propia paleta ([GameColors]), no la del sistema
+      MyApplicationTheme(darkTheme = true, dynamicColor = false) {
         EncholocarApp(startStage, devMode, admin = BuildConfig.DEBUG)
       }
     }
@@ -238,11 +243,9 @@ fun EncholocarApp(
 
     val shown = level
     if (shown == null) {
-        Box(Modifier.fillMaxSize().background(Color(0xFF2C3E50)), contentAlignment = Alignment.Center) {
-            Text(preparingLabel(targetStage), color = Color.White, fontSize = 20.sp)
-        }
+        LoadingScreen(preparingLabel(targetStage))
     } else {
-        GameScreen(shown, targetStage, devMode, assetsVersion, loadLevel) { targetStage = it.coerceAtLeast(1) }
+        GameScreen(shown, targetStage, devMode, debug = admin, assetsVersion, loadLevel) { targetStage = it.coerceAtLeast(1) }
     }
 
     if (admin) {
@@ -256,19 +259,22 @@ fun EncholocarApp(
                 onAssetsChanged = { assetsChanged = true },
             )
         } else {
-            Box(Modifier.fillMaxSize().systemBarsPadding().padding(8.dp), contentAlignment = Alignment.TopEnd) {
-                TextButton(onClick = { adminOpen = true }) { Text(ADMIN_BUTTON, color = Color.White) }
+            // Abajo a la derecha, donde no choca con el marcador
+            Box(Modifier.fillMaxSize().systemBarsPadding().padding(8.dp), contentAlignment = Alignment.BottomEnd) {
+                TextButton(onClick = { adminOpen = true }) { Text(ADMIN_BUTTON, color = GameColors.TextMuted, fontSize = 13.sp) }
             }
         }
     }
 }
 
 /** El juego en el nivel [level]. [targetStage] es el stage pedido con [goTo], si aún no ha llegado. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GameScreen(
     level: LevelSpec,
     targetStage: Int,
     devMode: Boolean,
+    debug: Boolean,
     assetsVersion: Int,
     loadLevel: suspend (Int) -> LevelSpec,
     goTo: (Int) -> Unit,
@@ -283,7 +289,9 @@ private fun GameScreen(
     var progress by remember { mutableStateOf(Progress()) }
     // Estrellas del nivel que se acaba de ganar y lo que se celebra de él
     var wonStars by remember { mutableIntStateOf(0) }
-    var praise by remember { mutableStateOf(emptyList<String>()) }
+    var checklist by remember { mutableStateOf(emptyList<Hud.StarLine>()) }
+    // Aviso pasajero (p. ej. checkpoint alcanzado); se va solo
+    var banner by remember { mutableStateOf<String?>(null) }
     // Solo adorno: chispas de celebración y estela de la bola
     val sparkState = remember { mutableStateOf(emptyList<Spark>()) }
     var sparks by sparkState
@@ -291,7 +299,7 @@ private fun GameScreen(
     // Se incrementa en cada reinicio para regenerar el nivel aunque el stage no cambie
     var runId by remember { mutableIntStateOf(0) }
     // Mayor checkpoint ya anunciado, para no repetir el aviso al reiniciar en él
-    var lastCheckpointToast by remember { mutableIntStateOf(1) }
+    var lastCheckpointBanner by remember { mutableIntStateOf(1) }
     // El nivel, colocado en la pantalla actual
     val world = remember(level, screenW, screenH) { World.of(level, screenW, screenH) }
     var gameState by remember { mutableStateOf(GameState.WAITING) }
@@ -308,7 +316,7 @@ private fun GameScreen(
     // Texturas de los elementos; mientras no llegan (o en modo dev) se pintan en color liso
     var textures by remember { mutableStateOf(AiBackground.Textures.NONE) }
     val brushes = remember(textures, world.frame.width) { levelBrushes(textures, world.frame.width) }
-    var bgStatus by remember { mutableStateOf<String?>(null) }
+    var bgStatus by remember { mutableStateOf<BgStatus?>(null) }
     // Un stage es "virgen" si nadie le ha generado fondo todavía
     var isVirginStage by remember { mutableStateOf(false) }
     // Solo en modo dev: dificultad medida del nivel
@@ -322,10 +330,17 @@ private fun GameScreen(
             attemptsLeft = ATTEMPTS
             misses = 0
             trail = emptyList()
-            if (stage == checkpointFor(stage) && stage > lastCheckpointToast) {
-                lastCheckpointToast = stage
-                toast(context, "🚩 ¡Checkpoint alcanzado! Stage $stage")
+            if (stage == checkpointFor(stage) && stage > lastCheckpointBanner) {
+                lastCheckpointBanner = stage
+                banner = Hud.checkpointBanner(stage)
             }
+        }
+    }
+
+    LaunchedEffect(banner) {
+        if (banner != null) {
+            delay(Hud.BANNER_MILLIS)
+            banner = null
         }
     }
 
@@ -343,34 +358,28 @@ private fun GameScreen(
             isVirginStage = false
             textures = AiBackground.Textures.NONE
             background = AiBackground.sketch()
-            bgStatus = DEV_MODE_STATUS
+            bgStatus = BgStatus(DEV_MODE_STATUS)
             devInfo = withContext(Dispatchers.Default) { Difficulty.summary(level) }
             return@LaunchedEffect
         }
         background = AiBackground.loadCached(context, stage)
         textures = AiBackground.loadCachedTextures(context, stage)
         isVirginStage = background == null
-        if (!isVirginStage) {
-            toast(context, "Nivel $stage (ya descubierto)", Toast.LENGTH_SHORT)
-        } else {
-            toast(context, "🌟 ¡Nivel $stage VIRGEN! Generando fondo con IA...")
-            bgStatus = "🌟 Nivel Virgen - Fondo IA Generándose..."
-        }
-        var error: String? = null
+        // Al jugador solo se le avisa, sin ruido, mientras se pinta un fondo nuevo
         if (isVirginStage) {
+            bgStatus = BgStatus(Hud.PAINTING, busy = true)
             try {
                 background = AiBackground.background(context, level)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e("Encholocar", "Error generando el fondo del stage $stage", e)
-                error = "⚠️ Error al generar fondo: ${e.message}"
-                bgStatus = error
+                bgStatus = BgStatus(Hud.backgroundError(e.message, debug), error = true)
             }
         }
         // Si falta alguna textura se genera ahora; la que falle se queda en color liso
         if (!textures.complete) textures = AiBackground.generateTextures(context, stage)
-        if (isVirginStage && error == null) bgStatus = "🌟 Fondo IA generado"
+        if (bgStatus?.busy == true) bgStatus = null
         // Con lo de este stage ya listo, se adelanta el fondo y las texturas del siguiente para
         // que al pasar de nivel no haya que esperar a los modelos
         AiBackground.prepare(context, loadLevel(stage + 1))
@@ -405,7 +414,7 @@ private fun GameScreen(
                 when (result) {
                     ShotResult.HOLED -> {
                         wonStars = Stars.earned(misses, next.bounces, level.challenge)
-                        praise = Stars.praise(misses, next.bounces, level.challenge)
+                        checklist = Hud.starChecklist(misses, next.bounces, level.challenge)
                         progress = progress.afterWin(stage, wonStars, firstTry = misses == 0)
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         // Desde donde está el agujero en ese momento, por si se mueve
@@ -537,82 +546,49 @@ private fun GameScreen(
             }
         }
         
-        // UI Overlay
+        // Marcador: una barra arriba y, debajo, chips con lo que afecta al tiro
         Column(
-            modifier = Modifier.padding(top = 40.dp, start = 20.dp)
+            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            Text("Stage: $stage", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-            // En filas, para que el marcador tape lo menos posible de la pared
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(Stars.worldLabel(stage), color = Color.LightGray, fontSize = 14.sp)
-                Text("⭐ ${progress.total}" + if (progress.streak >= 2) "   🔥 Racha: ${progress.streak}" else "",
-                    color = Color(0xFFF1C40F), fontSize = 16.sp, fontWeight = FontWeight.Bold)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(attemptsLabel(attemptsLeft, devMode), color = Color.LightGray, fontSize = 18.sp)
-                Text("Checkpoint: Stage ${checkpointFor(stage)}", color = Color.LightGray, fontSize = 14.sp)
-            }
-            Text(Stars.challengeLabel(level.challenge), color = Color.White, fontSize = 14.sp)
-            if (gameState == GameState.MOVING) Text("Rebotes: ${ball.bounces}", color = Color.White, fontSize = 14.sp)
-            windLabel(level.wind)?.let {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(it, color = WIND_COLOR, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    WindIndicator(level.wind)
-                }
-            }
-            if (targetStage != stage) Text(preparingLabel(targetStage), color = Color.White, fontSize = 14.sp)
-            bgStatus?.let {
-                val isError = it.startsWith("⚠️")
-                Text(it, color = if (isError) Color(0xFFE74C3C) else Color(0xFF2ECC71), fontSize = 14.sp)
+            TopBar(stage, progress.total, progress.streak, attemptsLeft, devMode)
+            Spacer(Modifier.height(8.dp))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                ChallengeChip(level.challenge, bounces = if (gameState == GameState.MOVING) ball.bounces else null)
+                WindChip(level.wind)
+                if (targetStage != stage) StatusChip(preparingLabel(targetStage), busy = true)
+                bgStatus?.let { StatusChip(it.text, busy = it.busy, error = it.error) }
             }
         }
 
+        GameBanner(banner, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 132.dp))
+
         // Panel del modo dev, abajo: ahí no tapa el agujero ni los obstáculos
         if (devMode) {
-            Column(modifier = Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 24.dp)) {
-                Text("Fallos: $misses", color = Color.White, fontSize = 14.sp)
-                devInfo?.let { Text(it, color = Color.White, fontSize = 14.sp) }
+            Column(
+                modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(12.dp)
+                    .clip(RoundedCornerShape(16.dp)).background(GameColors.Panel).padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text("Fallos: $misses", color = GameColors.Text, fontSize = 13.sp)
+                devInfo?.let { Text(it, color = GameColors.TextMuted, fontSize = 12.sp) }
                 // Para repasar la estructura de los niveles sin tener que ganarlos. Cuentan desde el
                 // stage pedido: varios toques seguidos avanzan varios stages aunque aún se estén calculando
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { goTo(targetStage - 1) }, enabled = targetStage > 1) { Text("◀ Stage") }
-                    Button(onClick = { goTo(targetStage + 1) }) { Text("Stage ▶") }
+                    OutlinedButton(onClick = { goTo(targetStage - 1) }, enabled = targetStage > 1) { Text(PREV_LEVEL) }
+                    OutlinedButton(onClick = { goTo(targetStage + 1) }) { Text(NEXT_LEVEL_DEV) }
                 }
             }
         }
-        
+
         if (gameState == GameState.LEVEL_CLEARED) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("¡ENCHOLOCADO!", color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Bold)
-                    Text(Stars.text(wonStars), color = Color(0xFFF1C40F), fontSize = 44.sp)
-                    praise.forEach { Text(it, color = Color.White, fontSize = 18.sp) }
-                    if (progress.streak >= 2) {
-                        Text("🔥 ${progress.streak} seguidos a la primera", color = Color(0xFFFFB25C), fontSize = 18.sp)
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    Button(onClick = { goTo(stage + 1) }) {
-                        Text("Siguiente Nivel")
-                    }
-                }
-            }
+            WinCard(wonStars, checklist, progress.streak) { goTo(stage + 1) }
         }
-        
+
         if (gameState == GameState.GAME_OVER) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.8f)), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text("FIN DEL JUEGO", color = Color.Red, fontSize = 36.sp, fontWeight = FontWeight.Bold)
-                    val checkpoint = checkpointFor(stage)
-                    Spacer(Modifier.height(8.dp))
-                    Text("Volverás al checkpoint: Stage $checkpoint", color = Color.White, fontSize = 16.sp)
-                    Spacer(Modifier.height(16.dp))
-                    Button(onClick = {
-                        // Cambiar de stage ya reinicia el nivel; en el mismo stage hay que pedirlo
-                        if (checkpoint == stage) runId++ else goTo(checkpoint)
-                    }) {
-                        Text("Reiniciar desde Stage $checkpoint")
-                    }
-                }
+            val checkpoint = checkpointFor(stage)
+            GameOverCard(checkpoint, progress.total) {
+                // Cambiar de stage ya reinicia el nivel; en el mismo stage hay que pedirlo
+                if (checkpoint == stage) runId++ else goTo(checkpoint)
             }
         }
     }

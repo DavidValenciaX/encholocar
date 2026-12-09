@@ -472,12 +472,12 @@ class LevelManagerTest {
     }
 
     @Test
-    fun `el marcador del viento indica hacia donde empuja y con que fuerza`() {
+    fun `el marcador del viento indica su fuerza`() {
         assertNull("sin viento no se muestra nada", windLabel(0f))
         assertNull("un viento inapreciable tampoco", windLabel(0.004f))
-        assertEquals("Viento: → 8", windLabel(0.08f))
-        assertEquals("Viento: ← 14", windLabel(-0.14f))
-        assertEquals("Viento: → 1", windLabel(0.006f))
+        assertEquals("solo la fuerza: el sentido lo dicen las flechas", "Viento 8", windLabel(0.08f))
+        assertEquals("Viento 14", windLabel(-0.14f))
+        assertEquals("Viento 1", windLabel(0.006f))
         for (stage in stages) {
             val level = LevelManager.levelFor(stage)
             assertEquals("stage $stage", stage >= LevelManager.FIRST_WIND_STAGE, windLabel(level.wind) != null)
