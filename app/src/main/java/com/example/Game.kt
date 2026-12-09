@@ -239,8 +239,9 @@ fun windLabel(wind: Float): String? {
 
 object LevelManager {
     /**
-     * Versión del algoritmo de niveles. Subirla si cambia [levelFor]. Es también la semilla de las
-     * disposiciones, así que al subirla cambian todos los niveles. Algunas se saltaron (9, 10, 12): con
+     * Versión del algoritmo de niveles. Subirla si cambia [levelFor] para stages que ya existían;
+     * una novedad que solo se estrena en stages nuevos no la sube (ver AGENTS.md). Es también la
+     * semilla de las disposiciones, así que al subirla cambian todos los niveles. Algunas se saltaron (9, 10, 12): con
      * ellas el stage 1 no pedía entrar "sin tocar nada", dos stages tempranos quedaban lejos de
      * su dificultad objetivo o no salía ningún nivel con tres clavijas.
      * También de la 15 a la 23 y de la 25 a la 50: los guardianes en órbita salen en pocos niveles, y

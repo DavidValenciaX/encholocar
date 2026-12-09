@@ -101,9 +101,18 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   el aro del agujero (una por tipo de puesto, `BOOTHS`); goma para los rebotadores y metal para los
   aros de los portales (una sola para todo el juego, teñida con el color del elemento). Se generan
   una vez y se reutilizan; si falta alguna, el elemento se pinta con su color liso.
-- **`LevelManager.LAYOUT_VERSION`**: súbelo siempre que cambie la disposición de los niveles, y
-  actualiza los valores fijados en `LevelManagerTest`. Los fondos ya no dependen de él: el puesto
-  vacío sirve para cualquier disposición.
+- **`LevelManager.LAYOUT_VERSION`**: súbelo cuando cambie la disposición de niveles que ya
+  existían, y actualiza los valores fijados en `LevelManagerTest`. Es también la semilla de
+  `candidate`, así que subirlo cambia **todos** los niveles y puede romper tests estadísticos que
+  dependen de la semilla. Los fondos ya no dependen de él: el puesto vacío sirve para cualquier
+  disposición.
+  - **Novedad que solo afecta a stages nuevos** (un elemento o figura que se estrena más allá de
+    los stages que ya cambiaban, al final de su lista): no lo subas. Los stages anteriores salen
+    idénticos y los jugadores no ven cambiar niveles que ya jugaron. Comprueba que los valores
+    fijados de los stages anteriores siguen pasando sin tocarlos, y fija en `LevelManagerTest`
+    los del primer stage de cada novedad.
+  - Si un cambio altera aunque sea un stage ya existente (rangos del generador, física,
+    dificultad, orden de `ShapeKind`), sí hay que subirlo.
 - **La dificultad se mide, no se supone.** `levelFor` genera candidatas, mide qué parte de los
   tiros entra (`Difficulty.measure`) y sube o baja la intensidad hasta acercarse a
   `Difficulty.targetEase(stage)`. Para cambiar lo difícil que es el juego se toca esa curva
@@ -165,7 +174,7 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
 - **Modo dev.** Con `DEV_MODE=true` en `.env` (o el extra `--ez dev true`), los builds debug no
   generan fondos ni texturas: muestran el boceto del puesto con los elementos en colores lisos, y
   los intentos son infinitos. Úsalo mientras cambias niveles o física; al terminar, sube
-  `LAYOUT_VERSION` si toca.
+  `LAYOUT_VERSION` si cambiaron stages que ya existían.
 - **Administración.** En builds debug el juego lleva el botón «🛠️ Admin», que abre `AdminScreen`:
   cada stage con su boceto, su fondo y sus texturas, y un botón para generar o regenerar cada
   imagen. Regenerar llama al modelo (gasta cuota) solo cuando se pulsa, también en modo dev, y
