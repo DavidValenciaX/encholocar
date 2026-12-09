@@ -789,7 +789,7 @@ class PhysicsTest {
         return if (inside) -best else best
     }
 
-    private val notched = listOf(ShapeKind.CROSS, ShapeKind.STAR)
+    private val notched = ShapeKind.entries.filter { it.concave }
 
     @Test
     fun `en un entrante la bola toca dos lados a la vez y no se hunde en ninguno`() {
@@ -806,9 +806,10 @@ class PhysicsTest {
     }
 
     @Test
-    fun `una bola que cae sobre una cruz o una estrella nunca queda dentro y el tiro termina pronto`() {
-        // Tamaños como los del juego (de 1.7 a 2.5 radios de bola) y uno grande, en el que la bola cabe en el entrante
-        for (kind in notched) for (size in listOf(52f, 75f, 300f)) for (angle in 0 until 360 step 15) {
+    fun `una bola que cae sobre cualquier figura nunca queda dentro y el tiro termina pronto`() {
+        assertEquals(listOf(ShapeKind.CROSS, ShapeKind.STAR, ShapeKind.ARROW, ShapeKind.STAR4), notched)
+        // Tamaños de 1.7 a 4 radios de bola (los del juego van de 3 a 4) y uno grande, en el que la bola cabe en el entrante
+        for (kind in ShapeKind.entries) for (size in listOf(52f, 75f, 120f, 300f)) for (angle in 0 until 360 step 15) {
             val shape = figure(kind, size, angle.toFloat())
             for (dx in -8..8) {
                 val what = "${kind.label} de $size px girada $angle°, bola soltada a ${dx * size / 8} px del centro"
@@ -849,6 +850,103 @@ class PhysicsTest {
             assertTrue("$what: parada en ${ball.frames} frames, no por el límite de tiempo", ball.frames < 100)
             assertEquals("$what: bien quieta", Physics.REST_FRAMES, ball.stillFrames)
             // Mientras se asienta se mece de un lado al otro y suma algún rebote: da igual, ese tiro ya no entra
+        }
+    }
+
+    @Test
+    fun `posada en cualquier entrante de cualquier figura, puesto hacia arriba, la bola se para alli`() {
+        for (kind in notched) for (size in listOf(90f, 120f, 300f)) {
+            val flat = figure(kind, 1f, center = Offset.Zero).points
+            fun unit(o: Offset) = o / o.getDistance()
+            val area = flat.indices.sumOf { i -> flat[i].let { a -> flat[(i + 1) % flat.size].let { b -> (a.x * b.y - a.y * b.x).toDouble() } } }
+            var notches = 0
+            for (i in flat.indices) {
+                val before = unit(flat[(i + flat.size - 1) % flat.size] - flat[i])
+                val after = unit(flat[(i + 1) % flat.size] - flat[i])
+                // Un entrante es el vértice en el que el contorno gira al revés que el resto
+                if ((before.x * after.y - before.y * after.x > 0) != (area > 0)) continue
+                notches++
+                // Desde el fondo del entrante, la suma de las direcciones a sus vecinos apunta hacia fuera: se gira la figura para que mire hacia arriba
+                val out = unit(before + after)
+                val angle = Math.toDegrees(kotlin.math.atan2(-1.0, 0.0) - kotlin.math.atan2(out.y.toDouble(), out.x.toDouble())).toFloat()
+                val shape = figure(kind, size, angle)
+                val bottom = shape.points[i]
+                val what = "${kind.label} de $size px, entrante $i"
+                // Se deja la bola quieta casi tocando el fondo del entrante
+                var y = bottom.y - 200f
+                while (distanceTo(shape, Offset(bottom.x, y + 3f)) > 30f) y += 1f
+                var ball = Ball(Offset(bottom.x, y), Offset.Zero)
+                var result = ShotResult.FLYING
+                while (result == ShotResult.FLYING) {
+                    val (next, r) = Physics.step(shapeWorld(shape), ball)
+                    ball = next; result = r
+                    assertTrue("$what: no se hunde", distanceTo(shape, ball.pos) > 29.9f)
+                }
+                assertEquals(what, ShotResult.FELL, result)
+                assertTrue("$what: sigue en el entrante, en ${ball.pos} desde ${Offset(bottom.x, y)}", (ball.pos - Offset(bottom.x, y)).getDistance() < 30f)
+                assertTrue("$what: parada en ${ball.frames} frames, no por el límite de tiempo", ball.frames < 300)
+                assertEquals("$what: bien quieta", Physics.REST_FRAMES, ball.stillFrames)
+            }
+            assertTrue("${kind.label}: tiene entrantes", notches >= 2)
+        }
+    }
+
+    // ---- Hexágono y cuña ----
+
+    @Test
+    fun `sobre un hexagono con una cara hacia arriba la bola se para, y de punta resbala y cae`() {
+        fun drop(angle: Float): Pair<Ball, ShotResult> {
+            var ball = Ball(Offset(505f, 900f), Offset.Zero)
+            var result = ShotResult.FLYING
+            while (result == ShotResult.FLYING) {
+                val (next, r) = Physics.step(shapeWorld(figure(ShapeKind.HEXAGON, 100f, angle)), ball)
+                ball = next; result = r
+            }
+            return ball to result
+        }
+        // Girado 30° tiene una cara plana arriba, como un tablón corto
+        val (resting, onFlat) = drop(30f)
+        assertEquals(ShotResult.FELL, onFlat)
+        assertTrue("parada encima: ${resting.pos}", resting.pos.y < 1100f - 86f && resting.frames < Physics.MAX_SHOT_FRAMES)
+        // Sin girar tiene un vértice arriba: nada la sujeta
+        val (falling, onTip) = drop(0f)
+        assertEquals(ShotResult.FELL, onTip)
+        assertTrue("cayó por abajo, a la derecha: ${falling.pos}", falling.pos.y > 2000f && falling.pos.x > 505f)
+    }
+
+    @Test
+    fun `la cuna es una rampa - la bola baja por ella hacia la derecha aunque el viento mas fuerte sople en contra`() {
+        val wedge = figure(ShapeKind.WEDGE, 110f)
+        val (top, tip, corner) = wedge.points
+        assertEquals("apoyada en su base", tip.y, corner.y, 0.01f)
+        assertTrue("la rampa baja hacia la derecha", top.y < tip.y && top.x < tip.x)
+        val along = (tip - top) / (tip - top).getDistance()
+        val normal = Offset(along.y, -along.x) // hacia fuera de la rampa: arriba y a la derecha
+        // En el mundo el viento va en px por frame²: el más fuerte es MAX_WIND veces la gravedad
+        val strongest = LevelManager.MAX_WIND * world().gravity
+        for (wind in listOf(0f, strongest, -strongest)) for (t in listOf(0.15f, 0.5f, 0.8f)) {
+            val world = shapeWorld(wedge).copy(wind = wind)
+            // Se suelta la bola quieta a 5 px de la rampa
+            var ball = Ball(top + (tip - top) * t + normal * 35f, Offset.Zero)
+            var result = ShotResult.FLYING
+            var touched = false
+            var reach = ball.pos.x
+            while (result == ShotResult.FLYING) {
+                val (next, r) = Physics.step(world, ball)
+                if (next.bounces > 0 && !touched) {
+                    touched = true
+                    assertTrue("viento $wind, soltada a $t de la rampa: la manda a la derecha (${next.vel})", next.vel.x > 0f)
+                }
+                ball = next; result = r
+                reach = maxOf(reach, ball.pos.x)
+                assertTrue("no se hunde", distanceTo(wedge, ball.pos) > 29f)
+            }
+            val what = "viento $wind, soltada a $t de la rampa: acaba en ${ball.pos} tras ${ball.frames} frames"
+            assertTrue("$what: tocó la rampa", touched)
+            assertEquals(what, ShotResult.FELL, result)
+            assertTrue("$what: bajó hasta pasar la punta de la rampa (llegó a x=$reach)", reach > tip.x)
+            assertTrue("$what: no se queda sobre la cuña", ball.pos.y > 2000f)
+            assertTrue("$what: sin llegar al límite de tiempo", ball.frames < 600)
         }
     }
 

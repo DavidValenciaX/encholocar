@@ -237,8 +237,8 @@ class LevelDrawingTest {
     }
 
     @Test
-    fun `la cruz y la estrella se pintan con sus brazos y puntas, y la pared a la vista en los entrantes`() {
-        for (kind in listOf(ShapeKind.CROSS, ShapeKind.STAR)) for (angle in listOf(0f, 30f)) {
+    fun `cada figura se pinta con todas sus esquinas, y la pared a la vista en los entrantes`() {
+        for (kind in ShapeKind.entries) for (angle in listOf(0f, 30f)) {
             val spec = NShape(kind, 0.50f, 0.42f, 0.15f, angle)
             val notched = World.of(LevelSpec(30, 0.30f, 0.20f, 0.05f, emptyList(), shapes = listOf(spec)), 540f, 960f)
             val shape = notched.shapes.single()
@@ -248,24 +248,34 @@ class LevelDrawingTest {
                 drawLevel(notched, levelBrushes(AiBackground.Textures.NONE, notched.frame.width))
             }
             val bitmap = image.asAndroidBitmap()
-            val center = shape.points.reduce { a, b -> a + b } / shape.points.size.toFloat()
-            fun far(i: Int) = (shape.points[i.mod(shape.points.size)] - center).getDistance()
+            val pts = shape.points
+            val center = pts.reduce { a, b -> a + b } / pts.size.toFloat()
             val what = "${kind.label} girada $angle°"
+            fun unit(o: Offset) = o / o.getDistance()
+            // El signo del área dice en qué sentido va el contorno: los vértices que giran en contra son entrantes
+            val area = pts.indices.sumOf { i -> pts[i].let { a -> pts[(i + 1) % pts.size].let { b -> (a.x * b.y - a.y * b.x).toDouble() } } }
 
             assertTrue("$what: centro", isPlainWood(bitmap.at(center)))
-            for (i in shape.points.indices) {
-                val p = shape.points[i]
-                if (far(i) < far(i - 1) && far(i) < far(i + 1)) {
+            var notches = 0
+            for (i in pts.indices) {
+                val p = pts[i]
+                val before = unit(pts[(i + pts.size - 1) % pts.size] - p)
+                val after = unit(pts[(i + 1) % pts.size] - p)
+                // La suma de las direcciones a los dos vecinos: en una esquina apunta hacia dentro; en un entrante, hacia fuera
+                val between = unit(before + after)
+                if ((before.x * after.y - before.y * after.x > 0) == (area > 0)) {
+                    notches++
                     // Fondo de un entrante: madera hacia dentro, pared hacia fuera (más allá de la sombra)
-                    assertTrue("$what: madera por dentro del entrante $i", isPlainWood(bitmap.at(center + (p - center) * 0.8f)))
-                    val outside = bitmap.at(center + (p - center) * (1f + 22f / far(i)))
-                    assertTrue("$what: fuera del entrante $i no hay madera", !isPlainWood(outside))
+                    assertTrue("$what: madera por dentro del entrante $i", isPlainWood(bitmap.at(p - between * 12f)))
+                    assertTrue("$what: fuera del entrante $i no hay madera", !isPlainWood(bitmap.at(p + between * 22f)))
                 } else {
-                    assertTrue("$what: madera en la punta $i", isPlainWood(bitmap.at(center + (p - center) * 0.85f)))
+                    assertTrue("$what: madera en la esquina $i", isPlainWood(bitmap.at(p + between * 14f)))
+                    assertTrue("$what: más allá de la esquina $i no hay madera", !isPlainWood(bitmap.at(p - between * 20f)))
                 }
             }
-            // Más allá de las puntas, pared limpia
-            assertTrue(isWall(bitmap.at(center - Offset(0f, far(0) + 20f))))
+            // Por encima de la esquina más alta, donde no llega la sombra, pared limpia
+            assertTrue("$what: pared por encima", isWall(bitmap.at(pts.minBy { it.y } - Offset(0f, 20f))))
+            assertEquals("$what: entrantes", mapOf(ShapeKind.CROSS to 4, ShapeKind.STAR to 5, ShapeKind.ARROW to 2, ShapeKind.STAR4 to 4)[kind] ?: 0, notches)
         }
     }
 

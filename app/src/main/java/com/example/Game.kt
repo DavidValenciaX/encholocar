@@ -149,16 +149,36 @@ private fun starOutline(points: Int, inner: Float) = List(points * 2) {
 }
 
 /**
+ * Cuña: triángulo rectángulo de catetos 4 y 3 con el largo de base, así que derecha es una rampa
+ * de unos 37° que baja hacia la derecha. Va centrada en su incentro, el punto más alejado de los
+ * tres lados, para que el círculo con el que [LevelManager.hasOverlaps] tapa el centro le quepa dentro.
+ */
+private fun wedgeOutline(): List<Pair<Float, Float>> {
+    val far = sqrt(10f)
+    return listOf(-1f / far to -2f / far, 3f / far to 1f / far, -1f / far to 1f / far)
+}
+
+/** Flecha que apunta hacia arriba: punta ancha y astil de medio ancho [ARROW_HALF_SHAFT], tan grueso como un brazo de la cruz. */
+private const val ARROW_HALF_SHAFT = 0.36f
+private fun arrowOutline(): List<Pair<Float, Float>> {
+    val s = ARROW_HALF_SHAFT
+    return listOf(0f to -1f, 0.75f to -0.1f, s to -0.1f, s to 0.9f, -s to 0.9f, -s to -0.1f, -0.75f to -0.1f)
+}
+
+/**
  * Figuras geométricas que hacen de obstáculo. [outline] son sus vértices alrededor del centro, en
  * orden, con el más lejano a distancia 1.
  *
- * Las cinco primeras son convexas: la bola siempre rebota o resbala hacia fuera. La cruz y la
- * estrella tienen entrantes ([concave]): la bola puede tocarlas con dos lados a la vez (lo resuelve
+ * Las que no son [concave] son convexas: la bola siempre rebota o resbala hacia fuera. La cruz, las
+ * estrellas y la flecha tienen entrantes: la bola puede tocarlas con dos lados a la vez (lo resuelve
  * [Physics.step]) y quedarse posada en un entrante que mire hacia arriba, con lo que pierde el
  * intento igual que posada en un tablón. Son gruesas a propósito, con entrantes poco hondos.
  *
- * Las [upright] se colocan siempre derechas, sin girar: el rombo de pie y el trapecio y el
- * romboide con las bases horizontales. Giradas no se reconocen. Las demás salen con cualquier giro.
+ * Las [upright] se colocan siempre derechas, sin girar: el rombo de pie, el trapecio y el romboide
+ * con las bases horizontales y la cuña apoyada en su base, como una rampa. Giradas no se reconocen.
+ * Las demás salen con cualquier giro.
+ *
+ * El orden es el de estreno: una figura nueva va siempre al final, para no mover las anteriores.
  */
 enum class ShapeKind(
     val label: String, val plural: String, val outline: List<Pair<Float, Float>>,
@@ -171,6 +191,10 @@ enum class ShapeKind(
     PENTAGON("pentágono", "pentágonos", regularOutline(5)),
     CROSS("cruz", "cruces", crossOutline(), concave = true),
     STAR("estrella", "estrellas", starOutline(5, 0.5f), concave = true),
+    HEXAGON("hexágono", "hexágonos", regularOutline(6)),
+    WEDGE("cuña", "cuñas", wedgeOutline(), upright = true),
+    ARROW("flecha", "flechas", arrowOutline(), concave = true),
+    STAR4("estrella de cuatro puntas", "estrellas de cuatro puntas", starOutline(4, 0.4f), concave = true),
 }
 
 /**

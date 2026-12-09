@@ -46,9 +46,11 @@ No hace falta Android Studio: el proyecto se compila con el Gradle Wrapper inclu
   clavijas (9), viento (12), rebotadores que despiden la bola con más fuerza (14) y portales, dos
   aros por los que la bola pasa de uno a otro (18). Desde el mundo 3, cada mundo estrena una
   figura geométrica que desvía la bola según la cara en la que rebote: triángulo (21), rombo
-  (31), trapecio (41), romboide (51), pentágono (61), cruz (71) y estrella (81). Las dos últimas
+  (31), trapecio (41), romboide (51), pentágono (61), cruz (71), estrella (81), hexágono (91),
+  cuña (101), flecha (111) y estrella de cuatro puntas (121). La cruz, las estrellas y la flecha
   tienen entrantes: una bola que se quede posada en uno pierde el intento. Son grandes, como un
-  tablón corto; el rombo, el trapecio y el romboide salen siempre derechos y las demás, giradas.
+  tablón corto; el rombo, el trapecio, el romboide y la cuña (una rampa) salen siempre derechos y
+  las demás, giradas.
 
 ### Modo dev: niveles sin generar imágenes
 

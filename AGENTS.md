@@ -123,17 +123,21 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   `drawLevel` (`LevelDrawing.kt`), con su test en `LevelDrawingTest`.
 - **Figuras geométricas, con y sin entrantes.** `ShapeKind` lleva los vértices de cada una y la
   física las trata como polígonos (`Polygon`). Se estrenan una por mundo desde
-  `LevelManager.FIRST_SHAPE_STAGE`. Las cinco primeras son convexas; la cruz y la estrella tienen
-  entrantes (`concave`). En un entrante la bola toca dos lados a la vez, y `Physics.step` los
+  `LevelManager.FIRST_SHAPE_STAGE`, en el orden de `ShapeKind`: una figura nueva va siempre al
+  final, para no mover los estrenos anteriores. La cruz, las dos estrellas y la flecha tienen
+  entrantes (`concave`); las demás son convexas. En un entrante la bola toca dos lados a la vez, y `Physics.step` los
   resuelve en el mismo frame (`SHAPE_CONTACTS`) contando un solo rebote. Una bola posada en un
   entrante que mira hacia arriba se para y pierde el intento, como sobre un tablón: es un
   resultado válido, y `Difficulty.measure` ya lo cuenta. Una figura nueva con entrantes debe ser
-  gruesa (entrantes poco hondos) y pasar los tests de entrantes de `PhysicsTest`. Las figuras no
+  gruesa (entrantes poco hondos) y pasar los tests de entrantes de `PhysicsTest`, que recorren
+  todas las de `ShapeKind`. Su centro (el origen de `outline`) debe quedar a más de 0,3 de
+  cualquier lado: `hasOverlaps` tapa ahí un círculo de ese radio. Las figuras no
   se mueven ni giran: una que gire necesita su zona barrida en `hasOverlaps`.
 - **Las figuras son grandes y algunas van derechas.** Miden de `MIN_SHAPE_R` a `MAX_SHAPE_R` (de
   tres a cuatro radios de bola), como un tablón corto: más pequeñas parecen puntos y no estorban.
-  El rombo, el trapecio y el romboide (`ShapeKind.upright`) se colocan siempre a 0°; el triángulo,
-  el pentágono, la cruz y la estrella, con un giro al azar.
+  El rombo, el trapecio, el romboide y la cuña (`ShapeKind.upright`) se colocan siempre a 0°; la
+  cuña es una rampa que baja hacia la derecha, más empinada de lo que el viento puede sujetar. Las
+  demás, con un giro al azar.
 - **Los obstáculos móviles van y vienen por una línea que ya ocupan.** Un tablón horizontal se
   mueve de lado a lado y uno inclinado se desliza siguiendo su inclinación (`NSway` en `NRect` y
   `NSlope`), así que su recorrido es un tablón quieto más grande (`swept()`), y eso es lo que
