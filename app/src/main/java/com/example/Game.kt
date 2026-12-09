@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.asin
@@ -411,8 +412,12 @@ object LevelManager {
      * Se descartan las disposiciones con elementos encimados y las que no se pueden ganar con
      * holgura en cualquier pantalla. Medir cuesta unos milisegundos por candidata, así que el
      * resultado se guarda.
+     *
+     * [keepGoing] permite abandonar el cálculo a medias (ver [LevelLoader]): se consulta antes de
+     * cada candidata y, si devuelve false, se lanza [CancellationException] sin guardar nada.
      */
-    fun levelFor(stage: Int): LevelSpec = cache[stage] ?: cache.computeIfAbsent(stage) { build(it) }
+    fun levelFor(stage: Int, keepGoing: () -> Boolean = { true }): LevelSpec =
+        cache[stage] ?: cache.computeIfAbsent(stage) { build(it, keepGoing = keepGoing) }
 
     /**
      * El nivel del stage si ya está calculado, o null. No calcula nada, así que se puede llamar
@@ -421,13 +426,18 @@ object LevelManager {
     fun cached(stage: Int): LevelSpec? = cache[stage]
 
     /** Busca el nivel del stage desde cero. [measure] solo se sustituye en los tests. */
-    internal fun build(stage: Int, measure: (LevelSpec) -> Difficulty.Measure = Difficulty::measure): LevelSpec {
+    internal fun build(
+        stage: Int,
+        keepGoing: () -> Boolean = { true },
+        measure: (LevelSpec) -> Difficulty.Measure = Difficulty::measure,
+    ): LevelSpec {
         val target = Difficulty.targetEase(stage)
         var intensity = progress(stage)
         var best: LevelSpec? = null
         var bestError = Float.MAX_VALUE
         var measures = 0
         for (attempt in 0 until MAX_LAYOUT_TRIES) {
+            if (!keepGoing()) throw CancellationException("Ya nadie espera el stage $stage")
             val level = candidate(stage, attempt, intensity)
             if (hasOverlaps(level)) continue
             if (measures++ >= MAX_MEASURES) break
@@ -1075,6 +1085,16 @@ object Physics {
     const val MAX_PORTAL_TRIPS = 3
 
     /** Velocidad de salida al soltar el tirachinas, limitada a [World.maxLaunchSpeed]. */
+    /** A cuántos radios de la bola, como mucho, hay que apoyar el dedo para agarrarla. */
+    const val GRAB_RADII = 3f
+
+    /**
+     * ¿Agarra la bola un dedo que se apoya en [touch]? Se mira dónde se apoya, no dónde está
+     * cuando se reconoce el arrastre: con la app perdiendo frames, para entonces ya puede ir lejos.
+     */
+    fun grabsBall(world: World, ball: Offset, touch: Offset): Boolean =
+        (touch - ball).getDistance() < world.ballRadius * GRAB_RADII
+
     fun launchVelocity(world: World, dragStart: Offset, dragEnd: Offset): Offset {
         val v = (dragStart - dragEnd) * DRAG_TO_VELOCITY
         val speed = v.getDistance()

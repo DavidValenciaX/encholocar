@@ -56,6 +56,7 @@ Todos viven en `app/src/test/java/com/example/`, un archivo por pieza de la apli
 | `AdminScreen.kt` | `AdminScreenTest` | Pantalla de administración: repaso de stages, generar y regenerar fondos y texturas, fallos, y su botón en el juego. |
 | `Sprites.kt` | `SpritesTest` | Material de cada elemento, textura que toca a cada stage, nombres de caché, sombra y escala del mosaico. |
 | `LevelDrawing.kt` | `LevelDrawingTest` | Que cada elemento se pinta justo donde lo tiene la física, con y sin texturas. |
+| `LevelLoader.kt` | `LevelLoaderTest` | Que cada stage se calcula una vez y que los que ya nadie espera dejan de calcularse. |
 | `GenerationChain.kt` | `GenerationChainTest` | Orden de proveedores, reintentos y fallback, con proveedores falsos. |
 | `AiBackground.kt` | `AiBackgroundFallbackTest` | Peticiones HTTP reales contra un servidor falso, errores de las APIs, caché. |
 | `MainActivity.kt` | `EncholocarAppTest` (incluye `EncholocarAppBackgroundTest` y `MainActivityTest`) | Interfaz: HUD, viento, intentos, estrellas, reto, mundo, game over, checkpoints, pasar de nivel, estado del fondo, modo dev. |
@@ -82,8 +83,8 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   de enterarse de los tiros y los tests siguientes se cuelgan 60 s con `AppNotIdleException`, de
   forma intermitente.
 - **Gestos en tests de interfaz**: usa los ayudantes `shoot`, `weakShot` y `robustWinningShot` de
-  `EncholocarAppTest.kt`. El arrastre debe empezar en pasos cortos: si el primer movimiento salta
-  lejos de la bola, la app ignora el gesto.
+  `EncholocarAppTest.kt`. El dedo debe apoyarse en la bola (`Physics.grabsBall`): si se apoya
+  lejos, la app ignora el gesto. Lo que cuenta es dónde se apoya, no por dónde va después.
 - **Nombres de test** en español, entre comillas invertidas, describiendo el comportamiento:
   ``fun `rebota en la pared izquierda perdiendo velocidad`()``.
 - **Deterministas**: sin esperas de reloj real (`Thread.sleep`), sin aleatoriedad sin semilla y
@@ -169,6 +170,8 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
 - **`levelFor` nunca en el hilo principal.** Calcular un nivel puede tardar segundos en un móvil
   y Android da la app por colgada. La interfaz usa `LevelManager.cached` (no calcula) y pide los
   niveles con `loadLevelInBackground`; mientras llega uno se sigue viendo el anterior.
+  `LevelLoader` abandona el cálculo de un stage que ya nadie espera en cuanto se pide otro, para
+  que saltar muchos stages seguidos no deje la CPU ocupada y el juego perdiendo frames.
 - **`AiBackground.PROMPT_VERSION`**: súbelo siempre que cambien los prompts (del puesto o de las
   texturas) o el boceto del puesto, para que los fondos y texturas viejos no se reutilicen. Si solo cambian
   las texturas, basta con subir `AiBackground.TEXTURE_VERSION`, que no descarta los fondos.

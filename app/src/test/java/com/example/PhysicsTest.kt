@@ -3,6 +3,7 @@ package com.example
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -129,6 +130,18 @@ class PhysicsTest {
         val doble = Physics.launchVelocity(w, w.start, w.start + Offset(80f, 200f))
         assertEquals(v.x * 2, doble.x, 0.001f)
         assertEquals(v.y * 2, doble.y, 0.001f)
+    }
+
+    @Test
+    fun `la bola se agarra apoyando el dedo cerca de ella, no lejos`() {
+        val w = world()
+        val reach = w.ballRadius * Physics.GRAB_RADII
+
+        assertTrue("encima de la bola", Physics.grabsBall(w, w.start, w.start))
+        assertTrue("justo dentro del alcance", Physics.grabsBall(w, w.start, w.start + Offset(0f, reach - 1f)))
+        assertTrue("en diagonal", Physics.grabsBall(w, w.start, w.start + Offset(-reach * 0.7f, reach * 0.7f)))
+        assertFalse("justo fuera del alcance", Physics.grabsBall(w, w.start, w.start + Offset(reach + 1f, 0f)))
+        assertFalse("en la otra punta", Physics.grabsBall(w, w.start, w.start + Offset(0f, -reach * 5)))
     }
 
     @Test

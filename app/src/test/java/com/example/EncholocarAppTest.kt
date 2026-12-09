@@ -121,9 +121,8 @@ private fun ComposeTestRule.worldFor(stage: Int): World {
 
 /**
  * Lanza la bola con el tirachinas para que salga con velocidad [vel].
- * El arrastre empieza en pasos de 3 px, como un dedo real: el gesto tiene que reconocerse cerca
- * de la bola (si no, la app lo ignora), y la app suma dos veces lo que el paso que cruza el umbral
- * de arrastre se pasa de él, así que con pasos cortos el error es de un par de píxeles.
+ * El dedo se apoya en la bola (si se apoya lejos, la app ignora el gesto) y el arrastre empieza en
+ * pasos de 3 px, como un dedo real. El tiro sale según dónde se suelta.
  * Con [release] a false se mantiene el dedo apoyado para comprobar el indicador de apuntado.
  */
 private fun ComposeTestRule.shoot(world: World, vel: Offset, release: Boolean = true) {
@@ -293,6 +292,86 @@ class EncholocarAppTest {
         } finally {
             rule.onRoot().performTouchInput { cancel() }
         }
+    }
+
+    /** Píxeles claros en la línea por la que sale el indicador al apuntar recto hacia arriba con [speed]. */
+    private fun aimPixels(world: World, speed: Float): Int {
+        val view = (rule.onRoot().fetchSemanticsNode().root as ViewRootForTest).view
+        val bitmap = rule.runOnIdle { view.drawToBitmap() }
+        val from = (world.ballRadius * 1.4f).roundToInt()
+        val to = (speed / Physics.DRAG_TO_VELOCITY).roundToInt()
+        return (from..to).count { Color.red(bitmap.getPixel(world.start.x.toInt(), world.start.y.roundToInt() - it)) > 100 }
+    }
+
+    @Test
+    fun `un arrastre que se aleja de golpe de la bola tambien apunta y lanza`() {
+        // Regresión: con la app perdiendo frames (niveles avanzados, niveles calculándose de fondo)
+        // el primer movimiento que llega ya está lejos de la bola. Antes se medía ahí la distancia
+        // a la bola y el gesto se ignoraba: ni indicador ni tiro
+        launch()
+        val world = rule.worldFor(1)
+        val speed = world.maxLaunchSpeed * 0.8f
+        val pull = Offset(0f, speed / Physics.DRAG_TO_VELOCITY)
+        assertTrue("el salto es mayor que el alcance de la bola", pull.y > world.ballRadius * Physics.GRAB_RADII * 2)
+        val idle = aimPixels(world, speed)
+        try {
+            rule.onRoot().performTouchInput {
+                down(world.start)
+                moveTo(world.start + pull)
+            }
+            assertTrue("se ve el indicador", aimPixels(world, speed) > idle + 20)
+        } finally {
+            rule.onRoot().performTouchInput { cancel() }
+        }
+
+        // Y el tiro sale: hacia un lado, que nunca entra y gasta un intento
+        val side = Offset(-world.maxLaunchSpeed * 0.5f / Physics.DRAG_TO_VELOCITY, 0f)
+        rule.onRoot().performTouchInput {
+            down(world.start)
+            moveTo(world.start + side)
+            up()
+        }
+        rule.waitForText("Intentos: 2")
+    }
+
+    @Test
+    fun `apoyar el dedo lejos de la bola no apunta aunque el arrastre pase por ella`() {
+        launch()
+        val world = rule.worldFor(1)
+        val far = Offset(0f, world.ballRadius * (Physics.GRAB_RADII + 1f))
+        rule.onRoot().performTouchInput {
+            down(world.start - far)
+            var moved = 0f
+            while (moved < far.y * 3) {
+                moved += 3f
+                moveTo(world.start - far + Offset(0f, moved))
+            }
+            up()
+        }
+        rule.mainClock.advanceTimeBy(3_000)
+
+        rule.onNodeWithText("Intentos: 3").assertIsDisplayed()
+    }
+
+    @Test
+    fun `si el sistema cancela el arrastre se deja de apuntar y no hay tiro`() {
+        // Pasa al tirar hasta el borde de abajo con navegación por gestos. Antes el juego se
+        // quedaba apuntando, con el indicador congelado
+        launch()
+        val world = rule.worldFor(1)
+        val speed = world.maxLaunchSpeed * 0.8f
+        val idle = aimPixels(world, speed)
+        rule.shoot(world, Offset(0f, -speed), release = false)
+        assertTrue("apuntando se ve el indicador", aimPixels(world, speed) > idle + 20)
+
+        rule.onRoot().performTouchInput { cancel() }
+
+        assertEquals("el indicador desaparece", idle, aimPixels(world, speed))
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.onNodeWithText("Intentos: 3").assertIsDisplayed()
+        // Y se puede volver a tirar con normalidad
+        rule.weakShot(world)
+        rule.waitForText("Intentos: 2")
     }
 
     @Test

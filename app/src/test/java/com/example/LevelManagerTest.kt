@@ -366,13 +366,29 @@ class LevelManagerTest {
     @Test
     fun `si ninguna candidata se puede ganar el stage se queda solo con el agujero`() {
         val unwinnable = { _: LevelSpec -> Difficulty.Measure(shots = 1701, wins = 0) }
-        val level = LevelManager.build(25, unwinnable)
+        val level = LevelManager.build(25, measure = unwinnable)
 
         assertEquals(25, level.stage)
         assertTrue(level.obstacles.isEmpty() && level.slopes.isEmpty() && level.pegs.isEmpty())
         assertEquals(0f, level.wind, 0f)
         assertEquals("con el agujero más grande", LevelManager.MAX_HOLE_R, level.holeR, 0f)
         assertTrue("y ese sí se puede ganar", Difficulty.winnableEverywhere(level))
+    }
+
+    @Test
+    fun `un nivel que ya nadie espera se deja de calcular y no se guarda`() {
+        var measured = 0
+        // Se abandona después de medir dos candidatas
+        val abandoned = runCatching {
+            LevelManager.build(25, keepGoing = { measured < 2 }) { measured++; Difficulty.Measure(shots = 1701, wins = 1701) }
+        }
+        assertTrue("avisa con una cancelación", abandoned.exceptionOrNull() is java.util.concurrent.CancellationException)
+        assertEquals("y no mide ninguna más", 2, measured)
+
+        // Un stage que ningún otro test pide, para que no esté ya calculado
+        val stage = 4321
+        assertTrue(runCatching { LevelManager.levelFor(stage) { false } }.exceptionOrNull() is java.util.concurrent.CancellationException)
+        assertNull("a medias no se guarda nada", LevelManager.cached(stage))
     }
 
     @Test

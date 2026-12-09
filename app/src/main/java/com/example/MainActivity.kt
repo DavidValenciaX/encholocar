@@ -14,7 +14,10 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -163,12 +166,14 @@ fun attemptsLabel(attemptsLeft: Int, devMode: Boolean) = "Intentos: " + if (devM
 /** Aviso mientras se calcula el nivel de un stage. */
 fun preparingLabel(stage: Int) = "Preparando stage $stage…"
 
+private val levelLoader = LevelLoader()
+
 /**
  * Calcula el nivel fuera del hilo principal: hay que medir muchas candidatas y en un móvil puede
  * tardar segundos, lo bastante para que Android dé la app por colgada si se hace en el principal.
+ * Los stages que se piden y se dejan de esperar no se siguen calculando ([LevelLoader]).
  */
-suspend fun loadLevelInBackground(stage: Int): LevelSpec =
-    withContext(Dispatchers.Default) { LevelManager.levelFor(stage) }
+suspend fun loadLevelInBackground(stage: Int): LevelSpec = levelLoader.load(stage)
 
 /** Los avisos siempre en el hilo principal, se llame desde donde se llame (un Toast lo exige). */
 private suspend fun toast(context: Context, text: String, duration: Int = Toast.LENGTH_LONG) =
@@ -438,30 +443,40 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, ass
                 screenH = it.height.toFloat()
             }
             .pointerInput(world) {
-                detectDragGestures(
-                    onDragStart = { offset ->
-                        if (gameState == GameState.WAITING) {
-                            val distToBall = hypot(offset.x - ball.pos.x, offset.y - ball.pos.y)
-                            if (distToBall < world.ballRadius * 3) {
-                                gameState = GameState.AIMING
-                                dragStart = ball.pos
-                                dragEnd = offset
-                            }
+                awaitEachGesture {
+                    // Se mira dónde se apoya el dedo, no dónde va cuando se reconoce el arrastre:
+                    // si la app pierde frames, para entonces ya está lejos de la bola
+                    val down = awaitFirstDown()
+                    if (gameState != GameState.WAITING || !Physics.grabsBall(world, ball.pos, down.position)) {
+                        return@awaitEachGesture
+                    }
+                    val first = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+                    if (first == null || gameState != GameState.WAITING) return@awaitEachGesture
+                    gameState = GameState.AIMING
+                    dragStart = ball.pos
+                    dragEnd = first.position
+                    val released = try {
+                        drag(first.id) {
+                            dragEnd = it.position
+                            it.consume()
                         }
-                    },
-                    onDrag = { change, dragAmount ->
-                        if (gameState == GameState.AIMING) {
-                            dragEnd += dragAmount
-                        }
-                    },
-                    onDragEnd = {
-                        if (gameState == GameState.AIMING) {
+                    } catch (e: CancellationException) {
+                        // El nivel cambió a medio apuntar: no se queda apuntando para siempre
+                        if (gameState == GameState.AIMING) gameState = GameState.WAITING
+                        throw e
+                    }
+                    if (gameState == GameState.AIMING) {
+                        if (released) {
                             // Sling-shot (tirachinas)
                             ball = Ball(dragStart, Physics.launchVelocity(world, dragStart, dragEnd), launchedAt = clock)
                             gameState = GameState.MOVING
+                        } else {
+                            // El sistema se quedó con el gesto (p. ej. la navegación por gestos
+                            // al tirar hasta el borde de abajo): no hay tiro
+                            gameState = GameState.WAITING
                         }
                     }
-                )
+                }
             }
         ) {
             // Fondo en el marco 9:16 del nivel (cubre la pantalla, recortando lo que sobre)
