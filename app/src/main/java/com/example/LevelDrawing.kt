@@ -157,6 +157,11 @@ private fun DrawScope.drawHole(world: World, brushes: LevelBrushes, edge: Color,
     val c = world.hole
     val r = world.holeRadius
     val ringRadius = r * LevelManager.HOLE_RING
+    // Un agujero móvil va por un carril: una ranura oscura en la pared, de punta a punta del recorrido
+    world.holeTrack?.let { (a, b) ->
+        drawLine(Color.Black.copy(alpha = 0.5f), a, b, strokeWidth = ringRadius * 0.5f, cap = StrokeCap.Round)
+        drawLine(edge, a, b, strokeWidth = ringRadius * 0.12f, cap = StrokeCap.Round)
+    }
     drawCircle(Color(Sprites.RING_COLOR), ringRadius, c)
     brushes[Sprites.RING]?.let {
         drawCircle(brush = it, radius = ringRadius, center = c, alpha = 0.5f, blendMode = BlendMode.Multiply)

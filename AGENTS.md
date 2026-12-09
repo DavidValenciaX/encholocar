@@ -164,6 +164,14 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   recorrido aplasta la bola contra otra cosa; los lados quedan a `SIDE_MARGIN` y el centro en
   la franja `SHAPE_TOP_V`..`SHAPE_BOTTOM_V`. Como con la goma, lo de moverse se sortea solo
   desde su estreno.
+- **Agujero móvil.** Desde `LevelManager.FIRST_MOVING_HOLE_STAGE` el agujero puede ir y venir de
+  lado a lado (`LevelSpec.holeSway`; en píxeles, `World.holeMotion`, y `World.holeTrack` es el
+  carril que se pinta debajo). La física mira si la bola entra donde está el agujero en ese frame,
+  y las chispas de la celebración salen de ahí (`world.at(clock).hole`). Su aro cuenta por todo
+  el recorrido en `hasOverlaps`, la clavija que lo vigila se coloca más lejos (lo que recorre) y
+  mientras se mueve no hay guardianes en órbita, que giran alrededor de un centro fijo. El centro
+  se queda entre `HOLE_MIN_U` y `HOLE_MAX_U` en todo el recorrido. Se sortea solo desde su
+  estreno.
 - **Los obstáculos móviles van y vienen por una línea que ya ocupan.** Un tablón horizontal se
   mueve de lado a lado y uno inclinado se desliza siguiendo su inclinación (`NSway` en `NRect` y
   `NSlope`), así que su recorrido es un tablón quieto más grande (`swept()`), y eso es lo que

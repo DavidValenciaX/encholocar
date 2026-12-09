@@ -1319,4 +1319,28 @@ class PhysicsTest {
         assertEquals(500f, ball.pos.x, 0.01f)
         assertEquals("sigue encima", 970f, ball.pos.y, 1f)
     }
+
+    // ---- Agujero móvil ----
+
+    @Test
+    fun `la bola entra en el agujero donde esta en ese momento`() {
+        // Va y viene de lado: en el frame 50 está 300 px a la derecha, y en el 200 vuelve a su sitio
+        val w = world().copy(holeMotion = sideways)
+        fun rise(x: Float, launchedAt: Int) = Physics.step(w, Ball(Offset(x, 330f), Offset(0f, -10f), launchedAt = launchedAt)).second
+
+        assertEquals(ShotResult.HOLED, rise(800f, 49))
+        assertEquals("donde estaba ya no hay agujero", ShotResult.FLYING, rise(500f, 49))
+        assertEquals(ShotResult.HOLED, rise(500f, 199))
+        assertEquals(ShotResult.FLYING, rise(800f, 199))
+    }
+
+    @Test
+    fun `un tiro simulado entra o no segun cuando se lance si el agujero se mueve`() {
+        val w = world().copy(holeMotion = sideways)
+        // Recto hacia arriba, la bola tarda unos 52 frames en llegar a la altura del agujero
+        val straightUp = Offset(0f, -40f)
+        assertEquals("llega cuando el agujero vuelve a su sitio", ShotResult.HOLED, Physics.fly(w, straightUp, launchedAt = 148).result)
+        assertTrue("llega cuando está 300 px a la derecha: no entra",
+            Physics.fly(w, straightUp, launchedAt = 0).result != ShotResult.HOLED)
+    }
 }

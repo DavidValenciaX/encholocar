@@ -396,7 +396,8 @@ private fun GameScreen(level: LevelSpec, targetStage: Int, devMode: Boolean, ass
                         praise = Stars.praise(misses, next.bounces, level.challenge)
                         progress = progress.afterWin(stage, wonStars, firstTry = misses == 0)
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        sparks = sparks + Effects.burst(world.hole, Effects.HOLE_SPARKS, world.ballRadius * 0.6f, stage)
+                        // Desde donde está el agujero en ese momento, por si se mueve
+                        sparks = sparks + Effects.burst(world.at(next.clock).hole, Effects.HOLE_SPARKS, world.ballRadius * 0.6f, stage)
                         trail = emptyList()
                         gameState = GameState.LEVEL_CLEARED
                     }

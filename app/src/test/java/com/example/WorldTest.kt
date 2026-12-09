@@ -2,6 +2,7 @@ package com.example
 
 import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
@@ -402,5 +403,29 @@ class WorldTest {
         assertEquals("la quieta no se mueve", world.shapes[2], moved.shapes[2])
         assertEquals("y la de goma sigue siendo de goma", listOf(false, true, false), moved.shapes.map { it.rubber })
         assertTrue(!moved.moves)
+    }
+
+    @Test
+    fun `un agujero movil va de lado a lado por su carril y el mundo de cada frame lo lleva consigo`() {
+        val level = LevelSpec(150, 0.5f, 0.3f, 0.06f, emptyList(), holeSway = NSway(0.1f, 200))
+        val world = World.of(level, 900f, 1600f)
+
+        fun near(want: Offset, got: Offset?) = assertEquals("$got", 0f, (want - got!!).getDistance(), 0.01f)
+        near(Offset(450f, 480f), world.hole)
+        near(Offset(90f, 0f), world.holeMotion!!.reach) // 0.1 anchos de marco son 90 px
+        assertEquals(200, world.holeMotion!!.period)
+        near(Offset(360f, 480f), world.holeTrack!!.first)
+        near(Offset(540f, 480f), world.holeTrack!!.second)
+        assertTrue(world.moves)
+
+        val moved = world.at(50)
+        near(Offset(540f, 480f), moved.hole)
+        assertEquals("el carril no se mueve", world.holeTrack, moved.holeTrack)
+        assertTrue(!moved.moves)
+
+        val still = World.of(level.copy(holeSway = null), 900f, 1600f)
+        assertNull(still.holeMotion)
+        assertNull(still.holeTrack)
+        assertTrue(!still.moves)
     }
 }

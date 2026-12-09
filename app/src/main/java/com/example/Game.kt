@@ -281,6 +281,8 @@ data class LevelSpec(
     val portal: NPortal? = null,
     val challenge: Challenge = Challenge.NONE,
     val shapes: List<NShape> = emptyList(),
+    /** Si no es null, el agujero va y viene de lado a lado alrededor de ([holeU], [holeV]); el recorrido, en anchos de marco. */
+    val holeSway: NSway? = null,
 )
 
 /** Texto del viento para el marcador, o null si no sopla. La flecha indica hacia dónde empuja. */
@@ -414,6 +416,23 @@ object LevelManager {
      */
     const val FIRST_RUBBER_SHAPE_STAGE = 126
     const val RUBBER_SHAPE_SHARE = 0.35f
+
+    /**
+     * Agujero móvil: va y viene de lado a lado, y hay que calcular cuándo lanzar. Se presenta en el
+     * [FIRST_MOVING_HOLE_STAGE] y el siguiente (el respiro de la mitad del mundo 15), con nada más
+     * moviéndose. Después se mueve en una parte [MOVING_HOLE_SHARE] de los niveles. Mientras se
+     * mueve no hay guardianes en órbita, y la clavija que lo vigila se aparta de su recorrido.
+     * Su centro se aparta de [MIN_HOLE_TRAVEL] a [MAX_HOLE_TRAVEL] a cada lado, sin salir de
+     * [HOLE_MIN_U]..[HOLE_MAX_U].
+     */
+    const val FIRST_MOVING_HOLE_STAGE = 146
+    const val MOVING_HOLE_SHARE = 0.3f
+    const val MIN_HOLE_TRAVEL = 0.05f
+    const val MAX_HOLE_TRAVEL = 0.10f
+
+    /** El centro del agujero se queda entre estas u, para que se vea también en pantallas estrechas. */
+    const val HOLE_MIN_U = 0.18f
+    const val HOLE_MAX_U = 0.82f
 
     /**
      * Figuras móviles: van y vienen como las clavijas y los rebotadores ([NSway]). Se presentan en
@@ -679,7 +698,9 @@ object LevelManager {
             for (j in i + 1 until shaped.size) if (gap(shaped[i], shaped[j]) < MIN_PASS_GAP) return true
         }
 
-        val ring = listOf(Capsule(level.holeU, level.holeV * V_TO_X, level.holeU, level.holeV * V_TO_X, level.holeR * HOLE_RING))
+        // Si el agujero se mueve, su aro cuenta por todo el recorrido
+        val holeTravel = level.holeSway?.travel ?: 0f
+        val ring = listOf(Capsule(level.holeU - holeTravel, level.holeV * V_TO_X, level.holeU + holeTravel, level.holeV * V_TO_X, level.holeR * HOLE_RING))
         val portal = level.portal?.let(::mouths).orEmpty().map { listOf(it) }
         if (portal.isNotEmpty() && gap(portal[0], portal[1]) < MIN_PASS_GAP) return true
         if (portal.any { mouth -> (flat + shaped).any { gap(mouth, it) < 0.01f } }) return true
@@ -722,8 +743,19 @@ object LevelManager {
         // Al presentar un guardián en órbita, el agujero se queda hacia el centro y no muy arriba,
         // para que la vuelta entera quepa en la pared
         val showsOrbit = introducesOrbitingPeg(stage) || introducesOrbitingBumper(stage)
-        val holeU = 0.5f + sign() * if (showsOrbit) range(0.02f, 0.10f) else range(0.10f * x, 0.20f + 0.12f * x)
+        val placedU = 0.5f + sign() * if (showsOrbit) range(0.02f, 0.10f) else range(0.10f * x, 0.20f + 0.12f * x)
         val holeV = if (showsOrbit) range(0.30f, 0.34f) else range(0.30f - 0.10f * x, 0.42f - 0.08f * x)
+        // Agujero móvil (solo se sortea desde su estreno, para no cambiar los stages anteriores):
+        // si no le cabe el recorrido, se acerca al centro lo justo
+        val holeSway = when {
+            introducesMovingHole(stage) -> true
+            stage < FIRST_MOVING_HOLE_STAGE -> false
+            else -> rnd.nextFloat() < MOVING_HOLE_SHARE
+        }.let { moving ->
+            if (!moving) null else NSway(range(MIN_HOLE_TRAVEL, MAX_HOLE_TRAVEL), rnd.nextInt(MIN_SWAY_PERIOD, MAX_SWAY_PERIOD + 1), rnd.nextFloat())
+        }
+        val holeTravel = holeSway?.travel ?: 0f
+        val holeU = if (holeSway == null) placedU else placedU.coerceIn(HOLE_MIN_U + holeTravel, HOLE_MAX_U - holeTravel)
 
         /** Por dónde pasa (u) la línea recta de la salida al agujero a la altura [v]. */
         fun lineU(v: Float) = START_U + (holeU - START_U) * (START_V - v) / (START_V - holeV)
@@ -754,7 +786,8 @@ object LevelManager {
                 stage < FIRST_MOVING_PLANK_STAGE -> false
                 introducesMovingPlank(stage) || introducesMovingSlope(stage) -> i == 0
                 // Al presentar un círculo móvil, nada más se mueve
-                introducesMovingPeg(stage) || introducesMovingBumper(stage) || showsOrbit || introducesMovingShape(stage) -> false
+                introducesMovingPeg(stage) || introducesMovingBumper(stage) || showsOrbit || introducesMovingShape(stage) ||
+                    introducesMovingHole(stage) -> false
                 // Hasta que se presentan los inclinados móviles, solo se mueven los horizontales
                 stage < FIRST_MOVING_SLOPE_STAGE -> !inclined && rnd.nextFloat() < MOVING_SHARE
                 else -> rnd.nextFloat() < MOVING_SHARE
@@ -803,7 +836,8 @@ object LevelManager {
                 NPeg(range(SIDE_MARGIN, 1f - SIDE_MARGIN), range(PEG_TOP_V, PEG_BOTTOM_V), PEG_R)
             } else {
                 val angle = range(0f, 2 * PI.toFloat())
-                val dist = holeR * HOLE_RING + PEG_R + range(0.03f, 0.10f)
+                // (si el agujero se mueve, más lejos: fuera de su recorrido)
+                val dist = holeR * HOLE_RING + PEG_R + range(0.03f, 0.10f) + holeTravel
                 NPeg(
                     (holeU + cos(angle) * dist).coerceIn(SIDE_MARGIN, 1f - SIDE_MARGIN),
                     (holeV + sin(angle) * dist * World.FRAME_ASPECT).coerceIn(0.17f, 0.62f),
@@ -845,7 +879,7 @@ object LevelManager {
         // (y al presentar la clavija móvil se quedan todas)
         val keptPegs = if (introducesMovingPeg(stage)) pegs else
             pegs.dropLast(shapeCount.coerceAtMost((pegs.size - 1).coerceAtLeast(0)))
-        val still = LevelSpec(stage, holeU, holeV, holeR, planks, slopes, keptPegs, wind, bumpers, portal)
+        val still = LevelSpec(stage, holeU, holeV, holeR, planks, slopes, keptPegs, wind, bumpers, portal, holeSway = holeSway)
         // Si lo demás ya se pisa, la candidata se va a descartar: no hace falta colocar nada
         if (hasOverlaps(still)) return still
 
@@ -865,7 +899,7 @@ object LevelManager {
         }
         // Un stage que presenta un círculo móvil no vale sin él: se descarta poniendo una clavija en el agujero
         fun discarded() = still.copy(pegs = still.pegs + NPeg(holeU, holeV, PEG_R))
-        if (stage >= FIRST_MOVING_PEG_STAGE && !introducesMovingBumper(stage) && !showsOrbit && !introducesMovingShape(stage)) {
+        if (stage >= FIRST_MOVING_PEG_STAGE && !introducesMovingBumper(stage) && !showsOrbit && !introducesMovingShape(stage) && !introducesMovingHole(stage)) {
             for (i in 1 until base.pegs.size) { // la que vigila el agujero se queda quieta
                 val wanted = if (introducesMovingPeg(stage)) i == 1 else rnd.nextFloat() < ROUND_MOVING_SHARE
                 if (!wanted) continue
@@ -876,7 +910,7 @@ object LevelManager {
                 if (sway != null) base = with(sway) else if (introducesMovingPeg(stage)) return discarded()
             }
         }
-        if (stage >= FIRST_MOVING_BUMPER_STAGE && !showsOrbit && !introducesMovingShape(stage)) {
+        if (stage >= FIRST_MOVING_BUMPER_STAGE && !showsOrbit && !introducesMovingShape(stage) && !introducesMovingHole(stage)) {
             for (i in base.bumpers.indices) {
                 val wanted = if (introducesMovingBumper(stage)) i == 0 else rnd.nextFloat() < ROUND_MOVING_SHARE
                 if (!wanted) continue
@@ -891,7 +925,7 @@ object LevelManager {
         // Guardián en órbita: la clavija que vigila el agujero, o el primer rebotador, pasa a dar
         // vueltas a su alrededor. Solo si la vuelta entera cabe en la pared, lejos de los lados y
         // sin acercarse a nada; si no, se queda como estaba
-        if (stage >= FIRST_ORBIT_PEG_STAGE && !introducesMovingShape(stage) && (showsOrbit || rnd.nextFloat() < ORBIT_SHARE)) {
+        if (stage >= FIRST_ORBIT_PEG_STAGE && !introducesMovingShape(stage) && holeSway == null && (showsOrbit || rnd.nextFloat() < ORBIT_SHARE)) {
             val bumperTurn = when {
                 introducesOrbitingBumper(stage) -> true
                 introducesOrbitingPeg(stage) || stage < FIRST_ORBIT_BUMPER_STAGE || base.bumpers.isEmpty() -> false
@@ -971,7 +1005,7 @@ object LevelManager {
                 // la figura tiene que moverse, y si no le cabe se busca otro sitio
                 val wanted = when {
                     introducesMovingShape(stage) -> true
-                    stage < FIRST_MOVING_SHAPE_STAGE || kind.concave -> false
+                    stage < FIRST_MOVING_SHAPE_STAGE || kind.concave || introducesMovingHole(stage) -> false
                     else -> rnd.nextFloat() < MOVING_SHAPE_SHARE
                 }
                 val sway = if (wanted) shapeSway(shape, shapes) else null
@@ -1007,6 +1041,9 @@ object LevelManager {
 
     /** ¿Es uno de los dos stages en los que se presenta el rebotador guardián en órbita? */
     fun introducesOrbitingBumper(stage: Int) = stage in FIRST_ORBIT_BUMPER_STAGE..FIRST_ORBIT_BUMPER_STAGE + 1
+
+    /** ¿Es uno de los dos stages en los que se presenta el agujero móvil? */
+    fun introducesMovingHole(stage: Int) = stage in FIRST_MOVING_HOLE_STAGE..FIRST_MOVING_HOLE_STAGE + 1
 
     /** ¿Es uno de los dos stages en los que se presentan las figuras móviles? */
     fun introducesMovingShape(stage: Int) = stage in FIRST_MOVING_SHAPE_STAGE..FIRST_MOVING_SHAPE_STAGE + 1
@@ -1094,17 +1131,27 @@ data class World(
     val pegMotions: List<Motion?> = emptyList(),
     val bumperMotions: List<Motion?> = emptyList(),
     val shapeMotions: List<Motion?> = emptyList(),
+    /** Vaivén del agujero, alrededor de [hole]; null si está quieto. */
+    val holeMotion: Sway? = null,
+    /**
+     * Los dos extremos del carril por el que se desliza un agujero móvil, para pintarlo. A
+     * diferencia de [holeMotion], se conserva en el mundo de cada frame ([at]).
+     */
+    val holeTrack: Pair<Offset, Offset>? = null,
 ) {
     /** ¿Tiene algún obstáculo móvil? */
     val moves: Boolean
         get() = plankSways.any { it != null } || slopeSways.any { it != null } ||
-            pegMotions.any { it != null } || bumperMotions.any { it != null } || shapeMotions.any { it != null }
+            pegMotions.any { it != null } || bumperMotions.any { it != null } || shapeMotions.any { it != null } ||
+            holeMotion != null
 
     /**
      * El mundo tal y como está en el frame [frame] del reloj del juego: cada obstáculo móvil en el
      * punto de su recorrido que le toca, ya quieto. Es lo que se pinta y lo que ve la física.
      */
     fun at(frame: Int): World = if (!moves) this else copy(
+        hole = holeMotion?.let { hole + it.offset(frame) } ?: hole,
+        holeMotion = null,
         obstacles = obstacles.mapIndexed { i, r -> plankSways.getOrNull(i)?.let { r.translate(it.offset(frame)) } ?: r },
         slopes = slopes.mapIndexed { i, s ->
             slopeSways.getOrNull(i)?.offset(frame)?.let { Slope(s.a + it, s.b + it, s.radius) } ?: s
@@ -1167,6 +1214,10 @@ data class World(
                 pegMotions = level.pegs.map { orbit(it.u, it.v, it.orbit) ?: roundSway(it.sway) },
                 bumperMotions = level.bumpers.map { orbit(it.u, it.v, it.orbit) ?: roundSway(it.sway) },
                 shapeMotions = level.shapes.map { roundSway(it.sway) },
+                holeMotion = level.holeSway?.let { Sway(Offset(it.travel * frameW, 0f), it.period, it.phase) },
+                holeTrack = level.holeSway?.let {
+                    at(level.holeU - it.travel, level.holeV) to at(level.holeU + it.travel, level.holeV)
+                },
                 slopeSways = level.slopes.map { s ->
                     s.sway?.let {
                         val (du, dv) = s.along(it.travel)
@@ -1368,7 +1419,8 @@ object Physics {
 
         if (pos.y > world.screenH) return ball.copy(pos = pos, vel = vel, frames = frames, bounces = bounces) to ShotResult.FELL
 
-        if (hypot(pos.x - world.hole.x, pos.y - world.hole.y) < world.holeRadius) {
+        val hole = world.holeMotion?.let { world.hole + it.offset(ball.launchedAt + frames) } ?: world.hole
+        if (hypot(pos.x - hole.x, pos.y - hole.y) < world.holeRadius) {
             return ball.copy(pos = pos, vel = vel, frames = frames, bounces = bounces) to ShotResult.HOLED
         }
 

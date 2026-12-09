@@ -52,7 +52,9 @@ No hace falta Android Studio: el proyecto se compila con el Gradle Wrapper inclu
   tablón corto; el rombo, el trapecio, el romboide y la cuña (una rampa) salen siempre derechos y
   las demás, giradas. Desde el 126 hay también figuras de goma, verdes, que despiden la bola como
   un rebotador: solo las que no tienen entrantes, y nunca con una cara casi plana arriba. Y desde
-  el 136, figuras que van y vienen, de lado a lado o de arriba abajo, como las clavijas.
+  el 136, figuras que van y vienen, de lado a lado o de arriba abajo, como las clavijas. Desde el
+  146, en algunos niveles el agujero se desliza de lado a lado por un carril: hay que calcular
+  cuándo lanzar.
 
 ### Modo dev: niveles sin generar imágenes
 

@@ -438,4 +438,33 @@ class LevelDrawingTest {
         val away = renderAt(50)
         assertTrue("se ha ido a la derecha", isPlainWood(away.at(center + reach)) && isWall(away.at(center)))
     }
+
+    @Test
+    fun `un agujero movil se pinta donde esta, sobre su carril`() {
+        val level = LevelSpec(150, 0.45f, 0.30f, 0.06f, emptyList(), holeSway = NSway(travel = 0.25f, period = 200))
+        val moving = World.of(level, 540f, 960f)
+        fun renderAt(world: World): Bitmap {
+            val image = ImageBitmap(540, 960)
+            CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(image), Size(540f, 960f)) {
+                drawRect(wall)
+                drawLevel(world, levelBrushes(AiBackground.Textures.NONE, world.frame.width))
+            }
+            return image.asAndroidBitmap()
+        }
+        val hole = moving.hole
+        val reach = moving.holeMotion!!.reach
+        val ring = moving.holeRadius * LevelManager.HOLE_RING
+
+        val atRest = renderAt(moving.at(0))
+        assertTrue("la boca, en su sitio", luma(atRest.at(hole)) < 40f)
+        val away = renderAt(moving.at(50))
+        assertTrue("la boca se ha ido a la derecha", luma(away.at(hole + reach)) < 40f)
+        assertTrue("donde estaba queda el carril, oscuro y sin boca", !isWall(away.at(hole)) && luma(away.at(hole)) > luma(atRest.at(hole)))
+        // Más allá del extremo del carril, la pared
+        assertTrue(isWall(away.at(hole + reach + Offset(ring + 20f, 0f))))
+
+        // Un agujero quieto no tiene carril
+        val still = renderAt(World.of(level.copy(holeSway = null), 540f, 960f))
+        assertTrue(isWall(still.at(hole + Offset(ring + 20f, 0f))))
+    }
 }

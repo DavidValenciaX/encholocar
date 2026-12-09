@@ -466,6 +466,8 @@ class LevelManagerTest {
         assertEquals(PINNED_S121_SHAPES, LevelManager.levelFor(121).shapes.toString())
         assertEquals(PINNED_S126_SHAPES, LevelManager.levelFor(126).shapes.toString())
         assertEquals(PINNED_S136_SHAPES, LevelManager.levelFor(136).shapes.toString())
+        val s146 = LevelManager.levelFor(146)
+        assertEquals(PINNED_S146_HOLE, "${s146.holeU} ${s146.holeV} ${s146.holeSway}")
     }
 
     @Test
@@ -523,7 +525,7 @@ class LevelManagerTest {
             "NRect(u=0.48307502, v=0.5283932, w=0.316925, h=0.022, sway=null), " +
             "NRect(u=0.3233831, v=0.6161307, w=0.3203819, h=0.022, sway=null)], slopes=[], " +
             "pegs=[NPeg(u=0.51948774, v=0.17, r=0.022, sway=null, orbit=null)], wind=0.3458319, " +
-            "bumpers=[], portal=null, challenge=Challenge(atMost=false, bounces=2), shapes=[])"
+            "bumpers=[], portal=null, challenge=Challenge(atMost=false, bounces=2), shapes=[], holeSway=null)"
         const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.49877784, v=0.28161833, r=0.081560306, angle=52.344147, rubber=false, sway=null)]"
         const val PINNED_S23_SWAY = "NSway(travel=0.107465, period=237, phase=0.8785269, vertical=false)"
         const val PINNED_S33_PEG = "NPeg(u=0.28889358, v=0.37704337, r=0.022, " +
@@ -539,6 +541,7 @@ class LevelManagerTest {
         const val PINNED_S126_SHAPES = "[NShape(kind=RHOMBUS, u=0.52946997, v=0.24216719, r=0.10282332, angle=0.0, rubber=true, sway=null)]"
         const val PINNED_S136_SHAPES = "[NShape(kind=WEDGE, u=0.6487594, v=0.33101287, r=0.09021947, angle=0.0, rubber=false, " +
             "sway=NSway(travel=0.071224876, period=189, phase=0.36182034, vertical=true))]"
+        const val PINNED_S146_HOLE = "0.27694744 0.34616488 NSway(travel=0.09694743, period=284, phase=0.4694519, vertical=false)"
     }
 
     @Test
@@ -1101,6 +1104,69 @@ class LevelManagerTest {
         val over = NPeg(0.50f, top - (0.022f + 0.03f) * World.FRAME_ASPECT, 0.022f)
         for (end in listOf(0.35f, 0.65f)) assertTrue("en el extremo $end no la roza", !LevelManager.hasOverlaps(with(hexagon.copy(u = end), over)))
         assertTrue("a medio camino, sí", LevelManager.hasOverlaps(with(wide, over)))
+    }
+
+    // ---- Agujero móvil ----
+
+    private fun orbits(level: LevelSpec) = level.pegs.any { it.orbit != null } || level.bumpers.any { it.orbit != null }
+
+    @Test
+    fun `el agujero movil se estrena en el 146 y el 147, con nada mas moviendose, y antes no se mueve`() {
+        assertEquals(146, LevelManager.FIRST_MOVING_HOLE_STAGE)
+        assertEquals("en el respiro de la mitad del mundo", Difficulty.RHYTHM.max(),
+            Difficulty.RHYTHM[Difficulty.placeInWorld(LevelManager.FIRST_MOVING_HOLE_STAGE) - 1])
+        assertEquals(listOf(146, 147), (1..300).filter { LevelManager.introducesMovingHole(it) })
+        assertTrue("sin chocar con otros estrenos", (1..300).none {
+            LevelManager.introducesMovingHole(it) && (LevelManager.introducesShape(it) ||
+                LevelManager.introducesRubberShape(it) || LevelManager.introducesMovingShape(it))
+        })
+
+        for (stage in 1..LevelManager.FIRST_MOVING_HOLE_STAGE + 1) {
+            val level = LevelManager.levelFor(stage)
+            if (stage < LevelManager.FIRST_MOVING_HOLE_STAGE) assertNull("stage $stage: el agujero aún no se mueve", level.holeSway)
+            if (LevelManager.introducesMovingHole(stage)) {
+                assertNotNull("stage $stage: el agujero se mueve", level.holeSway)
+                assertEquals("stage $stage: nada más se mueve", 0, movers(level))
+                assertTrue("stage $stage: ni las figuras", level.shapes.none { it.sway != null })
+                assertTrue("stage $stage: sin solapes", !LevelManager.hasOverlaps(level))
+                assertTrue("stage $stage: algún tiro entra", Difficulty.measure(level).wins > 0)
+            }
+        }
+    }
+
+    /** Stages en los que el agujero ya puede moverse, presentación incluida. */
+    private val movingHoleStages = LevelManager.FIRST_MOVING_HOLE_STAGE..LevelManager.FIRST_MOVING_HOLE_STAGE + 70
+
+    @Test
+    fun `el agujero movil va de lado a lado sin salirse de la vista y sin guardianes en orbita`() {
+        val levels = movingHoleStages.map { LevelManager.levelFor(it) }
+        val moving = levels.filter { it.holeSway != null }
+        assertTrue("se mueve en varios: ${moving.size}", moving.size >= 6)
+        assertTrue("pero no en todos", moving.size < levels.size / 2)
+        assertTrue("y en los demás sigue habiendo órbitas", levels.any { it.holeSway == null && orbits(it) })
+        for (level in moving) {
+            val sway = level.holeSway!!
+            val what = "stage ${level.stage}: $sway"
+            assertTrue("$what: de lado a lado", !sway.vertical)
+            assertTrue(what, sway.travel in LevelManager.MIN_HOLE_TRAVEL..LevelManager.MAX_HOLE_TRAVEL)
+            assertTrue(what, sway.period in LevelManager.MIN_SWAY_PERIOD..LevelManager.MAX_SWAY_PERIOD)
+            assertTrue("$what: a la vista en u=${level.holeU}", level.holeU - sway.travel >= LevelManager.HOLE_MIN_U - 1e-5f &&
+                level.holeU + sway.travel <= LevelManager.HOLE_MAX_U + 1e-5f)
+            assertTrue("$what: sin guardianes en órbita", !orbits(level))
+            assertTrue("$what: sin solapes", !LevelManager.hasOverlaps(level))
+        }
+    }
+
+    @Test
+    fun `el aro del agujero movil cuenta por todo su recorrido al buscar elementos encimados`() {
+        // Agujero en (0.5, 0.3), radio 0.07: su aro pintado llega a 0.105 del centro
+        val beside = NPeg(0.5f + 0.105f + 0.022f + 0.02f, 0.30f, 0.022f)
+        val above = NPeg(0.5f, 0.30f - (0.105f + 0.022f + 0.02f) * World.FRAME_ASPECT, 0.022f)
+        val still = level(pegs = listOf(beside, above))
+        assertTrue("quieto no roza ninguna", !LevelManager.hasOverlaps(still))
+        val moving = still.copy(holeSway = NSway(0.05f, 240))
+        assertTrue("moviéndose de lado pisa la de al lado", LevelManager.hasOverlaps(moving))
+        assertTrue("y la de encima no estorba", !LevelManager.hasOverlaps(moving.copy(pegs = listOf(above))))
     }
 
     // ---- Obstáculos móviles ----

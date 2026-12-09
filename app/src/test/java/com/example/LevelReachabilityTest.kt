@@ -15,8 +15,9 @@ import kotlin.math.sin
 class LevelReachabilityTest {
 
     // 130 stages recorren toda la curva de dificultad (desde el 40 ya es casi plana) y los estrenos
-    // de todas las figuras (el último, en el 121) , de las de goma (126) y de las móviles (136), sin alargar el test mucho más de un minuto
-    private val stages = 1..140
+    // de todas las figuras (el último, en el 121), de las de goma (126), de las móviles (136) y del
+    // agujero móvil (146), sin alargar el test mucho más de un minuto
+    private val stages = 1..150
 
     // Pantallas de distintas proporciones: móviles altos (recortan lados) y tablets (recortan arriba/abajo)
     private val screens = listOf(
