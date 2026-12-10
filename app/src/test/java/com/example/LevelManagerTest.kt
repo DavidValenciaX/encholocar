@@ -399,6 +399,42 @@ class LevelManagerTest {
     }
 
     @Test
+    fun `calcular un stage no bloquea a quien pide otro mientras tanto`() {
+        // Dos stages que ningún otro test pide y que caen en la misma casilla del mapa de la caché
+        // (se diferencian en un múltiplo de su tamaño). Con computeIfAbsent, el segundo esperaba
+        // a que acabara el primero, sin poder abandonarlo
+        val slow = 5001
+        val other = slow + 4096
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val first = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val calculating = first.submit<Throwable?> {
+                runCatching {
+                    LevelManager.levelFor(slow) { entered.countDown(); release.await(); false }
+                }.exceptionOrNull()
+            }
+            assertTrue(entered.await(10, java.util.concurrent.TimeUnit.SECONDS))
+
+            // Este se abandona en cuanto empieza: debe enterarse ya, no cuando acabe el primero
+            val second = java.util.concurrent.CompletableFuture.supplyAsync {
+                runCatching { LevelManager.levelFor(other) { false } }.exceptionOrNull()
+            }
+            val error = runCatching { second.get(10, java.util.concurrent.TimeUnit.SECONDS) }
+            release.countDown()
+
+            assertTrue("el otro stage se quedó esperando: ${error.exceptionOrNull()}", error.isSuccess)
+            assertTrue(error.getOrNull() is java.util.concurrent.CancellationException)
+            assertTrue(calculating.get(10, java.util.concurrent.TimeUnit.SECONDS) is java.util.concurrent.CancellationException)
+            assertNull(LevelManager.cached(slow))
+            assertNull(LevelManager.cached(other))
+        } finally {
+            release.countDown()
+            first.shutdownNow()
+        }
+    }
+
+    @Test
     fun `la busqueda no mide mas candidatas de la cuenta`() {
         var measured = 0
         // Siempre "demasiado fácil": ninguna entra en la tolerancia y la búsqueda agota su presupuesto

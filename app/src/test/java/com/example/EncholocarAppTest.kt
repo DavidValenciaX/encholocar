@@ -6,8 +6,13 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.content.ComponentName
+import android.content.pm.ActivityInfo
 import android.os.Handler
 import android.os.Looper
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.compose.runtime.snapshots.ObserverHandle
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.LaunchedEffect
@@ -488,6 +493,68 @@ class EncholocarAppTest {
         rule.waitForDescription("Intentos: 3")
         rule.onNodeWithText(Hud.GAME_OVER_TITLE).assertDoesNotExist()
         rule.onNodeWithText("Nivel 1").assertIsDisplayed()
+    }
+
+    /**
+     * Abre la app en una caja que el test puede encoger con [small] (multiventana, un plegable),
+     * pegada arriba a la izquierda para que los toques valgan igual. Devuelve el mundo grande.
+     */
+    private fun launchResizable(small: androidx.compose.runtime.MutableState<Boolean>): World {
+        rule.setContent {
+            MyApplicationTheme {
+                Box(if (small.value) Modifier.fillMaxSize(0.8f) else Modifier.fillMaxSize()) { EncholocarApp() }
+            }
+        }
+        rule.waitForText("Nivel 1")
+        return rule.worldFor(1)
+    }
+
+    @Test
+    fun `si cambia el tamano de la pantalla no se recuperan los intentos gastados`() {
+        val small = mutableStateOf(false)
+        val world = launchResizable(small)
+        rule.weakShot(world)
+        rule.waitForDescription("Intentos: 2")
+
+        small.value = true
+        rule.waitForIdle()
+
+        rule.onNodeWithContentDescription("Intentos: 2").assertIsDisplayed()
+        // Y se sigue jugando en el tamaño nuevo, con la bola en su salida
+        val smaller = World.of(LevelManager.levelFor(1), world.screenW * 0.8f, world.screenH * 0.8f)
+        rule.weakShot(smaller)
+        rule.waitForDescription("Intentos: 1")
+    }
+
+    @Test
+    fun `si cambia el tamano de la pantalla tras un game over sigue el game over`() {
+        val small = mutableStateOf(false)
+        val world = launchResizable(small)
+        repeat(2) { rule.weakShot(world); rule.waitForDescription("Intentos: ${2 - it}") }
+        rule.weakShot(world)
+        rule.waitForText(Hud.GAME_OVER_TITLE)
+
+        small.value = true
+        rule.waitForIdle()
+
+        rule.onNodeWithText(Hud.GAME_OVER_TITLE).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Intentos: 0").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w914dp-h411dp-land-xxhdpi")
+    fun `en horizontal la bola se ve, se agarra y se lanza`() {
+        launch()
+        val world = rule.worldFor(1)
+        assertTrue("la salida debe verse: ${world.start}", world.start.y + world.ballRadius < world.screenH)
+
+        // Un tiro a media fuerza hacia arriba, que no llega al agujero y cae. En una pantalla tan
+        // baja el de weakShot se arrastra tan poco que no siempre se reconoce como arrastre
+        val vel = Offset(0f, -world.maxLaunchSpeed * 0.5f)
+        assertEquals(ShotResult.FELL, Physics.simulate(world, vel))
+        rule.shoot(world, vel)
+
+        rule.waitForDescription("Intentos: 2")
     }
 
     @Test
@@ -1132,6 +1199,52 @@ class MainActivityTest {
 
         assertFalse("nunca en release", devModeFor(debug = false, flag = "true", extra = null))
         assertFalse(devModeFor(debug = false, flag = "true", extra = true))
+    }
+
+    @Test
+    fun `el juego va siempre en vertical`() {
+        val info = context.packageManager.getActivityInfo(ComponentName(context, MainActivity::class.java), 0)
+        assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, info.screenOrientation)
+    }
+
+    @Test
+    fun `si Android recrea la actividad se sigue en el mismo nivel, con las estrellas y los intentos`() {
+        val intent = Intent(context, MainActivity::class.java).putExtra("dev", false)
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            rule.waitForText("Nivel 1")
+            val world = rule.worldFor(1)
+            rule.shoot(world, robustWinningShot(world))
+            rule.waitForText(Hud.WIN_TITLE)
+            rule.onNodeWithText(Hud.NEXT_LEVEL).performClick()
+            rule.waitForText("Nivel 2")
+            val stars = "★ " + (1..Stars.MAX).single { rule.onAllNodesWithText("★ $it").fetchSemanticsNodes().isNotEmpty() }
+            rule.weakShot(rule.worldFor(2))
+            rule.waitForDescription("Intentos: 2")
+
+            scenario.recreate() // como al cambiar de tema o de idioma, o al volver tras cerrarla el sistema
+
+            rule.waitForText("Nivel 2")
+            rule.onNodeWithText(stars).assertIsDisplayed()
+            rule.onNodeWithContentDescription("Intentos: 2").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `si Android recrea la actividad tras ganar se sigue viendo la victoria`() {
+        val intent = Intent(context, MainActivity::class.java).putExtra("dev", false)
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            rule.waitForText("Nivel 1")
+            val world = rule.worldFor(1)
+            rule.shoot(world, robustWinningShot(world))
+            rule.waitForText(Hud.WIN_TITLE)
+
+            scenario.recreate()
+
+            rule.waitForText(Hud.WIN_TITLE)
+            rule.onNodeWithContentDescription("A la primera: conseguida").assertIsDisplayed()
+            rule.onNodeWithText(Hud.NEXT_LEVEL).performClick()
+            rule.waitForText("Nivel 2")
+        }
     }
 
     @Test

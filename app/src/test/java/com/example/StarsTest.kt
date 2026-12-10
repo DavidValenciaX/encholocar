@@ -92,4 +92,22 @@ class StarsTest {
         assertEquals("pero las estrellas se conservan", progress.total, lost.total)
         assertEquals(1, lost.afterWin(4, 2, firstTry = true).streak)
     }
+
+    @Test
+    fun `la partida se guarda como numeros y se recupera igual`() {
+        val progress = Progress().afterWin(1, 3, firstTry = true).afterWin(2, 2, firstTry = true).afterWin(7, 1, firstTry = false)
+
+        val restored = Progress.fromArray(progress.toArray())
+
+        assertEquals(progress, restored)
+        assertEquals(6, restored.total)
+        assertEquals(Progress(), Progress.fromArray(Progress().toArray()))
+    }
+
+    @Test
+    fun `una partida guardada que no se entiende empieza de cero en vez de romper`() {
+        assertEquals(Progress(), Progress.fromArray(null))
+        assertEquals(Progress(), Progress.fromArray(intArrayOf()))
+        assertEquals("un stage sin su marca", Progress(), Progress.fromArray(intArrayOf(2, 5)))
+    }
 }

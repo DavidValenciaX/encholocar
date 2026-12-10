@@ -358,6 +358,17 @@ class DifficultyTest {
     }
 
     @Test
+    fun `el resumen cuenta tambien las figuras que se mueven o giran y el agujero movil`() {
+        val sway = NSway(0.08f, 240)
+        val shape = NShape(ShapeKind.entries.first(), 0.5f, 0.55f, LevelManager.MIN_SHAPE_R, 0f)
+        val shapes = level().copy(shapes = listOf(shape.copy(sway = sway), shape.copy(u = 0.3f, spin = NSpin(240)), shape.copy(u = 0.7f)))
+        assertEquals("3 figuras · 2 móviles", Difficulty.summary(shapes).lines()[1])
+
+        val hole = level().copy(obstacles = listOf(NRect(0.5f, 0.62f, 0.2f, 0.022f)), holeSway = sway)
+        assertEquals("1 tablón · 1 móvil", Difficulty.summary(hole).lines()[1])
+    }
+
+    @Test
     fun `una clavija en orbita alrededor del agujero lo hace mas dificil`() {
         val open = Difficulty.measure(level())
         val guarded = Difficulty.measure(level().copy(pegs = listOf(NPeg(0.66f, 0.35f, 0.022f, orbit = NOrbit(0.5f, 0.35f, 300)))))

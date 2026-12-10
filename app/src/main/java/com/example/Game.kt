@@ -565,9 +565,14 @@ object LevelManager {
      *
      * [keepGoing] permite abandonar el cálculo a medias (ver [LevelLoader]): se consulta antes de
      * cada candidata y, si devuelve false, se lanza [CancellationException] sin guardar nada.
+     *
+     * Se calcula fuera del mapa y después se guarda: `computeIfAbsent` bloquearía durante segundos
+     * a quien pidiera otro stage que cayera en la misma casilla del mapa, sin que pudiera
+     * abandonarlo. Si dos piden el mismo stage a la vez (no pasa con [LevelLoader]), el resultado
+     * es el mismo, porque el cálculo es determinista, y se queda el primero que llega.
      */
     fun levelFor(stage: Int, keepGoing: () -> Boolean = { true }): LevelSpec =
-        cache[stage] ?: cache.computeIfAbsent(stage) { build(it, keepGoing = keepGoing) }
+        cache[stage] ?: build(stage, keepGoing = keepGoing).let { cache.putIfAbsent(stage, it) ?: it }
 
     /**
      * El nivel del stage si ya está calculado, o null. No calcula nada, así que se puede llamar
@@ -1171,8 +1176,12 @@ sealed interface Motion {
 data class Portal(val a: Offset, val b: Offset, val radius: Float)
 
 /**
- * Nivel colocado en una pantalla concreta, en píxeles. El marco 9:16 cubre la pantalla
- * recortando lo que sobre (center crop), igual que se dibuja la imagen de fondo.
+ * Nivel colocado en una pantalla concreta, en píxeles. En una pantalla más alta que 9:16 el marco
+ * ocupa todo el alto y recorta los lados; en una más ancha (una tablet, o el móvil en horizontal)
+ * ocupa todo el alto y deja franjas a los lados: recortar arriba y abajo dejaría la salida de la
+ * bola fuera de la pantalla. La imagen de fondo se dibuja igual.
+ *
+ * Las paredes son los bordes de lo que se ve del marco ([leftWall], [rightWall]).
  */
 data class World(
     val screenW: Float,
@@ -1213,6 +1222,10 @@ data class World(
      */
     val holeTrack: Pair<Offset, Offset>? = null,
 ) {
+    /** Paredes laterales: los bordes del marco, o los de la pantalla si el marco se sale de ella. */
+    val leftWall: Float get() = maxOf(0f, frame.left)
+    val rightWall: Float get() = minOf(screenW, frame.right)
+
     /** ¿Tiene algún obstáculo móvil? */
     val moves: Boolean
         get() = plankSways.any { it != null } || slopeSways.any { it != null } ||
@@ -1257,13 +1270,10 @@ data class World(
         const val FRAME_ASPECT = 9f / 16f
 
         fun of(level: LevelSpec, screenW: Float, screenH: Float): World {
-            val frameW: Float
-            val frameH: Float
-            if (screenW / screenH > FRAME_ASPECT) {
-                frameW = screenW; frameH = screenW / FRAME_ASPECT
-            } else {
-                frameH = screenH; frameW = screenH * FRAME_ASPECT
-            }
+            // Siempre todo el alto: en una pantalla más estrecha sobran los lados del marco y en
+            // una más ancha sobra pantalla a los lados
+            val frameH = screenH
+            val frameW = screenH * FRAME_ASPECT
             val frame = Rect(Offset((screenW - frameW) / 2, (screenH - frameH) / 2),
                 Size(frameW, frameH))
             fun at(u: Float, v: Float) = Offset(frame.left + u * frameW, frame.top + v * frameH)
@@ -1324,7 +1334,8 @@ enum class ShotResult { FLYING, HOLED, FELL }
 /**
  * [frames] cuenta los frames que lleva el tiro en el aire y [stillFrames] los que lleva seguidos
  * la bola prácticamente parada. [bounces] son los choques con paredes y obstáculos (una bola que
- * rueda o se queda posada sobre uno cuenta un solo choque: [touching] dice que sigue en contacto),
+ * rueda o se queda posada sobre uno cuenta un solo choque: [touching] dice que sigue en contacto
+ * con un obstáculo y [onWall], con una pared),
  * [portalTrips] las veces que ha cruzado el portal e [inPortal] que sigue dentro de uno de sus aros.
  * [launchedAt] es el frame del reloj del juego en el que salió el tiro: de él depende dónde estaba
  * cada obstáculo móvil.
@@ -1339,6 +1350,7 @@ data class Ball(
     val inPortal: Boolean = false,
     val touching: Boolean = false,
     val launchedAt: Int = 0,
+    val onWall: Boolean = false,
 ) {
     /** Frame del reloj del juego en el que está la bola. */
     val clock: Int get() = launchedAt + frames
@@ -1499,13 +1511,16 @@ object Physics {
         var trips = ball.portalTrips
         var inPortal = ball.inPortal
 
-        // Paredes laterales
-        if (pos.x - r < 0) {
-            pos = pos.copy(x = r); vel = vel.copy(x = -vel.x * 0.7f); hits++
-        } else if (pos.x + r > world.screenW) {
-            pos = pos.copy(x = world.screenW - r); vel = vel.copy(x = -vel.x * 0.7f); hits++
+        // Paredes laterales. La bola sale siempre hacia dentro: si un obstáculo la dejó fuera y ya
+        // vuelve, no se la manda otra vez contra la pared
+        if (pos.x - r < world.leftWall) {
+            pos = pos.copy(x = world.leftWall + r); vel = vel.copy(x = abs(vel.x) * 0.7f); hits++
+        } else if (pos.x + r > world.rightWall) {
+            pos = pos.copy(x = world.rightWall - r); vel = vel.copy(x = -abs(vel.x) * 0.7f); hits++
         }
-        if (hits > 0 && !ball.touching) bounces++
+        // La pared y los obstáculos llevan cada uno su contacto: tocar uno justo después de
+        // haber tocado el otro es un rebote nuevo
+        if (hits > 0 && !ball.onWall) bounces++
 
         if (pos.y > world.screenH) return ball.copy(pos = pos, vel = vel, frames = frames, bounces = bounces) to ShotResult.FELL
 
@@ -1620,7 +1635,10 @@ object Physics {
 
         val still = if (vel.getDistance() < REST_SPEED * world.gravity) ball.stillFrames + 1 else 0
         val over = frames >= MAX_SHOT_FRAMES || still >= REST_FRAMES
-        return Ball(pos, vel, frames, still, bounces, trips, inPortal, touching = hits > 0 || bumped, ball.launchedAt) to if (over) ShotResult.FELL else ShotResult.FLYING
+        return Ball(
+            pos, vel, frames, still, bounces, trips, inPortal,
+            touching = hits > wallHits || bumped, launchedAt = ball.launchedAt, onWall = wallHits > 0,
+        ) to if (over) ShotResult.FELL else ShotResult.FLYING
     }
 
     /**

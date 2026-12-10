@@ -40,27 +40,65 @@ class WorldTest {
     }
 
     @Test
-    fun `en una pantalla mas ancha el marco ocupa el ancho y recorta arriba y abajo`() {
+    fun `en una pantalla mas ancha el marco ocupa el alto y deja franjas a los lados`() {
         val world = World.of(level, 1536f, 2048f) // 4:3
 
-        assertEquals(1536f, world.frame.width, 0.01f)
-        assertEquals(1536f * 16 / 9, world.frame.height, 0.01f)
-        assertEquals(0f, world.frame.left, 0.01f)
-        assertEquals((2048f - 1536f * 16 / 9) / 2, world.frame.top, 0.01f)
-        assertTrue(world.frame.top < 0f)
+        assertEquals(2048f, world.frame.height, 0.01f)
+        assertEquals(2048f * 9 / 16, world.frame.width, 0.01f)
+        assertEquals((1536f - 2048f * 9 / 16) / 2, world.frame.left, 0.01f)
+        assertEquals(0f, world.frame.top, 0.01f)
+        assertTrue(world.frame.left > 0f)
     }
 
     @Test
-    fun `el marco siempre es 9 a 16 y cubre toda la pantalla`() {
+    fun `el marco siempre es 9 a 16, ocupa todo el alto y va centrado`() {
         for ((w, h) in listOf(1080f to 2400f, 720f to 1600f, 1440f to 3120f, 1080f to 1920f, 1200f to 1920f, 1536f to 2048f, 2000f to 1000f)) {
             val frame = World.of(level, w, h).frame
             assertEquals("${w}x$h", World.FRAME_ASPECT, frame.width / frame.height, 0.0001f)
-            assertTrue("${w}x$h: no cubre", frame.left <= 0.01f && frame.top <= 0.01f &&
-                frame.right >= w - 0.01f && frame.bottom >= h - 0.01f)
-            // Centrado: sobra lo mismo por cada lado
+            assertEquals("${w}x$h", 0f, frame.top, 0.01f)
+            assertEquals("${w}x$h", h, frame.bottom, 0.01f)
+            // Centrado: sobra (o falta) lo mismo por cada lado
             assertEquals(-frame.left, frame.right - w, 0.01f)
-            assertEquals(-frame.top, frame.bottom - h, 0.01f)
         }
+    }
+
+    @Test
+    fun `en horizontal la salida y el agujero se ven y las paredes son los bordes del marco`() {
+        // Antes el marco ocupaba el ancho y recortaba arriba y abajo: la bola salía por debajo
+        // de la pantalla, no se podía agarrar y caía nada más lanzarla
+        for ((w, h) in listOf(1920f to 1080f, 2400f to 1080f, 2048f to 1536f)) {
+            val world = World.of(LevelManager.levelFor(1), w, h)
+            assertTrue("${w}x$h: salida en ${world.start}", world.start.y + world.ballRadius < h)
+            assertTrue("${w}x$h: agujero en ${world.hole}", world.hole.y - world.holeRadius > 0f)
+            assertEquals(world.frame.left, world.leftWall, 0.01f)
+            assertEquals(world.frame.right, world.rightWall, 0.01f)
+            assertTrue("${w}x$h: debe haber franjas", world.leftWall > 0f && world.rightWall < w)
+        }
+    }
+
+    @Test
+    fun `en horizontal el nivel se juega igual que en un movil 9 a 16`() {
+        // Con franjas a los lados, el marco y sus paredes son los de una pantalla 9:16: los mismos
+        // tiros entran, así que la dificultad medida vale también ahí. Desplazado, el redondeo de
+        // los Float cambia un poco y algún tiro que roza puede salir distinto: se admite el 2 %
+        val spec = LevelManager.levelFor(4)
+        val phone = World.of(spec, 1080f, 1920f)
+        val landscape = World.of(spec, 3000f, 1920f)
+        assertEquals(phone.frame.width, landscape.frame.width, 0.01f)
+        var holed = 0
+        var shots = 0
+        var different = 0
+        for (angle in 20..160 step 2) for (power in 8..20) {
+            val rad = angle * PI / 180
+            val frac = power / 20f
+            val vel = Offset((cos(rad) * phone.maxLaunchSpeed * frac).toFloat(), (-sin(rad) * phone.maxLaunchSpeed * frac).toFloat())
+            val a = Physics.simulate(phone, vel)
+            if (a != Physics.simulate(landscape, vel)) different++
+            if (a == ShotResult.HOLED) holed++
+            shots++
+        }
+        assertTrue("la comparación debe incluir tiros que entran", holed > 0)
+        assertTrue("$different de $shots tiros acaban distinto", different <= shots / 50)
     }
 
     @Test

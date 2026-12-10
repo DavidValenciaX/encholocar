@@ -20,6 +20,7 @@ import okhttp3.mockwebserver.RecordedRequest
 import okio.Buffer
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -33,7 +34,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowLog
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
@@ -773,5 +776,116 @@ class AiBackgroundFallbackTest {
         assertFalse(textures(1).complete)
 
         assertTrue(files("textures_").isEmpty())
+    }
+
+    // ---- Administración: regenerar mientras el juego ya está generando ----
+
+    /** Gemini se queda esperando hasta [release]; [arrived] avisa de que ya le llegó la petición. */
+    private fun holdGemini(arrived: CountDownLatch, release: CountDownLatch, png: () -> ByteArray = { image() }) {
+        AiBackground.config = AiBackground.config.copy(bflKey = "")
+        gemini = { arrived.countDown(); release.await(10, TimeUnit.SECONDS); geminiImage(png()) }
+    }
+
+    @Test
+    fun `regenerar un fondo que el juego ya esta generando espera esa misma peticion`() {
+        val arrived = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        holdGemini(arrived, release)
+        val joinedBefore = AiBackground.joined.get()
+
+        runBlocking {
+            val game = async(Dispatchers.IO) { AiBackground.background(context, level) }
+            assertTrue(arrived.await(10, TimeUnit.SECONDS))
+            val admin = async(Dispatchers.IO) { AiBackground.generate(context, level) }
+            withTimeout(10_000) { while (AiBackground.joined.get() == joinedBefore) delay(1) }
+            release.countDown()
+            assertSame(game.await(), admin.await())
+        }
+
+        assertEquals("no se paga dos veces", 1, count("/gemini"))
+    }
+
+    @Test
+    fun `regenerar una textura que el juego ya esta generando espera esa misma peticion`() {
+        val arrived = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        holdGemini(arrived, release) { image(Color.YELLOW, 64, 64) }
+        val joinedBefore = AiBackground.joined.get()
+
+        runBlocking {
+            // El juego pide madera, goma y metal, una tras otra: la primera es la madera
+            val game = async(Dispatchers.IO) { AiBackground.generateTextures(context, 1) }
+            assertTrue(arrived.await(10, TimeUnit.SECONDS))
+            val admin = async(Dispatchers.IO) { AiBackground.regenerateTexture(context, Material.WOOD, 1) }
+            withTimeout(10_000) { while (AiBackground.joined.get() == joinedBefore) delay(1) }
+            release.countDown()
+            assertSame(game.await()[Material.WOOD], admin.await())
+        }
+
+        assertEquals("una petición por material, ninguna repetida", Material.entries.size, count("/gemini"))
+    }
+
+    // ---- Caché: nunca una imagen a medias ----
+
+    @Test
+    fun `guardar una imagen sustituye a la anterior sin dejar temporales`() {
+        val dir = File(context.filesDir, "atomic_test").apply { deleteRecursively() }
+        val file = File(dir, "stage_1.img")
+
+        AiBackground.saveAtomically(file, byteArrayOf(1, 2, 3))
+        AiBackground.saveAtomically(file, byteArrayOf(4, 5))
+
+        assertArrayEquals(byteArrayOf(4, 5), file.readBytes())
+        assertEquals(listOf("stage_1.img"), dir.list()!!.toList())
+    }
+
+    @Test
+    fun `si guardar una imagen falla a medias se conserva la anterior entera`() {
+        val dir = File(context.filesDir, "atomic_test").apply { deleteRecursively() }
+        val file = File(dir, "stage_1.img")
+        AiBackground.saveAtomically(file, byteArrayOf(1, 2, 3))
+
+        // Escribe la mitad y se corta, como si la app se cerrara a mitad de escritura
+        val failure = runCatching {
+            AiBackground.saveAtomically(file, ByteArray(1000) { 9 }) { target, bytes ->
+                target.writeBytes(bytes.copyOf(bytes.size / 2))
+                throw java.io.IOException("se cortó")
+            }
+        }.exceptionOrNull()
+
+        assertEquals("se cortó", failure?.message)
+        assertArrayEquals("la anterior sigue entera", byteArrayOf(1, 2, 3), file.readBytes())
+        assertEquals("sin restos del intento", listOf("stage_1.img"), dir.list()!!.toList())
+    }
+
+    @Test
+    fun `una imagen ya leida de la cache se puede regenerar encima`() {
+        // Leerla no debe dejar el archivo abierto: en Windows no se podría sustituir
+        sample = { MockResponse().setBody(Buffer().write(image(Color.YELLOW, 64, 64))) }
+        textures(1)
+        assertEquals(64, cachedTextures(1)[Material.RUBBER]!!.width)
+        sample = { MockResponse().setBody(Buffer().write(image(Color.GREEN, 32, 32))) }
+
+        assertEquals(32, runBlocking { AiBackground.regenerateTexture(context, Material.RUBBER, 1) }.width)
+        assertEquals(32, cachedTextures(1)[Material.RUBBER]!!.width)
+
+        generate()
+        assertNotNull(cached())
+        assertNotNull(generate())
+    }
+
+    @Test
+    fun `un fondo guardado que no se puede leer se trata como si no estuviera, sin decir que se cargo`() {
+        AiBackground.config = AiBackground.config.copy(bflKey = "")
+        generate()
+        val saved = context.filesDir.walkTopDown().single { it.isFile && it.parentFile!!.name.startsWith("backgrounds_") }
+        saved.writeBytes("no es una imagen".toByteArray())
+        ShadowLog.clear()
+
+        assertNull(cached())
+
+        val logs = ShadowLog.getLogsForTag("Encholocar").map { it.msg }
+        assertFalse("no debe decir que se cargó: $logs", logs.any { "cargado de caché" in it })
+        assertTrue("avisa de que no se puede leer: $logs", logs.any { "no se puede leer" in it })
     }
 }

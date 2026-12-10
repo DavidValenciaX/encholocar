@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.os.Build
 import android.util.Base64
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
@@ -27,6 +28,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -141,12 +144,51 @@ object AiBackground {
     private fun textureFile(context: Context, material: Material, stage: Int) =
         File(context.filesDir, "$TEXTURE_DIR/${Sprites.cacheName(material, stage)}")
 
+    /**
+     * Lee una imagen de la caché, o null si no se puede decodificar. Se leen los bytes y se cierra
+     * el archivo antes de decodificar: con `decodeFile` el archivo puede quedar abierto (pasa en
+     * los tests en Windows) y entonces no se puede sustituir por una imagen regenerada.
+     */
+    private fun decodeCached(file: File): ImageBitmap? {
+        val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    }
+
     /** Devuelve el fondo guardado para este stage, o null si aún no existe. */
     suspend fun loadCached(context: Context, stage: Int): ImageBitmap? = withContext(Dispatchers.IO) {
         val file = cacheFile(context, stage)
         if (!file.exists()) return@withContext null
-        BitmapFactory.decodeFile(file.path)?.asImageBitmap()
-            .also { Log.d(TAG, "Fondo del stage $stage cargado de caché") }
+        val image = decodeCached(file)
+        if (image == null) Log.w(TAG, "El fondo guardado del stage $stage no se puede leer; se generará otro")
+        else Log.d(TAG, "Fondo del stage $stage cargado de caché")
+        image
+    }
+
+    /**
+     * Guarda [bytes] en [file] sin que nunca quede a medias: se escriben en un archivo temporal de
+     * la misma carpeta y luego se mueve encima del definitivo de una vez. Si la app se cierra a
+     * mitad, o dos escriben la misma imagen a la vez, el archivo definitivo es siempre una imagen
+     * entera (la anterior o la nueva). Un archivo truncado se podría decodificar a medias, con una
+     * franja gris, y se quedaría en la caché para siempre.
+     *
+     * [write] solo se sustituye en los tests, para simular un fallo a mitad de escritura.
+     */
+    internal fun saveAtomically(file: File, bytes: ByteArray, write: (File, ByteArray) -> Unit = File::writeBytes) {
+        val dir = file.parentFile ?: error("${file.path} no tiene carpeta")
+        dir.mkdirs()
+        val tmp = File.createTempFile(file.name, ".tmp", dir)
+        try {
+            write(tmp, bytes)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } else {
+                // Antes de Android 8 no hay java.nio.file; en Android, renameTo ya sustituye el
+                // archivo de destino de una vez
+                check(tmp.renameTo(file)) { "No se pudo guardar ${file.name}" }
+            }
+        } finally {
+            tmp.delete()
+        }
     }
 
     /**
@@ -244,7 +286,7 @@ object AiBackground {
      */
     suspend fun background(context: Context, level: LevelSpec): ImageBitmap =
         loadCached(context, level.stage) ?: shared(cacheFile(context, level.stage)) {
-            loadCached(context, level.stage) ?: generate(context, level)
+            loadCached(context, level.stage) ?: paint(context, level)
         }
 
     /**
@@ -267,17 +309,24 @@ object AiBackground {
      * Genera el fondo del stage (el puesto vacío con su mural), lo guarda en caché y lo devuelve.
      * Si ningún modelo devuelve una imagen, lanza el último error. Sirve también para regenerar
      * un fondo que ya existe: el anterior solo se sustituye cuando llega el nuevo.
+     *
+     * Si ese fondo ya se está generando (el juego lo adelanta con [prepare]), espera a esa misma
+     * petición en vez de pagar otra: también es una imagen nueva.
      */
-    suspend fun generate(context: Context, level: LevelSpec): ImageBitmap = withContext(Dispatchers.IO) {
+    suspend fun generate(context: Context, level: LevelSpec): ImageBitmap =
+        shared(cacheFile(context, level.stage)) { paint(context, level) }
+
+    /** Pide el fondo a los modelos y lo guarda. Solo a través de [shared]. */
+    private suspend fun paint(context: Context, level: LevelSpec): ImageBitmap = withContext(Dispatchers.IO) {
         val stage = level.stage
         val bytes = run(Job(BackgroundPrompts.scene(stage), ::sketchPng, square = false), "Fondo del stage $stage")
-        cacheFile(context, stage).apply { parentFile?.mkdirs() }.writeBytes(bytes)
+        saveAtomically(cacheFile(context, stage), bytes)
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap()
     }
 
     private fun cachedTexture(context: Context, material: Material, stage: Int): ImageBitmap? =
         textureFile(context, material, stage).takeIf { it.exists() }
-            ?.let { BitmapFactory.decodeFile(it.path)?.asImageBitmap() }
+            ?.let(::decodeCached)
 
     /** Texturas ya guardadas para el stage; las que falten van a null. No llama a ningún modelo. */
     suspend fun loadCachedTextures(context: Context, stage: Int): Textures = withContext(Dispatchers.IO) {
@@ -309,21 +358,21 @@ object AiBackground {
         Textures(texture(Material.WOOD), texture(Material.RUBBER), texture(Material.METAL))
     }
 
-    /** Pide la textura a los modelos y la guarda, sustituyendo a la que hubiera. */
+    /** Pide la textura a los modelos y la guarda, sustituyendo a la que hubiera. Solo a través de [shared]. */
     private suspend fun newTexture(context: Context, material: Material, stage: Int): ImageBitmap {
         val name = Sprites.cacheName(material, stage)
         val bytes = run(Job(BackgroundPrompts.texture(material, stage), sketch = null, square = true), "Textura $name")
-        textureFile(context, material, stage).apply { parentFile?.mkdirs() }.writeBytes(bytes)
+        saveAtomically(textureFile(context, material, stage), bytes)
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap()
     }
 
     /**
      * Vuelve a generar la textura de [material] que usa el stage, aunque ya exista (pantalla de
      * administración). Si ningún modelo devuelve una imagen lanza el último error y la textura
-     * anterior se conserva.
+     * anterior se conserva. Si esa textura ya se está generando, espera a esa misma petición.
      */
     suspend fun regenerateTexture(context: Context, material: Material, stage: Int): ImageBitmap =
-        withContext(Dispatchers.IO) { newTexture(context, material, stage) }
+        shared(textureFile(context, material, stage)) { newTexture(context, material, stage) }
 
     /** Ejecuta la petición y devuelve el cuerpo; lanza excepción con el error de la API si falla. */
     private fun call(request: Request, errorMessage: (JSONObject) -> String?): String =

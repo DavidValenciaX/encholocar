@@ -30,6 +30,18 @@ class GenerationChainTest {
         GenerationChain.run(fakes.map { it.provider }, minScore, score = score)
 
     @Test
+    fun `el registro dice la puntuacion de cada imagen y el minimo que se pide`() = runTest {
+        val log = mutableListOf<String>()
+        val flux = Fake("flux", 1, script = arrayOf({ image(90) }))
+
+        GenerationChain.run(listOf(flux.provider), minScore, log = { log += it }, score = score)
+
+        // Antes decía "% oscuro en el objetivo", de cuando se comprobaba el agujero en la imagen
+        assertTrue("registro: $log", log.any { it == "flux intento 1: puntuación 0.90 (mínimo 0.85)" })
+        assertFalse(log.any { "oscuro" in it })
+    }
+
+    @Test
     fun `si el principal acierta no se llama al de reserva`() = runTest {
         val flux = Fake("flux", 2, script = arrayOf({ image(100) }))
         val gemini = Fake("gemini", 1, script = arrayOf({ image(100) }))

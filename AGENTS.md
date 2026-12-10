@@ -207,6 +207,24 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   `MAX_WIND` (fracción de la gravedad); el más fuerte desvía un tiro directo más de diámetro y
   medio de bola. Si subes `MAX_WIND`, sube también `MIN_SLOPE_DEG`: la tangente del inclinado más
   tumbado debe superar a `MAX_WIND`, o el viento dejaría la bola quieta sobre él.
+- **El marco 9:16 ocupa siempre todo el alto** (`World.of`). En una pantalla más estrecha recorta
+  los lados; en una más ancha (tablet, móvil en horizontal) deja franjas a los lados. Recortar
+  arriba y abajo dejaría la salida de la bola fuera de la pantalla. Las paredes son los bordes de
+  lo que se ve del marco (`World.leftWall`, `rightWall`), así que una pantalla más ancha que 9:16
+  se juega igual que una 9:16, que es donde `Difficulty.winnableEverywhere` mide. La actividad va
+  fijada en vertical, pero Android ignora eso en pantallas grandes: el juego tiene que poder
+  jugarse en cualquier proporción.
+- **Rebotes contados por tipo de contacto.** `Ball.onWall` y `Ball.touching` llevan por separado
+  el contacto con la pared y con los obstáculos: tocar uno justo después del otro es un rebote
+  nuevo. Una pared siempre devuelve la bola hacia dentro, aunque un obstáculo la haya dejado fuera.
+- **La partida sobrevive a que Android recree la actividad.** El stage, las estrellas
+  (`Progress.toArray`) y lo que va del nivel (intentos, fallos, si se ganó o se perdió) se
+  guardan con `rememberSaveable`. Un nivel solo vuelve a empezar al llegar a él o al reiniciarlo,
+  no al recrear la actividad ni al cambiar el tamaño de la pantalla. Un estado nuevo que deba
+  durar toda la partida o todo el nivel también se guarda así.
+- **La caché de imágenes nunca queda a medias.** Se escribe con `AiBackground.saveAtomically`
+  (temporal y luego se mueve encima). Toda petición de imagen, también las de la administración,
+  pasa por `AiBackground.shared`, para que nadie pague dos veces la misma.
 - **Todo tiro termina.** Una bola parada o que lleva 15 s en el aire pierde el intento
   (`Physics.REST_FRAMES`, `MAX_SHOT_FRAMES`). `casi ningun tiro llega al limite de tiempo` vigila
   que el generador no deje rincones donde la bola se quede botando.
@@ -223,7 +241,9 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   y Android da la app por colgada. La interfaz usa `LevelManager.cached` (no calcula) y pide los
   niveles con `loadLevelInBackground`; mientras llega uno se sigue viendo el anterior.
   `LevelLoader` abandona el cálculo de un stage que ya nadie espera en cuanto se pide otro, para
-  que saltar muchos stages seguidos no deje la CPU ocupada y el juego perdiendo frames.
+  que saltar muchos stages seguidos no deje la CPU ocupada y el juego perdiendo frames. La caché
+  de `levelFor` calcula fuera del mapa y guarda después (`putIfAbsent`). Con `computeIfAbsent`, un
+  cálculo de segundos bloquearía a quien pidiera otro stage de la misma casilla.
 - **El stage siguiente se adelanta.** Mientras se juega un stage ya se calcula el nivel del
   siguiente y, en cuanto están el fondo y las texturas del actual, se generan los del siguiente
   (`AiBackground.prepare`). Cada imagen se pide una sola vez aunque la quieran a la vez el

@@ -511,7 +511,8 @@ class PhysicsTest {
     fun `cada choque con una pared cuenta un rebote`() {
         val (ball, _) = step(world(), Offset(40f, 1000f), Offset(-20f, 0f))
         assertEquals(1, ball.bounces)
-        assertTrue(ball.touching)
+        assertTrue(ball.onWall)
+        assertFalse("la pared no es un obstáculo", ball.touching)
 
         // De pared a pared antes de caer
         val crossed = fly(world(), Offset(500f, 1000f), Offset(45f, -10f))
@@ -538,6 +539,70 @@ class PhysicsTest {
         assertTrue("acabó tras ${rested.frames} frames", rested.frames > Physics.REST_FRAMES)
         // Los botes de verdad se cuentan; el rato que pasa posada, no
         assertTrue("rebotes: ${rested.bounces} en ${rested.frames} frames", rested.bounces in 1..rested.frames / 3)
+    }
+
+    @Test
+    fun `tocar un tablon justo despues de rebotar en la pared cuenta como otro rebote`() {
+        // Tablón pegado a la pared izquierda: la bola rebota en la pared y en el frame siguiente cae
+        // sobre el tablón. Antes el contacto con la pared tapaba el del tablón
+        val w = world(obstacles = listOf(Rect(0f, 1000f, 200f, 1040f)))
+
+        val (first, _) = step(w, Offset(40f, 950f), Offset(-20f, 20f))
+        assertEquals("rebota en la pared", 1, first.bounces)
+        val (second, _) = Physics.step(w, first)
+
+        assertTrue("ya toca el tablón", second.touching)
+        assertEquals("y es otro rebote", 2, second.bounces)
+    }
+
+    @Test
+    fun `tocar la pared justo despues de rebotar en un tablon cuenta como otro rebote`() {
+        val plank = world(obstacles = listOf(Rect(400f, 1000f, 600f, 1040f)))
+        val (onPlank, _) = step(plank, Offset(500f, 960f), Offset(0f, 20f))
+        assertEquals(1, onPlank.bounces)
+
+        // Sigue en contacto con el tablón (touching) y llega a la pared
+        val (wall, _) = Physics.step(plank, onPlank.copy(pos = Offset(40f, 960f), vel = Offset(-20f, 0f)))
+
+        assertEquals(2, wall.bounces)
+    }
+
+    // ---- Paredes ----
+
+    @Test
+    fun `una bola que un obstaculo deja fuera de la pared y ya vuelve no se manda otra vez contra ella`() {
+        // Fuera por la izquierda (x - r < 0) pero yendo ya hacia dentro
+        val (left, _) = step(world(), Offset(10f, 1000f), Offset(5f, 0f))
+        assertEquals(30f, left.pos.x, 0f)
+        assertTrue("debe seguir hacia la derecha: ${left.vel.x}", left.vel.x > 0f)
+
+        val (right, _) = step(world(), Offset(990f, 1000f), Offset(-5f, 0f))
+        assertEquals(970f, right.pos.x, 0f)
+        assertTrue("debe seguir hacia la izquierda: ${right.vel.x}", right.vel.x < 0f)
+    }
+
+    @Test
+    fun `con franjas a los lados las paredes son los bordes del marco`() {
+        // Pantalla horizontal: el marco 9:16 en el centro y franjas a los lados
+        val letterboxed = world().copy(screenW = 3000f, frame = Rect(1000f, 0f, 2000f, 2000f))
+
+        val (left, _) = step(letterboxed, Offset(1040f, 1000f), Offset(-20f, 0f))
+        assertEquals(1030f, left.pos.x, 0f)
+        assertEquals(14f, left.vel.x, 0.001f)
+        assertEquals(1, left.bounces)
+
+        val (right, _) = step(letterboxed, Offset(1960f, 1000f), Offset(20f, 0f))
+        assertEquals(1970f, right.pos.x, 0f)
+        assertEquals(-14f, right.vel.x, 0.001f)
+    }
+
+    @Test
+    fun `si el marco se sale de la pantalla las paredes son los bordes de la pantalla`() {
+        val cropped = world().copy(frame = Rect(-200f, 0f, 1200f, 2000f))
+
+        assertEquals(0f, cropped.leftWall, 0f)
+        assertEquals(1000f, cropped.rightWall, 0f)
+        assertEquals(30f, step(cropped, Offset(40f, 1000f), Offset(-20f, 0f)).first.pos.x, 0f)
     }
 
     @Test

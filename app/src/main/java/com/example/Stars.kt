@@ -42,4 +42,18 @@ data class Progress(val best: Map<Int, Int> = emptyMap(), val streak: Int = 0) {
 
     /** Un game over corta la racha; las estrellas ya ganadas se conservan. */
     fun afterGameOver() = copy(streak = 0)
+
+    /**
+     * La partida como lista de números, para guardarla con la actividad: la racha y después
+     * cada stage con su marca.
+     */
+    fun toArray(): IntArray = intArrayOf(streak) + best.entries.flatMap { listOf(it.key, it.value) }
+
+    companion object {
+        /** Lo contrario de [toArray]. Lo que no se entienda se descarta: mejor sin estrellas que roto. */
+        fun fromArray(saved: IntArray?): Progress {
+            if (saved == null || saved.isEmpty() || saved.size % 2 == 0) return Progress()
+            return Progress(best = (1 until saved.size step 2).associate { saved[it] to saved[it + 1] }, streak = saved[0])
+        }
+    }
 }

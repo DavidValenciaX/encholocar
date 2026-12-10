@@ -192,7 +192,9 @@ object Difficulty {
             level.shapes.size to "figura/figuras",
             (level.obstacles.count { it.sway != null } + level.slopes.count { it.sway != null } +
                 level.pegs.count { it.sway != null || it.orbit != null } +
-                level.bumpers.count { it.sway != null || it.orbit != null }) to "móvil/móviles",
+                level.bumpers.count { it.sway != null || it.orbit != null } +
+                level.shapes.count { it.sway != null || it.spin != null } +
+                (if (level.holeSway == null) 0 else 1)) to "móvil/móviles",
         ).filter { it.first > 0 }.joinToString(" · ") { (n, names) -> "$n ${names.split("/")[if (n == 1) 0 else 1]}" }
         return "Entra el ${pct(measure(level).ease)} % de los tiros (objetivo ${pct(targetEase(level.stage))} %)" +
             if (parts.isEmpty()) "" else "\n$parts"

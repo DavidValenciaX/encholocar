@@ -1,6 +1,7 @@
 package com.example
 
 import kotlinx.coroutines.CancellationException
+import java.util.Locale
 
 /**
  * Cadena de modelos de imagen con reserva: se prueban en orden hasta que uno devuelve una imagen
@@ -63,7 +64,7 @@ object GenerationChain {
                     lastError = IllegalStateException("${provider.name}: imagen no decodificable")
                     continue@chain
                 }
-                log("${provider.name} intento $attempt: ${"%.0f".format(s * 100)} % oscuro en el objetivo")
+                log("${provider.name} intento $attempt: puntuación ${"%.2f".format(Locale.ROOT, s)} (mínimo ${"%.2f".format(Locale.ROOT, minScore)})")
                 val result = Result(bytes, provider.name, s, accepted = s >= minScore)
                 if (result.accepted) return result
                 if (best == null || s > best.score) best = result

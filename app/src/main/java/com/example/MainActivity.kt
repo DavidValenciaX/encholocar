@@ -19,6 +19,8 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -222,9 +224,12 @@ fun EncholocarApp(
     admin: Boolean = false,
     loadLevel: suspend (Int) -> LevelSpec = ::loadLevelInBackground,
 ) {
-    // Stage pedido; el que se ve es el de `level`, que va detrás mientras se calcula el nuevo
-    var targetStage by remember { mutableIntStateOf(startStage) }
-    var level by remember { mutableStateOf(LevelManager.cached(startStage)) }
+    // Stage pedido; el que se ve es el de `level`, que va detrás mientras se calcula el nuevo.
+    // Se guardan con la actividad: si Android la recrea (cambio de tema o de idioma, la app
+    // cerrada en segundo plano...) la partida sigue donde estaba, con sus estrellas
+    var targetStage by rememberSaveable { mutableIntStateOf(startStage) }
+    val progress = rememberSaveable(stateSaver = ProgressSaver) { mutableStateOf(Progress()) }
+    var level by remember { mutableStateOf(LevelManager.cached(targetStage)) }
     var adminOpen by remember { mutableStateOf(false) }
     // Sube al salir de la administración si cambió algún fondo o textura: el juego los recarga
     var assetsVersion by remember { mutableIntStateOf(0) }
@@ -245,7 +250,7 @@ fun EncholocarApp(
     if (shown == null) {
         LoadingScreen(preparingLabel(targetStage))
     } else {
-        GameScreen(shown, targetStage, devMode, debug = admin, assetsVersion, loadLevel) { targetStage = it.coerceAtLeast(1) }
+        GameScreen(shown, targetStage, progress, devMode, debug = admin, assetsVersion, loadLevel) { targetStage = it.coerceAtLeast(1) }
     }
 
     if (admin) {
@@ -267,12 +272,19 @@ fun EncholocarApp(
     }
 }
 
-/** El juego en el nivel [level]. [targetStage] es el stage pedido con [goTo], si aún no ha llegado. */
+/** La partida ([Progress]) se guarda con la actividad como una lista de números. */
+private val ProgressSaver = Saver<Progress, IntArray>(save = { it.toArray() }, restore = { Progress.fromArray(it) })
+
+/**
+ * El juego en el nivel [level]. [targetStage] es el stage pedido con [goTo], si aún no ha llegado.
+ * [progress] es la partida, que vive por encima para que no se pierda mientras se carga un nivel.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GameScreen(
     level: LevelSpec,
     targetStage: Int,
+    progressState: MutableState<Progress>,
     devMode: Boolean,
     debug: Boolean,
     assetsVersion: Int,
@@ -286,10 +298,11 @@ private fun GameScreen(
 
     val stage = level.stage
     // Estrellas y racha de la partida
-    var progress by remember { mutableStateOf(Progress()) }
-    // Estrellas del nivel que se acaba de ganar y lo que se celebra de él
-    var wonStars by remember { mutableIntStateOf(0) }
-    var checklist by remember { mutableStateOf(emptyList<Hud.StarLine>()) }
+    var progress by progressState
+    // Lo que va del nivel se guarda con la actividad (rememberSaveable): si Android la recrea, se
+    // sigue con los mismos intentos y, si ya se había ganado o perdido, con la misma tarjeta.
+    // Rebotes del tiro que entró; de ellos salen las estrellas del nivel y lo que se celebra
+    var wonBounces by rememberSaveable { mutableIntStateOf(0) }
     // Aviso pasajero (p. ej. checkpoint alcanzado); se va solo
     var banner by remember { mutableStateOf<String?>(null) }
     // Solo adorno: chispas de celebración y estela de la bola
@@ -297,21 +310,25 @@ private fun GameScreen(
     var sparks by sparkState
     var trail by remember { mutableStateOf(emptyList<Offset>()) }
     // Se incrementa en cada reinicio para regenerar el nivel aunque el stage no cambie
-    var runId by remember { mutableIntStateOf(0) }
+    var runId by rememberSaveable { mutableIntStateOf(0) }
+    // Partida del nivel ya empezada ("stage/runId"): al recrear la actividad no se vuelve a empezar
+    var startedFor by rememberSaveable { mutableStateOf("") }
     // Mayor checkpoint ya anunciado, para no repetir el aviso al reiniciar en él
-    var lastCheckpointBanner by remember { mutableIntStateOf(1) }
+    var lastCheckpointBanner by rememberSaveable { mutableIntStateOf(1) }
     // El nivel, colocado en la pantalla actual
     val world = remember(level, screenW, screenH) { World.of(level, screenW, screenH) }
-    var gameState by remember { mutableStateOf(GameState.WAITING) }
+    var gameState by rememberSaveable { mutableStateOf(GameState.WAITING) }
 
     var ball by remember { mutableStateOf(Ball(Offset(500f, 1800f), Offset.Zero)) }
     // Reloj del juego, en frames: mueve los obstáculos móviles, también entre tiro y tiro
     var clock by remember { mutableIntStateOf(0) }
     var dragStart by remember { mutableStateOf(Offset.Zero) }
     var dragEnd by remember { mutableStateOf(Offset.Zero) }
-    var attemptsLeft by remember { mutableIntStateOf(ATTEMPTS) }
+    var attemptsLeft by rememberSaveable { mutableIntStateOf(ATTEMPTS) }
     // Solo se enseña en modo dev, donde fallar no gasta intentos: tiros fallados en este nivel
-    var misses by remember { mutableIntStateOf(0) }
+    var misses by rememberSaveable { mutableIntStateOf(0) }
+    val wonStars = Stars.earned(misses, wonBounces, level.challenge)
+    val checklist = Hud.starChecklist(misses, wonBounces, level.challenge)
     var background by remember { mutableStateOf<ImageBitmap?>(null) }
     // Texturas de los elementos; mientras no llegan (o en modo dev) se pintan en color liso
     var textures by remember { mutableStateOf(AiBackground.Textures.NONE) }
@@ -322,19 +339,31 @@ private fun GameScreen(
     // Solo en modo dev: dificultad medida del nivel
     var devInfo by remember { mutableStateOf<String?>(null) }
 
-    // Inicializar nivel
-    LaunchedEffect(stage, runId, screenW, screenH) {
-        if (screenW > 0) {
-            ball = Ball(world.start, Offset.Zero)
+    // Empezar el nivel: solo al llegar a un stage o al reiniciarlo, no al recrear la actividad
+    LaunchedEffect(stage, runId) {
+        val run = "$stage/$runId"
+        if (startedFor != run) {
+            startedFor = run
             gameState = GameState.WAITING
             attemptsLeft = ATTEMPTS
             misses = 0
-            trail = emptyList()
             if (stage == checkpointFor(stage) && stage > lastCheckpointBanner) {
                 lastCheckpointBanner = stage
                 banner = Hud.checkpointBanner(stage)
             }
         }
+        ball = Ball(world.start, Offset.Zero)
+        trail = emptyList()
+    }
+
+    // Si cambia la pantalla (multiventana, un plegable que se abre, la actividad recreada) el
+    // nivel se recoloca, pero no vuelve a empezar: se conservan los intentos y el game over o la
+    // victoria. Un tiro a medias se anula sin gastar intento, porque la bola estaba en píxeles
+    // de la pantalla anterior
+    LaunchedEffect(screenW, screenH) {
+        if (gameState == GameState.MOVING || gameState == GameState.AIMING) gameState = GameState.WAITING
+        ball = Ball(world.start, Offset.Zero)
+        trail = emptyList()
     }
 
     LaunchedEffect(banner) {
@@ -413,9 +442,8 @@ private fun GameScreen(
                 trail = Effects.trail(trail, next.pos)
                 when (result) {
                     ShotResult.HOLED -> {
-                        wonStars = Stars.earned(misses, next.bounces, level.challenge)
-                        checklist = Hud.starChecklist(misses, next.bounces, level.challenge)
-                        progress = progress.afterWin(stage, wonStars, firstTry = misses == 0)
+                        wonBounces = next.bounces
+                        progress = progress.afterWin(stage, Stars.earned(misses, next.bounces, level.challenge), firstTry = misses == 0)
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         // Desde donde está el agujero en ese momento, por si se mueve
                         sparks = sparks + Effects.burst(world.at(next.clock).hole, Effects.HOLE_SPARKS, world.ballRadius * 0.6f, stage)
