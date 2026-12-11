@@ -3,14 +3,20 @@ package com.example
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -120,13 +126,7 @@ fun AdminScreen(
 
             if (generated.isNotEmpty()) {
                 Text("Stages con fondo generado (${generated.size}):", color = Color.White, fontSize = 14.sp)
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    generated.forEach {
-                        TextButton(onClick = { stage = it }, modifier = Modifier.semantics { contentDescription = "Ir al stage $it" }) {
-                            Text("$it", color = if (it == stage) Color(0xFFF1C40F) else Color(0xFF7FB3FF))
-                        }
-                    }
-                }
+                StageStrip(generated, stage, onPick = { stage = it })
             }
 
             busy?.let { Text("⏳ Generando $it…", color = Color(0xFFF1C40F), fontSize = 14.sp) }
@@ -219,4 +219,62 @@ private fun Missing(modifier: Modifier) {
 @Composable
 private fun Prompt(text: String) {
     Text("Prompt: $text", color = Color(0xFF8FA3B8), fontSize = 11.sp, lineHeight = 14.sp)
+}
+
+const val STRIP_BACK = "Ver stages anteriores"
+const val STRIP_FORWARD = "Ver más stages"
+private val STRIP_COLOR = Color(0xFF243142)
+
+/**
+ * Barra de accesos directos a los stages con fondo generado. Si no caben todos, se arrastra de
+ * lado, y para que se note lleva flechas a los lados (también se pueden pulsar) y un degradado en
+ * el borde por el que quedan más. Si caben todos, no hay flechas.
+ */
+@Composable
+internal fun StageStrip(stages: List<Int>, current: Int, onPick: (Int) -> Unit) {
+    val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    var viewport by remember { mutableIntStateOf(0) }
+    val back = scroll.canScrollBackward
+    val forward = scroll.canScrollForward
+    val scrollable = back || forward
+    // Una flecha avanza casi una pantalla, dejando a la vista el último que se veía
+    fun page(direction: Int) = scope.launch { scroll.animateScrollBy(direction * viewport * 0.8f) }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().background(STRIP_COLOR, RoundedCornerShape(12.dp)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (scrollable) StripArrow("‹", STRIP_BACK, enabled = back) { page(-1) }
+        Box(
+            Modifier.weight(1f).onSizeChanged { viewport = it.width }.drawWithContent {
+                drawContent()
+                val fade = 28.dp.toPx().coerceAtMost(size.width / 2)
+                if (back) drawRect(
+                    Brush.horizontalGradient(listOf(STRIP_COLOR, Color.Transparent), startX = 0f, endX = fade),
+                    size = Size(fade, size.height),
+                )
+                if (forward) drawRect(
+                    Brush.horizontalGradient(listOf(Color.Transparent, STRIP_COLOR), startX = size.width - fade, endX = size.width),
+                    topLeft = Offset(size.width - fade, 0f), size = Size(fade, size.height),
+                )
+            }
+        ) {
+            Row(modifier = Modifier.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                stages.forEach {
+                    TextButton(onClick = { onPick(it) }, modifier = Modifier.semantics { contentDescription = "Ir al stage $it" }) {
+                        Text("$it", color = if (it == current) Color(0xFFF1C40F) else Color(0xFF7FB3FF))
+                    }
+                }
+            }
+        }
+        if (scrollable) StripArrow("›", STRIP_FORWARD, enabled = forward) { page(1) }
+    }
+}
+
+@Composable
+private fun StripArrow(symbol: String, description: String, enabled: Boolean, onClick: () -> Unit) {
+    IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.semantics { contentDescription = description }) {
+        Text(symbol, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = if (enabled) Color.White else Color(0xFF55677A))
+    }
 }

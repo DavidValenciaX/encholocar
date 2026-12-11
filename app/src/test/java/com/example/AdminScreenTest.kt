@@ -3,7 +3,10 @@ package com.example
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -244,6 +247,45 @@ class AdminScreenTest {
         rule.waitForText(Difficulty.summary(LevelManager.levelFor(1)))
         rule.onNodeWithText("◀").assertIsNotEnabled()
         assertEquals("recorrer no genera nada", 1, scenes.get())
+    }
+
+    private fun showStrip(stages: List<Int>, picked: (Int) -> Unit = {}) = rule.setContent {
+        MyApplicationTheme { StageStrip(stages, current = 1, onPick = picked) }
+    }
+
+    private fun arrow(description: String) = rule.onNodeWithContentDescription(description)
+
+    @Test
+    fun `si no caben todos los stages la barra lleva flechas que la recorren`() {
+        var picked: Int? = null
+        showStrip((1..60).toList()) { picked = it }
+
+        arrow(STRIP_FORWARD).assertIsDisplayed().assertIsEnabled()
+        arrow(STRIP_BACK).assertIsDisplayed().assertIsNotEnabled()
+        rule.onNodeWithContentDescription("Ir al stage 60").assertIsNotDisplayed()
+
+        arrow(STRIP_FORWARD).performClick()
+        arrow(STRIP_BACK).assertIsEnabled()
+
+        var clicks = 1
+        while (SemanticsProperties.Disabled !in arrow(STRIP_FORWARD).fetchSemanticsNode().config) {
+            arrow(STRIP_FORWARD).performClick()
+            assertTrue("la flecha llega al final", ++clicks < 60)
+        }
+        rule.onNodeWithContentDescription("Ir al stage 60").assertIsDisplayed().performClick()
+        assertEquals(60, picked)
+
+        arrow(STRIP_BACK).performClick()
+        arrow(STRIP_FORWARD).assertIsEnabled()
+    }
+
+    @Test
+    fun `si caben todos los stages la barra no lleva flechas`() {
+        showStrip(listOf(1, 2))
+
+        rule.onNodeWithContentDescription("Ir al stage 2").assertIsDisplayed()
+        arrow(STRIP_FORWARD).assertDoesNotExist()
+        arrow(STRIP_BACK).assertDoesNotExist()
     }
 
     @Test
