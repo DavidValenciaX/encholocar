@@ -184,13 +184,15 @@ private fun arrowOutline(): List<Pair<Float, Float>> {
  * [size] multiplica el tamaño que se sortea entre [LevelManager.MIN_SHAPE_R] y
  * [LevelManager.MAX_SHAPE_R]: las de bases horizontales (rombo, trapecio, romboide) son un 25 % más
  * grandes y la cuña un 60 %, para que no se queden en nada al lado de las regulares, que llenan
- * mejor su círculo.
+ * mejor su círculo. Una que gira se sortea con [spinSize]: la cuña, a tamaño normal, porque gira
+ * sobre su incentro, pegado al ángulo recto, y el círculo que barre agrandada no cabe en la pared.
  *
  * El orden es el de estreno: una figura nueva va siempre al final, para no mover las anteriores.
  */
 enum class ShapeKind(
     val label: String, val plural: String, val outline: List<Pair<Float, Float>>,
     val concave: Boolean = false, val upright: Boolean = false, val size: Float = 1f,
+    val spinSize: Float = size,
 ) {
     TRIANGLE("triángulo", "triángulos", regularOutline(3)),
     RHOMBUS("rombo", "rombos", listOf(0f to -1f, 0.6f to 0f, 0f to 1f, -0.6f to 0f), upright = true, size = 1.25f),
@@ -200,7 +202,7 @@ enum class ShapeKind(
     CROSS("cruz", "cruces", crossOutline(), concave = true),
     STAR("estrella", "estrellas", starOutline(5, 0.5f), concave = true),
     HEXAGON("hexágono", "hexágonos", regularOutline(6)),
-    WEDGE("cuña", "cuñas", wedgeOutline(), upright = true, size = 1.6f),
+    WEDGE("cuña", "cuñas", wedgeOutline(), upright = true, size = 1.6f, spinSize = 1f),
     ARROW("flecha", "flechas", arrowOutline(), concave = true),
     STAR4("estrella de cuatro puntas", "estrellas de cuatro puntas", starOutline(4, 0.4f), concave = true),
     ;
@@ -1058,10 +1060,12 @@ object LevelManager {
                     stage < FIRST_SPINNING_SHAPE_STAGE || !kind.canSpin || rubber || sway != null || introducesMovingHole(stage) -> false
                     else -> rnd.nextFloat() < SPINNING_SHAPE_SHARE
                 }
+                // Girando puede ir a otro tamaño ([ShapeKind.spinSize]), sin sortear nada más
+                val spinner = shape.copy(r = shape.r / kind.size * kind.spinSize)
                 val spin = if (!spinWanted) null else NSpin(rnd.nextInt(MIN_SPIN_PERIOD, MAX_SPIN_PERIOD + 1), rnd.nextBoolean())
-                    .takeIf { !hasOverlaps(base.copy(shapes = shapes + shape.copy(spin = it))) }
+                    .takeIf { !hasOverlaps(base.copy(shapes = shapes + spinner.copy(spin = it))) }
                 if (spin == null && introducesSpinningShape(stage)) continue
-                shapes += shape.copy(sway = sway, spin = spin)
+                shapes += if (spin != null) spinner.copy(spin = spin) else shape.copy(sway = sway)
                 break
             }
         }

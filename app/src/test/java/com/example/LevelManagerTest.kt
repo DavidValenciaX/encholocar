@@ -876,10 +876,27 @@ class LevelManagerTest {
         for (kind in ShapeKind.entries) assertEquals(kind.label, bigger[kind] ?: 1f, kind.size, 0f)
         val shapes = (LevelManager.FIRST_SHAPE_STAGE..manyStages.last).flatMap { LevelManager.levelFor(it).shapes }
         for ((kind, factor) in bigger) {
-            val sizes = shapes.filter { it.kind == kind }.map { it.r }
+            val sizes = shapes.filter { it.kind == kind && it.spin == null }.map { it.r }
             assertTrue("${kind.label}: sale ($sizes)", sizes.isNotEmpty())
             assertTrue("${kind.label}: tamaños $sizes", sizes.all { it >= LevelManager.MIN_SHAPE_R * factor - 1e-6f })
         }
+    }
+
+    @Test
+    fun `solo la cuna gira a tamano normal - las demas giran con su tamano`() {
+        for (kind in ShapeKind.entries) {
+            assertEquals(kind.label, if (kind == ShapeKind.WEDGE) 1f else kind.size, kind.spinSize, 0f)
+        }
+    }
+
+    @Test
+    fun `a la larga giran cunas, a tamano normal, y las quietas siguen agrandadas`() {
+        val first = LevelManager.FIRST_SPINNING_SHAPE_STAGE
+        val wedges = (first + 2..first + 90).flatMap { LevelManager.levelFor(it).shapes }.filter { it.kind == ShapeKind.WEDGE }
+        val spinning = wedges.filter { it.spin != null }
+        assertTrue("giran cuñas: $wedges", spinning.isNotEmpty())
+        assertTrue("a tamaño normal: $spinning", spinning.all { it.r <= LevelManager.MAX_SHAPE_R + 1e-6f })
+        assertTrue("y las quietas, agrandadas: $wedges", wedges.filter { it.spin == null }.all { it.r >= LevelManager.MIN_SHAPE_R * 1.6f - 1e-6f })
     }
 
     @Test
@@ -898,7 +915,8 @@ class LevelManagerTest {
         for (stage in manyStages) {
             val level = LevelManager.levelFor(stage)
             level.shapes.forEach { s ->
-                assertTrue("stage $stage: tamaño ${s.r}", s.r in LevelManager.MIN_SHAPE_R * s.kind.size..LevelManager.MAX_SHAPE_R * s.kind.size)
+                val factor = if (s.spin != null) s.kind.spinSize else s.kind.size
+                assertTrue("stage $stage: tamaño ${s.r}", s.r in LevelManager.MIN_SHAPE_R * factor - 1e-6f..LevelManager.MAX_SHAPE_R * factor + 1e-6f)
                 assertTrue("stage $stage: giro ${s.angle}", s.angle in 0f..360f)
                 s.vertices().forEach { (u, v) ->
                     assertTrue("stage $stage: vértice lejos de los lados ($u)", u in side - 0.0001f..1f - side + 0.0001f)
