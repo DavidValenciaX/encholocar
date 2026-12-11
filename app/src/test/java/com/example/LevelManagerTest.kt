@@ -198,10 +198,10 @@ class LevelManagerTest {
     }
 
     @Test
-    fun `ni el viento mas fuerte sostiene la bola sobre el inclinado mas tumbado`() {
+    fun `ni el viento mas fuerte sostiene la bola sobre un inclinado`() {
         // Cuesta abajo tira la gravedad por el seno de la inclinación; cuesta arriba, el viento por el coseno
-        val flattest = Math.toRadians(LevelManager.MIN_SLOPE_DEG.toDouble())
-        assertTrue(LevelManager.MAX_WIND * Math.cos(flattest) < Math.sin(flattest))
+        val tilt = Math.toRadians(LevelManager.SLOPE_DEG.toDouble())
+        assertTrue(LevelManager.MAX_WIND * Math.cos(tilt) < Math.sin(tilt))
     }
 
     @Test
@@ -221,15 +221,33 @@ class LevelManagerTest {
     }
 
     @Test
-    fun `los inclinados nunca son mas tumbados que el minimo`() {
+    fun `los inclinados van siempre a 45 grados, en pixeles`() {
         var slopes = 0
         for (stage in LevelManager.FIRST_SLOPE_STAGE..60) for (s in LevelManager.levelFor(stage).slopes) {
             val degrees = Math.toDegrees(Math.atan2(
                 abs(s.v2 - s.v1).toDouble(), ((s.u2 - s.u1) * World.FRAME_ASPECT).toDouble()))
-            assertTrue("stage $stage: inclinado de $degrees°", degrees > LevelManager.MIN_SLOPE_DEG - 0.01)
+            assertEquals("stage $stage: inclinado de $degrees°", 45.0, degrees, 0.01)
             slopes++
         }
         assertTrue(slopes > 20)
+    }
+
+    @Test
+    fun `las figuras van giradas multiplos de 45 grados`() {
+        var shapes = 0
+        for (stage in LevelManager.FIRST_SHAPE_STAGE..200 step 3) for (s in LevelManager.levelFor(stage).shapes) {
+            assertEquals("stage $stage: ${s.kind.label} girada ${s.angle}°", 0f, s.angle % 45f, 1e-3f)
+            assertTrue("stage $stage: ${s.angle}°", s.angle >= 0f && s.angle < 360f)
+            shapes++
+        }
+        assertTrue("hay figuras que mirar: $shapes", shapes > 20)
+    }
+
+    @Test
+    fun `una figura con giro libre puede salir en cualquiera de los ocho multiplos de 45`() {
+        val angles = (LevelManager.FIRST_SHAPE_STAGE..200).flatMap { LevelManager.levelFor(it).shapes }
+            .filter { !it.kind.upright && !it.rubber }.map { it.angle }.toSet()
+        assertEquals((0 until 8).map { it * 45f }.toSet(), angles)
     }
 
     @Test
@@ -241,12 +259,12 @@ class LevelManagerTest {
     }
 
     @Test
-    fun `los inclinados tienen entre 12 y 40 grados`() {
-        val angles = stages.flatMap { LevelManager.levelFor(it).slopes }.map { s ->
-            Math.toDegrees(kotlin.math.atan2((abs(s.v2 - s.v1) / World.FRAME_ASPECT).toDouble(), (s.u2 - s.u1).toDouble()))
-        }
-        assertTrue(angles.isNotEmpty())
-        assertTrue("ángulos de ${angles.min()} a ${angles.max()}", angles.all { it in 11.9..40.1 })
+    fun `los inclinados bajan hacia los dos lados y caben en su fila`() {
+        val slopes = stages.flatMap { LevelManager.levelFor(it).slopes }
+        assertTrue("hacia la derecha y hacia la izquierda", slopes.any { it.v2 > it.v1 } && slopes.any { it.v2 < it.v1 })
+        // Acortados si hace falta, pero siguen siendo más largos que la bola es ancha
+        val shortest = slopes.minOf { s -> kotlin.math.hypot(s.u2 - s.u1, (s.v2 - s.v1) / World.FRAME_ASPECT) }
+        assertTrue("el más corto mide $shortest", shortest > LevelManager.BALL_R * 4f)
     }
 
     @Test
@@ -470,7 +488,7 @@ class LevelManagerTest {
      */
     @Test
     fun `la disposicion de los niveles no cambia sin subir LAYOUT_VERSION`() {
-        assertEquals("actualiza este test junto con LAYOUT_VERSION", 53, LevelManager.LAYOUT_VERSION)
+        assertEquals("actualiza este test junto con LAYOUT_VERSION", 57,LevelManager.LAYOUT_VERSION)
 
         val s1 = LevelManager.levelFor(1)
         assertEquals(PINNED_S1_U, s1.holeU, 1e-6f)
@@ -548,39 +566,31 @@ class LevelManagerTest {
         /** Entrantes de cada figura que los tiene. */
         val NOTCHES = mapOf(ShapeKind.CROSS to 4, ShapeKind.STAR to 5, ShapeKind.ARROW to 2, ShapeKind.STAR4 to 4)
 
-        const val PINNED_S1_U = 0.37374133f
-        const val PINNED_S1_V = 0.30654877f
+        const val PINNED_S1_U = 0.68376803f
+        const val PINNED_S1_V = 0.38973492f
         const val PINNED_S1_R = 0.085f
-        const val PINNED_S4_U = 0.3022189f
-        const val PINNED_S4_V = 0.32882336f
+        const val PINNED_S4_U = 0.6565153f
+        const val PINNED_S4_V = 0.31739596f
         val PINNED_S4_PLANKS = listOf(
-            NRect(0.54319036f, 0.49061728f, 0.20287356f, 0.022f),
-            NRect(0.5488808f, 0.6044134f, 0.25111923f, 0.022f),
+            NRect(0.5401909f, 0.49595365f, 0.25029492f, 0.022f),
+            NRect(0.45307988f, 0.56386435f, 0.26866886f, 0.022f),
         )
-        const val PINNED_S6_SLOPES = "[NSlope(u1=0.6554138, v1=0.5129507, u2=0.8, v2=0.5570665, h=0.022, sway=null)]"
-        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.7498457, holeV=0.3081322, holeR=0.06527026," +
-            " obstacles=[NRect(u=0.40852347, v=0.43729836, w=0.33923548, h=0.022, sway=null), NRect(u=0.51689374, v=0.5350071, w=0.28310627, h=0.022, sway=null)]," +
-            " slopes=[NSlope(u1=0.32768282, v1=0.6075194, u2=0.5334389, v2=0.6679069, h=0.022, sway=null)]," +
-            " pegs=[NPeg(u=0.7295796, v=0.21685253, r=0.022, sway=null, orbit=null)]," +
-            " wind=0.27859876, bumpers=[], portal=null, challenge=Challenge(atMost=false, bounces=3), shapes=[], holeSway=null)"
-        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.6579701, v=0.4706653, r=0.083899766, angle=64.05954, rubber=false, sway=null, spin=null)]"
-        const val PINNED_S23_SWAY = "NSway(travel=0.06471042, period=291, phase=0.3517539, vertical=false)"
-        const val PINNED_S33_PEG = "NPeg(u=0.70932126, v=0.4047308, r=0.022, " +
-            "sway=NSway(travel=0.073589, period=184, phase=0.37768137, vertical=true), orbit=null)"
-        const val PINNED_S43_PEG = "NPeg(u=0.75866663, v=0.28458765, r=0.022, sway=null, " +
-            "orbit=NOrbit(u=0.595015, v=0.30009365, period=314, clockwise=true))"
-        const val PINNED_S71_SHAPES = "[NShape(kind=CROSS, u=0.6699029, v=0.33377942, r=0.10300272, angle=213.09918, rubber=false, sway=null, spin=null)]"
-        const val PINNED_S81_SHAPES = "[NShape(kind=STAR, u=0.6095755, v=0.24627775, r=0.1059903, angle=308.46506, rubber=false, sway=null, spin=null)]"
-        const val PINNED_S91_SHAPES = "[NShape(kind=HEXAGON, u=0.3995651, v=0.36205783, r=0.09721792, angle=5.915923, rubber=false, sway=null, spin=null)]"
-        const val PINNED_S101_SHAPES = "[NShape(kind=WEDGE, u=0.5607575, v=0.24438111, r=0.13218981, angle=0.0, rubber=false, sway=null, spin=null)]"
-        const val PINNED_S111_SHAPES = "[NShape(kind=ARROW, u=0.44876763, v=0.26716596, r=0.10318944, angle=294.16724, rubber=false, sway=null, spin=null)]"
-        const val PINNED_S121_SHAPES = "[NShape(kind=STAR4, u=0.3612466, v=0.26656866, r=0.09909165, angle=272.94928, rubber=false, sway=null, spin=null)]"
-        const val PINNED_S126_SHAPES = "[NShape(kind=HEXAGON, u=0.31940126, v=0.5183229, r=0.08033009, angle=63.0, rubber=true, sway=null, spin=null)]"
-        const val PINNED_S136_SHAPES = "[NShape(kind=RHOMBUS, u=0.64753646, v=0.36193877, r=0.10038397, angle=0.0, rubber=false, " +
-            "sway=NSway(travel=0.05460693, period=224, phase=0.47240418, vertical=true), spin=null)]"
-        const val PINNED_S156_SHAPES = "[NShape(kind=RHOMBOID, u=0.6084504, v=0.2891886, r=0.10891208, angle=0.0, rubber=false, " +
-            "sway=null, spin=NSpin(period=307, clockwise=false))]"
-        const val PINNED_S146_HOLE = "0.6547344 0.29662138 NSway(travel=0.089142546, period=260, phase=0.728833, vertical=false)"
+        const val PINNED_S6_SLOPES = "[NSlope(u1=0.64961725, v1=0.5052227, u2=0.7679532, v2=0.57178664, h=0.022, sway=null)]"
+        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.44826546, holeV=0.31556302, holeR=0.07427457, obstacles=[NRect(u=0.20616062, v=0.6243296, w=0.315725, h=0.022, sway=null)], slopes=[NSlope(u1=0.63755894, v1=0.42831936, u2=0.77040386, v2=0.50304466, h=0.022, sway=null), NSlope(u1=0.59844846, v1=0.5049535, u2=0.72879344, v2=0.5782726, h=0.022, sway=null)], pegs=[NPeg(u=0.37295943, v=0.43789387, r=0.022, sway=null, orbit=null)], wind=0.18969084, bumpers=[], portal=null, challenge=Challenge(atMost=false, bounces=3), shapes=[], holeSway=null)"
+        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.3323252, v=0.31534988, r=0.09634471, angle=270.0, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S23_SWAY = "NSway(travel=0.09054232, period=213, phase=0.030923843, vertical=false)"
+        const val PINNED_S33_PEG = "NPeg(u=0.51360244, v=0.35357577, r=0.022, sway=NSway(travel=0.05276633, period=200, phase=0.38233185, vertical=false), orbit=null)"
+        const val PINNED_S43_PEG = "NPeg(u=0.45682946, v=0.38128218, r=0.022, sway=null, orbit=NOrbit(u=0.5416366, v=0.32947883, period=367, clockwise=true))"
+        const val PINNED_S71_SHAPES = "[NShape(kind=CROSS, u=0.62761426, v=0.28014576, r=0.10258201, angle=180.0, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S81_SHAPES = "[NShape(kind=STAR, u=0.31929073, v=0.25861353, r=0.08713893, angle=0.0, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S91_SHAPES = "[NShape(kind=HEXAGON, u=0.51448786, v=0.26667774, r=0.09636636, angle=315.0, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S101_SHAPES = "[NShape(kind=WEDGE, u=0.5906669, v=0.33776948, r=0.13136582, angle=0.0, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S111_SHAPES = "[NShape(kind=ARROW, u=0.4555923, v=0.26879963, r=0.104338214, angle=45.0, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S121_SHAPES = "[NShape(kind=STAR4, u=0.5440959, v=0.39250106, r=0.0947757, angle=90.0, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S126_SHAPES = "[NShape(kind=WEDGE, u=0.41737062, v=0.33713734, r=0.13829964, angle=0.0, rubber=true, sway=null, spin=null)]"
+        const val PINNED_S136_SHAPES = "[NShape(kind=TRIANGLE, u=0.2941474, v=0.28139505, r=0.081648976, angle=225.0, rubber=false, sway=NSway(travel=0.052220877, period=261, phase=0.9089933, vertical=true), spin=null)]"
+        const val PINNED_S156_SHAPES = "[NShape(kind=RHOMBOID, u=0.67577475, v=0.25703514, r=0.117853925, angle=0.0, rubber=false, sway=null, spin=NSpin(period=249, clockwise=true))]"
+        const val PINNED_S146_HOLE = "0.7215413 0.35359755 NSway(travel=0.075686954, period=256, phase=0.047624588, vertical=false)"
     }
 
     @Test
@@ -847,12 +857,13 @@ class LevelManagerTest {
             assertEquals("${kind.label}: bases horizontales", 2, kind.outline.map { it.second }.toSet().size)
         }
 
-        val shapes = (LevelManager.FIRST_SHAPE_STAGE..manyStages.last).flatMap { LevelManager.levelFor(it).shapes }
+        // Hasta el 200, para que también la última figura (la estrella de cuatro puntas, del 121) salga varias veces
+        val shapes = (LevelManager.FIRST_SHAPE_STAGE..200).flatMap { LevelManager.levelFor(it).shapes }
         for (kind in ShapeKind.entries) {
             val angles = shapes.filter { it.kind == kind }.map { it.angle }
             assertTrue("${kind.label}: sale varias veces (${angles.size})", angles.size >= 3)
             if (kind.upright) assertTrue("${kind.label}: sin girar, $angles", angles.all { it == 0f })
-            else assertTrue("${kind.label}: con giros distintos, $angles", angles.toSet().size >= 3 && angles.none { it == 0f })
+            else assertTrue("${kind.label}: con giros distintos, $angles", angles.toSet().size >= 3)
         }
     }
 
@@ -1023,15 +1034,16 @@ class LevelManagerTest {
         assertTrue(ShapeKind.TRIANGLE.rubberFits(0f) && !ShapeKind.TRIANGLE.rubberFits(180f))
         assertTrue(ShapeKind.HEXAGON.rubberFits(0f) && !ShapeKind.HEXAGON.rubberFits(30f))
         assertTrue(ShapeKind.PENTAGON.rubberFits(0f) && !ShapeKind.PENTAGON.rubberFits(36f))
-        // Las que giran tienen muchos giros posibles, y ninguno con una cara casi plana arriba
+        // Las que giran tienen varios giros posibles, todos múltiplos de 45° y ninguno con una
+        // cara casi plana arriba
         for (kind in listOf(ShapeKind.TRIANGLE, ShapeKind.PENTAGON, ShapeKind.HEXAGON)) {
-            assertTrue("${kind.label}: ${kind.rubberAngles.size} giros", kind.rubberAngles.size >= 40)
+            assertTrue("${kind.label}: ${kind.rubberAngles}", kind.rubberAngles.size >= 2)
             for (angle in kind.rubberAngles) {
+                assertEquals("${kind.label} a $angle°", 0, angle % 45)
                 val flattest = flattestUpFace(NShape(kind, 0.5f, 0.5f, 0.1f, angle.toFloat()))
                 assertTrue("${kind.label} a $angle°: cara de arriba a $flattest°", flattest >= LevelManager.RUBBER_MIN_TILT_DEG - 0.01f)
             }
         }
-        assertEquals("la misma inclinación mínima que los tablones inclinados", LevelManager.MIN_SLOPE_DEG, LevelManager.RUBBER_MIN_TILT_DEG)
     }
 
     /**

@@ -176,7 +176,8 @@ private fun arrowOutline(): List<Pair<Float, Float>> {
  *
  * Las [upright] se colocan siempre derechas, sin girar: el rombo de pie, el trapecio y el romboide
  * con las bases horizontales y la cuña apoyada en su base, como una rampa. Giradas no se reconocen.
- * Las demás salen con cualquier giro.
+ * Las demás salen giradas un múltiplo de 45° ([LevelManager.SHAPE_ANGLES]), para que el nivel se
+ * vea ordenado.
  *
  * Las que no tienen entrantes pueden ser de goma ([NShape.rubber]), salvo si tienen arriba una cara
  * casi plana: ver [rubberAngles].
@@ -233,10 +234,10 @@ enum class ShapeKind(
     }
 
     /**
-     * Giros, en grados enteros, con los que puede ser de goma ([rubberFits]). Las [upright] solo
+     * Giros, de entre [LevelManager.SHAPE_ANGLES], con los que puede ser de goma ([rubberFits]). Las [upright] solo
      * se colocan a 0°; las que no pueden ser de goma de ninguna manera, vacía.
      */
-    val rubberAngles: List<Int> by lazy { (if (upright) listOf(0) else (0 until 360).toList()).filter { rubberFits(it.toFloat()) } }
+    val rubberAngles: List<Int> by lazy { (if (upright) listOf(0) else LevelManager.SHAPE_ANGLES).filter { rubberFits(it.toFloat()) } }
 
     /** ¿Puede ser de goma con algún giro? */
     val canBeRubber: Boolean get() = rubberAngles.isNotEmpty()
@@ -325,7 +326,7 @@ object LevelManager {
      * Y la 52: el jefe del mundo 9 no quedaba más difícil que su mundo, y salían pocas figuras
      * móviles y casi todas de goma.
      */
-    const val LAYOUT_VERSION = 53
+    const val LAYOUT_VERSION = 57
 
     /** Altura (v) del borde del mostrador; la bola sale de encima de él. */
     const val COUNTER_V = 0.70f
@@ -481,9 +482,15 @@ object LevelManager {
 
     /**
      * Inclinación mínima, en grados, de las caras de una figura de goma que miran hacia arriba (ver
-     * [ShapeKind.rubberFits]): la misma que [MIN_SLOPE_DEG], la de los tablones inclinados.
+     * [ShapeKind.rubberFits]).
      */
     const val RUBBER_MIN_TILT_DEG = 24f
+
+    /**
+     * Giros posibles de una figura, en grados: solo múltiplos de 45°. Con giros al azar el nivel
+     * se ve desordenado; así todo lo que no gira queda derecho, tumbado o en diagonal.
+     */
+    val SHAPE_ANGLES: List<Int> = (0 until 360 step 45).toList()
 
     /** Franja de la pared (v) en la que va el centro de cada figura, recorrido incluido. */
     const val SHAPE_TOP_V = 0.24f
@@ -518,10 +525,11 @@ object LevelManager {
     const val MIN_WIND = 0.09f
 
     /**
-     * Inclinación mínima de un tablón inclinado, en grados. Con menos, el viento más fuerte
-     * ([MAX_WIND]) podría sostener la bola encima sin que ruede.
+     * Inclinación de un tablón inclinado, en grados: siempre en diagonal, hacia un lado o hacia el
+     * otro, como los giros de las figuras ([SHAPE_ANGLES]). Su tangente debe superar a [MAX_WIND],
+     * o el viento más fuerte podría sostener la bola encima sin que ruede.
      */
-    const val MIN_SLOPE_DEG = 24f
+    const val SLOPE_DEG = 45f
 
     /** Radio de la bola como fracción del ancho del marco (35 px en un marco de 1350). */
     const val BALL_R = 35f / 1350f
@@ -839,10 +847,9 @@ object LevelManager {
                 if (!moving) null else NSway(travel, rnd.nextInt(MIN_SWAY_PERIOD, MAX_SWAY_PERIOD + 1), rnd.nextFloat())
             val v = top + i * row + range(0f, row - PLANK_H - 2 * MIN_PLANK_GAP)
             if (inclined) {
-                val half = (range(0.14f, 0.20f) + 0.06f * x) / 2
-                // Inclinación entre MIN_SLOPE_DEG y 40°, sin salirse mucho de su fila
-                val fit = Math.toDegrees(asin((row / 2 / (half * World.FRAME_ASPECT)).coerceAtMost(1f)).toDouble()).toFloat()
-                val angle = sign() * range(MIN_SLOPE_DEG, fit.coerceIn(MIN_SLOPE_DEG + 2f, 40f)) * PI.toFloat() / 180f
+                val angle = sign() * SLOPE_DEG * PI.toFloat() / 180f
+                // En diagonal, sin salirse de su fila: si no cabe, se acorta
+                val half = minOf((range(0.14f, 0.20f) + 0.06f * x) / 2, row / 2 / (abs(sin(angle)) * World.FRAME_ASPECT))
                 val du = cos(angle) * half
                 val dv = sin(angle) * half * World.FRAME_ASPECT
                 // Lo que se desliza a cada lado, y cuánto es eso en horizontal y en vertical
@@ -1041,7 +1048,7 @@ object LevelManager {
                 val angle = when {
                     kind.upright -> 0f
                     rubber -> kind.rubberAngles[rnd.nextInt(kind.rubberAngles.size)].toFloat()
-                    else -> range(0f, 360f)
+                    else -> SHAPE_ANGLES[rnd.nextInt(SHAPE_ANGLES.size)].toFloat()
                 }
                 val shape = NShape(kind, u, v, r, angle, rubber)
                 if (hasOverlaps(base.copy(shapes = shapes + shape))) continue

@@ -155,7 +155,13 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   `ShapeKind.spinSize`: la cuña, a tamaño normal, porque agrandada el círculo que barre no cabe.
   El rombo, el trapecio, el romboide y la cuña (`ShapeKind.upright`) se colocan siempre a 0°; la
   cuña es una rampa que baja hacia la derecha, más empinada de lo que el viento puede sujetar. Las
-  demás, con un giro al azar.
+  demás, con un giro al azar de entre los múltiplos de 45° (`LevelManager.SHAPE_ANGLES`).
+- **Ángulos múltiplos de 45°.** Para que el nivel se vea ordenado, todo lo que está quieto o va y
+  viene queda derecho, tumbado o en diagonal: tablones horizontales, inclinados siempre a 45°
+  (`SLOPE_DEG`, acortados si no caben en su fila) y figuras giradas un múltiplo de 45°; las de
+  goma, solo los de `SHAPE_ANGLES` que pasan `rubberFits`. Los vaivenes van de lado a lado, de
+  arriba abajo o a lo largo del inclinado. Solo los molinillos y las órbitas pasan por otros
+  ángulos, porque giran.
 - **Figuras de goma.** Desde `LevelManager.FIRST_RUBBER_SHAPE_STAGE` una figura puede ser de goma
   (`NShape.rubber`): despide la bola como un rebotador (`Physics.kick`, con las mismas
   constantes `BUMPER_*`) y se pinta verde con la textura de goma. Solo las que no tienen entrantes,
@@ -208,8 +214,8 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   la bola contra otro obstáculo o contra la pared.
 - **El viento se tiene que notar, y no puede sujetar la bola.** Va de `LevelManager.MIN_WIND` a
   `MAX_WIND` (fracción de la gravedad); el más fuerte desvía un tiro directo más de diámetro y
-  medio de bola. Si subes `MAX_WIND`, sube también `MIN_SLOPE_DEG`: la tangente del inclinado más
-  tumbado debe superar a `MAX_WIND`, o el viento dejaría la bola quieta sobre él.
+  medio de bola. La tangente de `SLOPE_DEG` (la inclinación de los inclinados) debe superar a
+  `MAX_WIND`, o el viento dejaría la bola quieta sobre ellos.
 - **El marco 9:16 ocupa siempre todo el alto** (`World.of`). En una pantalla más estrecha recorta
   los lados; en una más ancha (tablet, móvil en horizontal) deja franjas a los lados. Recortar
   arriba y abajo dejaría la salida de la bola fuera de la pantalla. Las paredes son los bordes de
