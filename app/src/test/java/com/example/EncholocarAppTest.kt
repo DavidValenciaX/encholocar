@@ -74,7 +74,7 @@ private const val PHONE = "w411dp-h914dp-xxhdpi"
 
 /** Sin claves, la generación del fondo falla al instante y los tests no tocan la red. */
 private fun disableAi() {
-    AiBackground.config = AiBackground.Config(cloudflareToken = "", bflKey = "", geminiKey = "")
+    AiBackground.config = AiBackground.Config(cloudflareToken = "", bflKey = "")
 }
 
 private fun ComposeTestRule.waitForText(text: String, substring: Boolean = false, timeoutMs: Long = 20_000) =
@@ -930,7 +930,7 @@ class EncholocarAppTest {
     }
 }
 
-/** La pantalla del juego cuando el fondo se genera bien (con un Gemini falso). */
+/** La pantalla del juego cuando el fondo se genera bien (con un Cloudflare falso). */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = PHONE)
@@ -1001,15 +1001,13 @@ class EncholocarAppBackgroundTest {
                     scenes.incrementAndGet()
                     holdScenes?.await(20, TimeUnit.SECONDS)
                 }
-                return MockResponse().setHeader("Content-Type", "application/json").setBody(
-                    """{"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", """ +
-                        """"data": "${anyImage()}"}}]}}]}"""
-                )
+                return MockResponse().setHeader("Content-Type", "application/json")
+                    .setBody("""{"result": {"image": "${anyImage()}"}, "success": true, "errors": []}""")
             }
         }
         server.start()
         AiBackground.config = AiBackground.Config(
-            geminiUrl = server.url("/gemini").toString(), cloudflareToken = "", bflKey = "", geminiKey = "gemini_test",
+            cloudflareUrl = server.url("/cf").toString(), cloudflareAccount = "acct_test", cloudflareToken = "cf_test", bflKey = "",
         )
     }
 

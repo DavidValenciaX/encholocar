@@ -278,4 +278,4 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
 
 - Las claves están en `.env` (ignorado por git). No las imprimas, no las copies a tests, logs ni
   mensajes de commit, y no subas `.env`. `.env.example` solo lleva marcadores.
-- Los tests usan claves falsas (`"bfl_test"`, `"gemini_test"`) o vacías.
+- Los tests usan claves falsas (`"bfl_test"`, `"cf_test"`) o vacías.

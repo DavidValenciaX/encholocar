@@ -75,17 +75,15 @@ class AdminScreenTest {
                 if ("Seamless tileable texture" in request.body.readUtf8()) textures.incrementAndGet() else scenes.incrementAndGet()
                 if (failing.get()) {
                     return MockResponse().setResponseCode(429).setHeader("Content-Type", "application/json")
-                        .setBody("""{"error": {"message": "sin cuota"}}""")
+                        .setBody("""{"success": false, "errors": [{"message": "sin cuota"}]}""")
                 }
-                return MockResponse().setHeader("Content-Type", "application/json").setBody(
-                    """{"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", """ +
-                        """"data": "${image()}"}}]}}]}"""
-                )
+                return MockResponse().setHeader("Content-Type", "application/json")
+                    .setBody("""{"result": {"image": "${image()}"}, "success": true, "errors": []}""")
             }
         }
         server.start()
         AiBackground.config = AiBackground.Config(
-            geminiUrl = server.url("/gemini").toString(), cloudflareToken = "", bflKey = "", geminiKey = "gemini_test",
+            cloudflareUrl = server.url("/cf").toString(), cloudflareAccount = "acct_test", cloudflareToken = "cf_test", bflKey = "",
         )
     }
 

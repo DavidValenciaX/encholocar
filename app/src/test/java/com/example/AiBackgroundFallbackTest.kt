@@ -27,7 +27,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,7 +43,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Pruebas de extremo a extremo de [AiBackground] contra un servidor HTTP falso que hace de
- * Cloudflare, de FLUX 3 y de Gemini. Ejecutan el código real (peticiones, sondeo de FLUX,
+ * Cloudflare y de FLUX 3. Ejecutan el código real (peticiones, sondeo de FLUX,
  * decodificación y caché) para el fondo de un stage y para las texturas de los materiales, y
  * provocan los fallos que no se pueden forzar con las APIs de verdad.
  */
@@ -58,20 +57,14 @@ class AiBackgroundFallbackTest {
     private val requests = CopyOnWriteArrayList<RecordedRequest>()
 
     // Comportamiento del servidor falso; cada test cambia lo que necesita. Reciben el cuerpo de la petición
-    private var fluxSubmit: (String) -> MockResponse = { json("""{"id": "t1", "polling_url": "${server.url("/poll")}"}""") }
+    private var fluxSubmit: (String) -> MockResponse = { defaultSubmit() }
     private val fluxPolls = ArrayDeque<String>()
     private var sample: () -> MockResponse = { MockResponse().setBody(Buffer().write(image())) }
-    private var gemini: (String) -> MockResponse = { geminiImage(image()) }
     private var cloudflare: (String) -> MockResponse = { cloudflareImage(image()) }
     private val cloudflarePath = "/cf/acct_test/ai/run/@cf/black-forest-labs/flux-2-klein-4b"
 
     private fun json(body: String, code: Int = 200) =
         MockResponse().setResponseCode(code).setHeader("Content-Type", "application/json").setBody(body)
-
-    private fun geminiImage(png: ByteArray) = json(
-        """{"candidates": [{"content": {"parts": [{"inlineData": {"mimeType": "image/png", "data": """ +
-            """"${Base64.getEncoder().encodeToString(png)}"}}]}}]}"""
-    )
 
     private fun cloudflareImage(png: ByteArray) = json(
         """{"result": {"image": "${Base64.getEncoder().encodeToString(png)}"}, "success": true, "errors": [], "messages": []}"""
@@ -96,7 +89,6 @@ class AiBackgroundFallbackTest {
                     "/v1/flux-3-image" -> fluxSubmit(body(request))
                     "/poll" -> json(fluxPolls.removeFirstOrNull() ?: ready())
                     "/sample" -> sample()
-                    "/gemini" -> gemini(body(request))
                     cloudflarePath -> cloudflare(body(request))
                     else -> MockResponse().setResponseCode(404)
                 }
@@ -105,12 +97,10 @@ class AiBackgroundFallbackTest {
         server.start()
         AiBackground.config = AiBackground.Config(
             bflUrl = server.url("/v1").toString(),
-            geminiUrl = server.url("/gemini").toString(),
             cloudflareUrl = server.url("/cf").toString(),
             cloudflareAccount = "acct_test",
-            cloudflareToken = "", // desactivado salvo en sus tests: el resto prueban FLUX 3 y Gemini
+            cloudflareToken = "", // desactivado salvo en sus tests: el resto prueban FLUX 3
             bflKey = "bfl_test",
-            geminiKey = "gemini_test",
             pollIntervalMs = 5,
             pollTimeoutMs = 5_000,
         )
@@ -128,6 +118,27 @@ class AiBackgroundFallbackTest {
     private fun enableCloudflare(account: String = "acct_test") {
         AiBackground.config = AiBackground.config.copy(cloudflareAccount = account, cloudflareToken = "cf_test")
     }
+
+    /** Una imagen de FLUX 3 de ese tamaño y color. */
+    private fun fluxImage(color: Int = Color.GRAY, w: Int = 180, h: Int = 320) {
+        sample = { MockResponse().setBody(Buffer().write(image(color, w, h))) }
+    }
+
+    /** FLUX 3 rechaza la tarea con este mensaje. */
+    private fun fluxFails(detail: String = "Insufficient credits") {
+        fluxSubmit = { json("""{"detail": "$detail"}""", code = 402) }
+    }
+
+    /** FLUX 3 retiene la tarea hasta [release]; [arrived] avisa de que ya le llegó la petición. */
+    private fun holdFlux(arrived: CountDownLatch, release: CountDownLatch) {
+        fluxSubmit = { arrived.countDown(); release.await(10, TimeUnit.SECONDS); defaultSubmit() }
+    }
+
+    private fun defaultSubmit() = json("""{"id": "t1", "polling_url": "${server.url("/poll")}"}""")
+
+    /** Genera esperando un fallo; devuelve el error. */
+    private fun generateFails(): Throwable =
+        runCatching { generate() }.exceptionOrNull() ?: throw AssertionError("debía fallar")
 
     private fun ready() = """{"status": "Ready", "result": {"sample": "${server.url("/sample")}"}}"""
 
@@ -148,17 +159,16 @@ class AiBackgroundFallbackTest {
     private fun field(body: String, name: String) =
         body.substringAfter("name=\"$name\"").substringAfter("\r\n\r\n").substringBefore("\r\n")
 
-    // ---- Fondo del stage: FLUX 3 y Gemini ----
+    // ---- Fondo del stage: FLUX 3 ----
 
     @Test
-    fun `FLUX 3 funciona - envia el boceto y el prompt del fondo, sondea hasta Ready y no llama a Gemini`() {
+    fun `FLUX 3 funciona - envia el boceto y el prompt del fondo y sondea hasta Ready`() {
         fluxPolls += listOf("""{"status": "Pending"}""", """{"status": "Generating"}""", ready())
 
         assertNotNull(generate())
 
         assertEquals(1, count("/v1/flux-3-image"))
         assertEquals(3, count("/poll"))
-        assertEquals(0, count("/gemini"))
         assertNotNull("el fondo queda en caché", cached())
 
         val submit = requests.first { it.path == "/v1/flux-3-image" }
@@ -172,139 +182,93 @@ class AiBackgroundFallbackTest {
     }
 
     @Test
-    fun `si FLUX 3 responde con error HTTP se usa Gemini, con el mismo prompt y boceto`() {
-        fluxSubmit = { json("""{"detail": "Insufficient credits"}""", code = 402) }
+    fun `si FLUX 3 responde con error HTTP se lanza su mensaje sin reintentar ni guardar nada`() {
+        fluxFails("Insufficient credits")
 
-        assertNotNull(generate())
+        assertEquals("HTTP 402: Insufficient credits", generateFails().message)
 
         assertEquals("no reintenta un fallo de API", 1, count("/v1/flux-3-image"))
-        assertEquals(1, count("/gemini"))
-        assertNotNull(cached())
-
-        val request = requests.first { it.path == "/gemini" }
-        assertEquals("gemini_test", request.getHeader("x-goog-api-key"))
-        val body = JSONObject(body(request))
-        val parts = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
-        assertEquals("image/png", parts.getJSONObject(0).getJSONObject("inlineData").getString("mimeType"))
-        assertEquals(BackgroundPrompts.scene(level.stage), parts.getJSONObject(1).getString("text"))
-        assertEquals("9:16", body.getJSONObject("generationConfig").getJSONObject("imageConfig").getString("aspectRatio"))
+        assertNull(cached())
     }
 
     @Test
-    fun `si la tarea de FLUX 3 falla durante el sondeo se usa Gemini`() {
+    fun `si la tarea de FLUX 3 falla durante el sondeo es un fallo`() {
         fluxPolls += listOf("""{"status": "Pending"}""", """{"status": "Error", "details": "boom"}""")
 
-        assertNotNull(generate())
-
-        assertEquals(1, count("/gemini"))
+        assertTrue(generateFails().message!!.contains("boom"))
+        assertNull(cached())
     }
 
     @Test
-    fun `si FLUX 3 modera el contenido se usa Gemini`() {
+    fun `si FLUX 3 modera el contenido es un fallo`() {
         fluxPolls += """{"status": "Content Moderated"}"""
 
-        assertNotNull(generate())
-
-        assertEquals(1, count("/gemini"))
+        assertTrue(generateFails().message!!.contains("Content Moderated"))
+        assertNull(cached())
     }
 
     @Test
     fun `cualquier imagen vale - ya no se comprueba nada del nivel ni se reintenta`() {
         // Antes se medía si el agujero pintado caía en su sitio y se repetía la generación
-        sample = { MockResponse().setBody(Buffer().write(image(Color.WHITE))) }
+        fluxImage(Color.WHITE)
 
         assertNotNull(generate())
 
         assertEquals(1, count("/v1/flux-3-image"))
-        assertEquals(0, count("/gemini"))
-    }
-
-    @Test
-    fun `si FLUX 3 y Gemini fallan se lanza el error y no se guarda nada en cache`() {
-        fluxSubmit = { json("""{"detail": "Insufficient credits"}""", code = 402) }
-        gemini = { json("""{"error": {"message": "quota exceeded"}}""", code = 429) }
-
-        try {
-            generate()
-            fail("debía fallar")
-        } catch (e: IllegalStateException) {
-            assertEquals("HTTP 429: quota exceeded", e.message)
-        }
-        assertNull(cached())
-    }
-
-    @Test
-    fun `sin clave de BFL se usa Gemini directamente`() {
-        for (key in listOf("", GenerationChain.KEY_PLACEHOLDER)) {
-            AiBackground.config = AiBackground.config.copy(bflKey = key)
-            assertNotNull(generate())
-        }
-        assertEquals(0, count("/v1/flux-3-image"))
-        assertEquals(2, count("/gemini"))
     }
 
     @Test
     fun `sin ninguna clave el error lo dice`() {
-        AiBackground.config = AiBackground.config.copy(bflKey = "", geminiKey = "")
-        try {
-            generate()
-            fail("debía fallar")
-        } catch (e: IllegalStateException) {
-            assertEquals("No hay ninguna API key configurada en .env", e.message)
-        }
+        AiBackground.config = AiBackground.config.copy(bflKey = "")
+
+        assertEquals("No hay ninguna API key configurada en .env", generateFails().message)
         assertTrue(requests.isEmpty())
     }
 
     @Test
-    fun `si FLUX 3 no termina a tiempo se usa Gemini`() {
+    fun `una clave de ejemplo cuenta como si no hubiera clave`() {
+        AiBackground.config = AiBackground.config.copy(bflKey = GenerationChain.KEY_PLACEHOLDER)
+
+        assertEquals("No hay ninguna API key configurada en .env", generateFails().message)
+        assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun `si FLUX 3 no termina a tiempo es un fallo`() {
         AiBackground.config = AiBackground.config.copy(pollTimeoutMs = 40)
         repeat(200) { fluxPolls += """{"status": "Pending"}""" }
 
-        assertNotNull(generate())
+        assertTrue(generateFails().message!!.contains("tiempo de espera agotado"))
 
-        assertEquals(1, count("/gemini"))
         assertTrue("debe dejar de sondear al agotar el tiempo", count("/poll") < 200)
+        assertNull(cached())
     }
 
     @Test
-    fun `si FLUX 3 devuelve una imagen corrupta se usa Gemini`() {
+    fun `si FLUX 3 devuelve una imagen corrupta es un fallo y no se guarda`() {
         sample = { MockResponse().setBody("esto no es una imagen") }
 
-        assertNotNull(generate())
+        generateFails()
 
         assertEquals(1, count("/v1/flux-3-image"))
-        assertEquals(1, count("/gemini"))
+        assertNull(cached())
     }
 
     @Test
-    fun `si la descarga de la imagen de FLUX 3 falla se usa Gemini`() {
+    fun `si la descarga de la imagen de FLUX 3 falla es un fallo`() {
         sample = { MockResponse().setResponseCode(500) }
 
-        assertNotNull(generate())
-
-        assertEquals(1, count("/gemini"))
+        assertTrue(generateFails().message!!.contains("HTTP 500"))
+        assertNull(cached())
     }
 
     @Test
-    fun `si el servidor de FLUX 3 es inalcanzable se usa Gemini`() {
+    fun `si el servidor de FLUX 3 es inalcanzable es un fallo`() {
         AiBackground.config = AiBackground.config.copy(bflUrl = "http://127.0.0.1:1/v1")
 
-        assertNotNull(generate())
+        generateFails()
 
-        assertEquals(1, count("/gemini"))
-    }
-
-    @Test
-    fun `si Gemini responde sin imagen el error lo explica`() {
-        AiBackground.config = AiBackground.config.copy(bflKey = "")
-        gemini = { json("""{"candidates": [{"content": {"parts": [{"text": "no puedo"}]}}]}""") }
-
-        try {
-            generate()
-            fail("debía fallar")
-        } catch (e: IllegalStateException) {
-            assertTrue(e.message!!.startsWith("La respuesta no trae imagen"))
-        }
+        assertTrue(requests.isEmpty())
         assertNull(cached())
     }
 
@@ -315,13 +279,11 @@ class AiBackgroundFallbackTest {
         assertNotNull(generate())
         assertEquals(0, count(cloudflarePath))
         assertEquals(1, count("/v1/flux-3-image"))
-        assertEquals(0, count("/gemini"))
 
-        AiBackground.debugSkipProviders = 2 // salta también FLUX 3
-        assertNotNull(generate())
+        AiBackground.debugSkipProviders = 2 // salta también FLUX 3: no queda ninguno
+        generateFails()
         assertEquals(0, count(cloudflarePath))
         assertEquals(1, count("/v1/flux-3-image"))
-        assertEquals(1, count("/gemini"))
     }
 
     // ---- El boceto: el puesto vacío ----
@@ -415,7 +377,6 @@ class AiBackgroundFallbackTest {
 
         assertEquals(1, count(cloudflarePath))
         assertEquals(0, count("/v1/flux-3-image"))
-        assertEquals(0, count("/gemini"))
         assertNotNull("el fondo queda en caché", cached())
 
         val request = requests.single()
@@ -451,7 +412,6 @@ class AiBackgroundFallbackTest {
 
         assertEquals(1, count(cloudflarePath))
         assertEquals(1, count("/v1/flux-3-image"))
-        assertEquals(0, count("/gemini"))
     }
 
     @Test
@@ -489,19 +449,15 @@ class AiBackgroundFallbackTest {
     }
 
     @Test
-    fun `si fallan los tres modelos el error es el del ultimo`() {
+    fun `si fallan los dos modelos el error es el del ultimo`() {
         enableCloudflare()
         cloudflare = { json("""{"success": false, "errors": [{"message": "cf caido"}]}""", code = 500) }
-        fluxSubmit = { json("""{"detail": "Insufficient credits"}""", code = 402) }
-        gemini = { json("""{"error": {"message": "quota exceeded"}}""", code = 429) }
+        fluxFails("Insufficient credits")
 
-        try {
-            generate()
-            fail("debía fallar")
-        } catch (e: IllegalStateException) {
-            assertEquals("HTTP 429: quota exceeded", e.message)
-        }
+        assertEquals("HTTP 402: Insufficient credits", generateFails().message)
+
         assertEquals(1, count(cloudflarePath))
+        assertEquals(1, count("/v1/flux-3-image"))
         assertNull(cached())
     }
 
@@ -558,10 +514,9 @@ class AiBackgroundFallbackTest {
 
     @Test
     fun `si regenerar una textura falla se lanza el error y la anterior se conserva`() {
-        AiBackground.config = AiBackground.config.copy(bflKey = "")
-        gemini = { geminiImage(image(Color.YELLOW, 64, 64)) }
+        fluxImage(Color.YELLOW, 64, 64)
         textures(1)
-        gemini = { json("""{"error": {"message": "sin cuota"}}""", code = 429) }
+        fluxFails("sin cuota")
 
         val error = runCatching { runBlocking { AiBackground.regenerateTexture(context, Material.WOOD, 1) } }.exceptionOrNull()
 
@@ -571,23 +526,20 @@ class AiBackgroundFallbackTest {
 
     @Test
     fun `regenerar el fondo sustituye al anterior, y si falla lo conserva`() {
-        AiBackground.config = AiBackground.config.copy(bflKey = "")
-        gemini = { geminiImage(image(Color.GRAY, 90, 160)) }
+        fluxImage(Color.GRAY, 90, 160)
         generate()
-        gemini = { geminiImage(image(Color.GREEN, 45, 80)) }
+        fluxImage(Color.GREEN, 45, 80)
 
         assertEquals(45, generate().width)
         assertEquals(45, cached()!!.width)
 
-        gemini = { json("""{"error": {"message": "sin cuota"}}""", code = 429) }
+        fluxFails("sin cuota")
         assertTrue(runCatching { generate() }.isFailure)
         assertEquals("sigue el último fondo bueno", 45, cached()!!.width)
     }
 
     @Test
     fun `sabe que stages tienen ya fondo, en orden`() {
-        AiBackground.config = AiBackground.config.copy(bflKey = "")
-        gemini = { geminiImage(image()) }
         assertEquals(emptyList<Int>(), runBlocking { AiBackground.cachedStages(context) })
 
         listOf(12, 3, 21).forEach { generate(LevelManager.levelFor(it)) }
@@ -625,20 +577,14 @@ class AiBackgroundFallbackTest {
     }
 
     @Test
-    fun `FLUX 3 y Gemini reciben las texturas en formato cuadrado y sin imagen de referencia`() {
+    fun `FLUX 3 recibe las texturas en formato cuadrado y sin imagen de referencia`() {
         textures(1)
-        bodies("/v1/flux-3-image").map { JSONObject(it) }.forEach {
+        val sent = bodies("/v1/flux-3-image").map { JSONObject(it) }
+        assertEquals(Material.entries.map { BackgroundPrompts.texture(it, 1) }, sent.map { it.getString("prompt") })
+        sent.forEach {
             assertEquals("1:1", it.getString("aspect_ratio"))
             assertFalse("sin boceto", it.has("images"))
         }
-
-        AiBackground.config = AiBackground.config.copy(bflKey = "")
-        textures(2)
-        val body = JSONObject(bodies("/gemini").single())
-        val parts = body.getJSONArray("contents").getJSONObject(0).getJSONArray("parts")
-        assertEquals("solo el texto", 1, parts.length())
-        assertEquals(BackgroundPrompts.texture(Material.WOOD, 2), parts.getJSONObject(0).getString("text"))
-        assertEquals("1:1", body.getJSONObject("generationConfig").getJSONObject("imageConfig").getString("aspectRatio"))
     }
 
     @Test
@@ -650,13 +596,11 @@ class AiBackgroundFallbackTest {
 
         assertEquals(3, count(cloudflarePath))
         assertEquals(3, count("/v1/flux-3-image"))
-        assertEquals(0, count("/gemini"))
     }
 
     @Test
     fun `si no se puede generar ninguna textura no falla - quedan vacias y no se guarda nada`() {
-        fluxSubmit = { json("""{"detail": "Insufficient credits"}""", code = 402) }
-        gemini = { json("""{"error": {"message": "quota exceeded"}}""", code = 429) }
+        fluxFails()
 
         val set = textures(1)
 
@@ -666,7 +610,7 @@ class AiBackgroundFallbackTest {
 
     @Test
     fun `sin ninguna clave las texturas quedan vacias sin llamar a nadie`() {
-        AiBackground.config = AiBackground.config.copy(bflKey = "", geminiKey = "")
+        AiBackground.config = AiBackground.config.copy(bflKey = "")
 
         assertFalse(textures(1).complete)
 
@@ -675,11 +619,11 @@ class AiBackgroundFallbackTest {
 
     @Test
     fun `si falla una sola textura las demas se guardan y despues solo se pide la que falta`() {
-        AiBackground.config = AiBackground.config.copy(bflKey = "")
         val rubber = BackgroundPrompts.texture(Material.RUBBER, 1)
-        gemini = { body ->
-            if (JSONObject(body).toString().contains("molded rubber")) json("""{"error": {"message": "nope"}}""", code = 500)
-            else geminiImage(image(Color.YELLOW, 64, 64))
+        fluxImage(Color.YELLOW, 64, 64)
+        fluxSubmit = { body ->
+            if (JSONObject(body).getString("prompt") == rubber) json("""{"detail": "nope"}""", code = 500)
+            else defaultSubmit()
         }
 
         val first = textures(1)
@@ -689,38 +633,36 @@ class AiBackgroundFallbackTest {
         assertNotNull(first[Material.METAL])
         assertFalse(first.complete)
         assertEquals(setOf("wood_0.img", "metal_0.img"), files("textures_"))
-        assertEquals(3, count("/gemini"))
+        assertEquals(3, count("/v1/flux-3-image"))
 
         // Más adelante el modelo vuelve a funcionar
-        gemini = { geminiImage(image(Color.GREEN, 64, 64)) }
+        fluxSubmit = { defaultSubmit() }
+        fluxImage(Color.GREEN, 64, 64)
         val second = textures(1)
 
         assertTrue(second.complete)
-        assertEquals("solo se pide la goma", 4, count("/gemini"))
-        assertTrue(rubber in JSONObject(bodies("/gemini").last()).toString())
+        assertEquals("solo se pide la goma", 4, count("/v1/flux-3-image"))
+        assertEquals(rubber, JSONObject(bodies("/v1/flux-3-image").last()).getString("prompt"))
     }
 
     // ---- Adelantar el stage siguiente ----
 
     @Test
     fun `prepare deja listos el fondo y las texturas del stage, y despues ya no pide nada`() {
-        AiBackground.config = AiBackground.config.copy(bflKey = "")
-
         runBlocking { AiBackground.prepare(context, level) }
 
         assertNotNull(cached())
         assertTrue(cachedTextures(level.stage).complete)
-        assertEquals("un fondo y una textura por material", 1 + Material.entries.size, count("/gemini"))
+        assertEquals("un fondo y una textura por material", 1 + Material.entries.size, count("/v1/flux-3-image"))
 
         runBlocking { AiBackground.prepare(context, level) }
         assertNotNull(runBlocking { AiBackground.background(context, level) })
-        assertEquals("todo sale de la caché", 1 + Material.entries.size, count("/gemini"))
+        assertEquals("todo sale de la caché", 1 + Material.entries.size, count("/v1/flux-3-image"))
     }
 
     @Test
     fun `prepare no falla si ningun modelo responde, y no guarda nada`() {
-        fluxSubmit = { json("""{"detail": "Insufficient credits"}""", code = 402) }
-        gemini = { json("""{"error": {"message": "quota exceeded"}}""", code = 429) }
+        fluxFails()
 
         runBlocking { AiBackground.prepare(context, level) }
 
@@ -730,10 +672,9 @@ class AiBackgroundFallbackTest {
 
     @Test
     fun `quien pide un fondo que ya se esta generando espera esa misma peticion`() {
-        AiBackground.config = AiBackground.config.copy(bflKey = "")
         val arrived = CountDownLatch(1)
         val release = CountDownLatch(1)
-        gemini = { arrived.countDown(); release.await(10, TimeUnit.SECONDS); geminiImage(image()) }
+        holdFlux(arrived, release)
         val joinedBefore = AiBackground.joined.get()
 
         runBlocking {
@@ -745,15 +686,14 @@ class AiBackgroundFallbackTest {
             assertSame("las dos reciben la misma imagen", first.await(), second.await())
         }
 
-        assertEquals("una sola petición", 1, count("/gemini"))
+        assertEquals("una sola petición", 1, count("/v1/flux-3-image"))
     }
 
     @Test
     fun `si quien lo pedia deja de esperar, el fondo se termina y se guarda igual`() {
-        AiBackground.config = AiBackground.config.copy(bflKey = "")
         val arrived = CountDownLatch(1)
         val release = CountDownLatch(1)
-        gemini = { arrived.countDown(); release.await(10, TimeUnit.SECONDS); geminiImage(image()) }
+        holdFlux(arrived, release)
 
         runBlocking {
             val first = launch(Dispatchers.IO) { AiBackground.background(context, level) }
@@ -764,14 +704,13 @@ class AiBackgroundFallbackTest {
             assertNotNull(AiBackground.background(context, level))
         }
 
-        assertEquals("no se paga otra", 1, count("/gemini"))
+        assertEquals("no se paga otra", 1, count("/v1/flux-3-image"))
         assertNotNull(cached())
     }
 
     @Test
     fun `una textura corrupta no se guarda`() {
-        AiBackground.config = AiBackground.config.copy(bflKey = "")
-        gemini = { geminiImage("esto no es una imagen".toByteArray()) }
+        sample = { MockResponse().setBody("esto no es una imagen") }
 
         assertFalse(textures(1).complete)
 
@@ -780,17 +719,12 @@ class AiBackgroundFallbackTest {
 
     // ---- Administración: regenerar mientras el juego ya está generando ----
 
-    /** Gemini se queda esperando hasta [release]; [arrived] avisa de que ya le llegó la petición. */
-    private fun holdGemini(arrived: CountDownLatch, release: CountDownLatch, png: () -> ByteArray = { image() }) {
-        AiBackground.config = AiBackground.config.copy(bflKey = "")
-        gemini = { arrived.countDown(); release.await(10, TimeUnit.SECONDS); geminiImage(png()) }
-    }
 
     @Test
     fun `regenerar un fondo que el juego ya esta generando espera esa misma peticion`() {
         val arrived = CountDownLatch(1)
         val release = CountDownLatch(1)
-        holdGemini(arrived, release)
+        holdFlux(arrived, release)
         val joinedBefore = AiBackground.joined.get()
 
         runBlocking {
@@ -802,14 +736,15 @@ class AiBackgroundFallbackTest {
             assertSame(game.await(), admin.await())
         }
 
-        assertEquals("no se paga dos veces", 1, count("/gemini"))
+        assertEquals("no se paga dos veces", 1, count("/v1/flux-3-image"))
     }
 
     @Test
     fun `regenerar una textura que el juego ya esta generando espera esa misma peticion`() {
         val arrived = CountDownLatch(1)
         val release = CountDownLatch(1)
-        holdGemini(arrived, release) { image(Color.YELLOW, 64, 64) }
+        fluxImage(Color.YELLOW, 64, 64)
+        holdFlux(arrived, release)
         val joinedBefore = AiBackground.joined.get()
 
         runBlocking {
@@ -822,7 +757,7 @@ class AiBackgroundFallbackTest {
             assertSame(game.await()[Material.WOOD], admin.await())
         }
 
-        assertEquals("una petición por material, ninguna repetida", Material.entries.size, count("/gemini"))
+        assertEquals("una petición por material, ninguna repetida", Material.entries.size, count("/v1/flux-3-image"))
     }
 
     // ---- Caché: nunca una imagen a medias ----
@@ -876,7 +811,6 @@ class AiBackgroundFallbackTest {
 
     @Test
     fun `un fondo guardado que no se puede leer se trata como si no estuviera, sin decir que se cargo`() {
-        AiBackground.config = AiBackground.config.copy(bflKey = "")
         generate()
         val saved = context.filesDir.walkTopDown().single { it.isFile && it.parentFile!!.name.startsWith("backgrounds_") }
         saved.writeBytes("no es una imagen".toByteArray())

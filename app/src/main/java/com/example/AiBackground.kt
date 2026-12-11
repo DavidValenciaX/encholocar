@@ -39,7 +39,7 @@ import java.util.concurrent.atomic.AtomicInteger
  *  - la textura de cada material ([generateTextures]), que se comparte entre stages.
  * El agujero y los obstáculos NO van en la imagen: los pinta el juego encima (ver [Sprites]).
  *
- * Se prueban tres modelos en orden (ver [providers]); si uno falla se pasa al siguiente. La
+ * Se prueban dos modelos en orden (ver [providers]); si uno falla se pasa al siguiente. La
  * lógica de la cadena está en [GenerationChain].
  *
  * PROTOTIPO: las API keys van dentro del APK (BuildConfig) y se pueden extraer.
@@ -54,7 +54,6 @@ object AiBackground {
     // Las texturas tienen además su versión, para poder cambiarlas sin tirar los fondos
     private const val TEXTURE_VERSION = 2
     private const val TEXTURE_DIR = "textures_p${PROMPT_VERSION}_t$TEXTURE_VERSION"
-    private const val GEMINI_MODEL = "gemini-3.1-flash-image"
     private val JSON = "application/json".toMediaType()
     private val PNG = "image/png".toMediaType()
     /** Cloudflare exige imágenes de entrada de 512 px como mucho: el boceto va a 288x512 (9:16). */
@@ -66,15 +65,12 @@ object AiBackground {
     /** Direcciones y claves de las APIs. Los tests lo sustituyen para apuntar a un servidor falso. */
     data class Config(
         val bflUrl: String = "https://api.bfl.ai/v1",
-        val geminiUrl: String =
-            "https://generativelanguage.googleapis.com/v1beta/models/$GEMINI_MODEL:generateContent",
         val cloudflareUrl: String = "https://api.cloudflare.com/client/v4/accounts",
         val cloudflareModel: String = "@cf/black-forest-labs/flux-2-klein-4b",
         /** Cloudflare necesita las dos cosas: el id de la cuenta y un token con permiso de Workers AI. */
         val cloudflareAccount: String = BuildConfig.CLOUDFLARE_ACCOUNT_ID,
         val cloudflareToken: String = BuildConfig.CLOUDFLARE_API_TOKEN,
         val bflKey: String = BuildConfig.BFL_API_KEY,
-        val geminiKey: String = BuildConfig.GEMINI_API_KEY,
         /** Cada cuánto se consulta si FLUX ha terminado. */
         val pollIntervalMs: Long = 1500,
         val pollTimeoutMs: Long = 120_000,
@@ -111,7 +107,6 @@ object AiBackground {
      *     gratuita (10 000 "neurons"). No sabe colocar agujeros ni tablones (los movía o los
      *     inventaba, igual que klein 9B), pero ya no hace falta: solo pinta el puesto vacío.
      *  2. FLUX 3 Image (Black Forest Labs): ~$0.048 por imagen.
-     *  3. Gemini 3.1 Flash Image: ~$0.067 por imagen.
      */
     private fun providers(job: Job): List<GenerationChain.Provider> {
         val cfg = config
@@ -125,15 +120,12 @@ object AiBackground {
             GenerationChain.Provider("FLUX 3", "BFL_API_KEY", cfg.bflKey, attempts = 1) { key ->
                 requestBfl(cfg, "flux-3-image", key, job)
             },
-            GenerationChain.Provider("Gemini 3.1 Flash", "GEMINI_API_KEY", cfg.geminiKey, attempts = 1) { key ->
-                requestGemini(cfg, key, job)
-            },
         )
     }
 
     /**
      * Solo para pruebas (MainActivity lo fija en builds debug): salta los N primeros modelos de
-     * la cadena para ejercitar los de reserva (1 salta Cloudflare; 2, también FLUX 3).
+     * la cadena para ejercitar el de reserva (1 salta Cloudflare y va directo a FLUX 3).
      */
     var debugSkipProviders = 0
 
@@ -450,32 +442,5 @@ object AiBackground {
                 else -> error("$endpoint: $status ${result.opt("details") ?: ""}".trim())
             }
         }
-    }
-
-    /** Gemini: prompt y, si lo hay, el boceto, en una sola llamada; la imagen llega en base64. */
-    private fun requestGemini(cfg: Config, apiKey: String, job: Job): ByteArray {
-        val parts = JSONArray()
-        sketchBase64(job)?.let {
-            parts.put(JSONObject().put("inlineData", JSONObject().put("mimeType", "image/png").put("data", it)))
-        }
-        parts.put(JSONObject().put("text", job.prompt))
-        val body = JSONObject()
-            .put("contents", JSONArray().put(JSONObject().put("parts", parts)))
-            .put("generationConfig", JSONObject()
-                .put("responseModalities", JSONArray().put("IMAGE"))
-                .put("imageConfig", JSONObject().put("aspectRatio", if (job.square) "1:1" else "9:16")))
-            .toString()
-        val text = call(
-            Request.Builder().url(cfg.geminiUrl).header("x-goog-api-key", apiKey)
-                .post(body.toRequestBody(JSON)).build()
-        ) { it.getJSONObject("error").getString("message") }
-
-        val answer = JSONObject(text).getJSONArray("candidates")
-            .getJSONObject(0).getJSONObject("content").getJSONArray("parts")
-        val b64 = (0 until answer.length())
-            .map { answer.getJSONObject(it) }
-            .firstNotNullOfOrNull { it.optJSONObject("inlineData")?.optString("data") }
-            ?: throw IllegalStateException("La respuesta no trae imagen: ${text.take(300)}")
-        return Base64.decode(b64, Base64.DEFAULT)
     }
 }

@@ -44,59 +44,59 @@ class GenerationChainTest {
     @Test
     fun `si el principal acierta no se llama al de reserva`() = runTest {
         val flux = Fake("flux", 2, script = arrayOf({ image(100) }))
-        val gemini = Fake("gemini", 1, script = arrayOf({ image(100) }))
+        val reserva = Fake("reserva", 1, script = arrayOf({ image(100) }))
 
-        val result = run(flux, gemini)
+        val result = run(flux, reserva)
 
         assertEquals("flux", result.provider)
         assertTrue(result.accepted)
         assertEquals(1, flux.calls)
-        assertEquals(0, gemini.calls)
+        assertEquals(0, reserva.calls)
     }
 
     @Test
     fun `si la API del principal falla se usa el de reserva sin reintentar`() = runTest {
         val flux = Fake("flux", 2, script = arrayOf({ throw IllegalStateException("HTTP 402: sin saldo") }))
-        val gemini = Fake("gemini", 1, script = arrayOf({ image(95) }))
+        val reserva = Fake("reserva", 1, script = arrayOf({ image(95) }))
 
-        val result = run(flux, gemini)
+        val result = run(flux, reserva)
 
-        assertEquals("gemini", result.provider)
+        assertEquals("reserva", result.provider)
         assertTrue(result.accepted)
         assertEquals("un fallo de API no se reintenta", 1, flux.calls)
-        assertEquals(1, gemini.calls)
+        assertEquals(1, reserva.calls)
     }
 
     @Test
     fun `si el agujero no cae en su sitio reintenta y luego pasa al de reserva`() = runTest {
         val flux = Fake("flux", 2, script = arrayOf({ image(40) }, { image(59) }))
-        val gemini = Fake("gemini", 1, script = arrayOf({ image(100) }))
+        val reserva = Fake("reserva", 1, script = arrayOf({ image(100) }))
 
-        val result = run(flux, gemini)
+        val result = run(flux, reserva)
 
-        assertEquals("gemini", result.provider)
+        assertEquals("reserva", result.provider)
         assertEquals("agota sus 2 intentos", 2, flux.calls)
-        assertEquals(1, gemini.calls)
+        assertEquals(1, reserva.calls)
     }
 
     @Test
     fun `si el segundo intento del principal acierta no se llama al de reserva`() = runTest {
         val flux = Fake("flux", 2, script = arrayOf({ image(40) }, { image(90) }))
-        val gemini = Fake("gemini", 1, script = arrayOf({ image(100) }))
+        val reserva = Fake("reserva", 1, script = arrayOf({ image(100) }))
 
-        val result = run(flux, gemini)
+        val result = run(flux, reserva)
 
         assertEquals("flux", result.provider)
         assertEquals(0.90f, result.score, 0.001f)
-        assertEquals(0, gemini.calls)
+        assertEquals(0, reserva.calls)
     }
 
     @Test
     fun `si ninguna imagen pasa la comprobacion devuelve la mejor sin aceptarla`() = runTest {
         val flux = Fake("flux", 2, script = arrayOf({ image(40) }, { image(70) }))
-        val gemini = Fake("gemini", 1, script = arrayOf({ image(55) }))
+        val reserva = Fake("reserva", 1, script = arrayOf({ image(55) }))
 
-        val result = run(flux, gemini)
+        val result = run(flux, reserva)
 
         assertEquals("flux", result.provider)
         assertEquals(0.70f, result.score, 0.001f)
@@ -107,10 +107,10 @@ class GenerationChainTest {
     fun `si todos los modelos fallan lanza el ultimo error`() = runTest {
         val last = IllegalStateException("HTTP 429: límite")
         val flux = Fake("flux", 2, script = arrayOf({ throw IllegalStateException("HTTP 500") }))
-        val gemini = Fake("gemini", 1, script = arrayOf({ throw last }))
+        val reserva = Fake("reserva", 1, script = arrayOf({ throw last }))
 
         try {
-            run(flux, gemini)
+            run(flux, reserva)
             fail("debía lanzar excepción")
         } catch (e: IllegalStateException) {
             assertSame(last, e)
@@ -120,9 +120,9 @@ class GenerationChainTest {
     @Test
     fun `si el de reserva falla se conserva la imagen imperfecta del principal`() = runTest {
         val flux = Fake("flux", 2, script = arrayOf({ image(40) }, { image(30) }))
-        val gemini = Fake("gemini", 1, script = arrayOf({ throw IllegalStateException("HTTP 503") }))
+        val reserva = Fake("reserva", 1, script = arrayOf({ throw IllegalStateException("HTTP 503") }))
 
-        val result = run(flux, gemini)
+        val result = run(flux, reserva)
 
         assertEquals("flux", result.provider)
         assertEquals(0.40f, result.score, 0.001f)
@@ -133,11 +133,11 @@ class GenerationChainTest {
     fun `un modelo sin clave se omite sin llamarlo`() = runTest {
         for (missing in listOf("", "  ", GenerationChain.KEY_PLACEHOLDER)) {
             val flux = Fake("flux", 2, key = missing, script = arrayOf({ image(100) }))
-            val gemini = Fake("gemini", 1, script = arrayOf({ image(100) }))
+            val reserva = Fake("reserva", 1, script = arrayOf({ image(100) }))
 
-            val result = run(flux, gemini)
+            val result = run(flux, reserva)
 
-            assertEquals("gemini", result.provider)
+            assertEquals("reserva", result.provider)
             assertEquals(0, flux.calls)
         }
     }
@@ -145,10 +145,10 @@ class GenerationChainTest {
     @Test
     fun `sin ninguna clave lanza un error que lo explica`() = runTest {
         val flux = Fake("flux", 2, key = "", script = arrayOf({ image(100) }))
-        val gemini = Fake("gemini", 1, key = GenerationChain.KEY_PLACEHOLDER, script = arrayOf({ image(100) }))
+        val reserva = Fake("reserva", 1, key = GenerationChain.KEY_PLACEHOLDER, script = arrayOf({ image(100) }))
 
         try {
-            run(flux, gemini)
+            run(flux, reserva)
             fail("debía lanzar excepción")
         } catch (e: IllegalStateException) {
             assertTrue(e.message!!.contains("API key"))
@@ -158,26 +158,26 @@ class GenerationChainTest {
     @Test
     fun `una imagen ilegible pasa al siguiente modelo`() = runTest {
         val flux = Fake("flux", 2, script = arrayOf({ byteArrayOf(-1) }))
-        val gemini = Fake("gemini", 1, script = arrayOf({ image(100) }))
+        val reserva = Fake("reserva", 1, script = arrayOf({ image(100) }))
 
-        val result = GenerationChain.run(listOf(flux.provider, gemini.provider), minScore) {
+        val result = GenerationChain.run(listOf(flux.provider, reserva.provider), minScore) {
             if (it[0] < 0) null else it[0] / 100f
         }
 
-        assertEquals("gemini", result.provider)
+        assertEquals("reserva", result.provider)
         assertEquals(1, flux.calls)
     }
 
     @Test
     fun `la cancelacion no se trata como fallo del modelo`() = runTest {
         val flux = Fake("flux", 2, script = arrayOf({ throw CancellationException("cambio de stage") }))
-        val gemini = Fake("gemini", 1, script = arrayOf({ image(100) }))
+        val reserva = Fake("reserva", 1, script = arrayOf({ image(100) }))
 
         try {
-            run(flux, gemini)
+            run(flux, reserva)
             fail("debía propagar la cancelación")
         } catch (e: CancellationException) {
-            assertEquals(0, gemini.calls)
+            assertEquals(0, reserva.calls)
         }
     }
 }
