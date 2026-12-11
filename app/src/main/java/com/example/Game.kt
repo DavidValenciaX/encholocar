@@ -320,8 +320,10 @@ object LevelManager {
      * También de la 15 a la 23 y de la 25 a la 50: los guardianes en órbita salen en pocos niveles, y
      * con casi todas esas semillas no había ningún rebotador en órbita pasada su presentación; con
      * las demás el agujero no se esquinaba o algún stage quedaba lejos de su dificultad objetivo.
+     * Y la 52: el jefe del mundo 9 no quedaba más difícil que su mundo, y salían pocas figuras
+     * móviles y casi todas de goma.
      */
-    const val LAYOUT_VERSION = 52
+    const val LAYOUT_VERSION = 53
 
     /** Altura (v) del borde del mostrador; la bola sale de encima de él. */
     const val COUNTER_V = 0.70f
@@ -470,9 +472,10 @@ object LevelManager {
      * el [FIRST_MOVING_SHAPE_STAGE] y el siguiente (el respiro de la mitad del mundo 14), con una
      * sola figura, de madera, que se mueve, y nada más moviéndose. Después, cada figura que pueda
      * ([ShapeKind.canSway]) se mueve con probabilidad [MOVING_SHAPE_SHARE], si le cabe el recorrido.
+     * Es alta porque a las figuras grandes pocas veces les cabe: solo a una de cada tres.
      */
     const val FIRST_MOVING_SHAPE_STAGE = 136
-    const val MOVING_SHAPE_SHARE = 0.5f
+    const val MOVING_SHAPE_SHARE = 0.8f
 
     /**
      * Inclinación mínima, en grados, de las caras de una figura de goma que miran hacia arriba (ver
@@ -1010,10 +1013,8 @@ object LevelManager {
             repeat(ROUND_SWAY_TRIES) {
                 val sway = NSway(range(MIN_ROUND_TRAVEL, MAX_ROUND_TRAVEL),
                     rnd.nextInt(MIN_SWAY_PERIOD, MAX_SWAY_PERIOD + 1), rnd.nextFloat(), rnd.nextBoolean())
-                val inside = shape.u - shape.r - sway.du >= SIDE_MARGIN && shape.u + shape.r + sway.du <= 1f - SIDE_MARGIN &&
-                    shape.v - sway.dv >= SHAPE_TOP_V && shape.v + sway.dv <= SHAPE_BOTTOM_V
                 val moving = shape.copy(sway = sway)
-                if (inside && shape.kind.canSway(sway.vertical, shape.angle) && !hasOverlaps(base.copy(shapes = others + moving))) return sway
+                if (swayFits(moving) && shape.kind.canSway(sway.vertical, shape.angle) && !hasOverlaps(base.copy(shapes = others + moving))) return sway
             }
             return null
         }
@@ -1068,6 +1069,18 @@ object LevelManager {
         if ((introducesShape(stage) || introducesRubberShape(stage) || introducesMovingShape(stage) || introducesSpinningShape(stage)) &&
             shapes.isEmpty()) return base.copy(shapes = listOf(NShape(kinds.last(), holeU, holeV, MIN_SHAPE_R * kinds.last().size, 0f)))
         return base.copy(shapes = shapes)
+    }
+
+    /**
+     * ¿Cabe todo el recorrido de la figura con vaivén [shape]? Sus vértices, en los dos extremos,
+     * quedan a [SIDE_MARGIN] de los lados y su centro en la franja [SHAPE_TOP_V]..[SHAPE_BOTTOM_V].
+     * Cuentan los vértices y no el radio: el rombo, por ejemplo, es mucho más estrecho que alto.
+     */
+    internal fun swayFits(shape: NShape): Boolean {
+        val sway = shape.sway ?: return true
+        val us = shape.vertices().map { it.first }
+        return us.min() - sway.du >= SIDE_MARGIN && us.max() + sway.du <= 1f - SIDE_MARGIN &&
+            shape.v - sway.dv >= SHAPE_TOP_V && shape.v + sway.dv <= SHAPE_BOTTOM_V
     }
 
     /** Figuras que ya pueden salir en un stage, en el orden en que se estrenaron. */

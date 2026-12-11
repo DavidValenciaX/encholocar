@@ -2,6 +2,7 @@ package com.example
 
 import androidx.compose.ui.geometry.Offset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -469,7 +470,7 @@ class LevelManagerTest {
      */
     @Test
     fun `la disposicion de los niveles no cambia sin subir LAYOUT_VERSION`() {
-        assertEquals("actualiza este test junto con LAYOUT_VERSION", 51, LevelManager.LAYOUT_VERSION)
+        assertEquals("actualiza este test junto con LAYOUT_VERSION", 53, LevelManager.LAYOUT_VERSION)
 
         val s1 = LevelManager.levelFor(1)
         assertEquals(PINNED_S1_U, s1.holeU, 1e-6f)
@@ -547,40 +548,39 @@ class LevelManagerTest {
         /** Entrantes de cada figura que los tiene. */
         val NOTCHES = mapOf(ShapeKind.CROSS to 4, ShapeKind.STAR to 5, ShapeKind.ARROW to 2, ShapeKind.STAR4 to 4)
 
-        const val PINNED_S1_U = 0.6544194f
-        const val PINNED_S1_V = 0.34308845f
+        const val PINNED_S1_U = 0.37374133f
+        const val PINNED_S1_V = 0.30654877f
         const val PINNED_S1_R = 0.085f
-        const val PINNED_S4_U = 0.5398904f
-        const val PINNED_S4_V = 0.37954247f
+        const val PINNED_S4_U = 0.3022189f
+        const val PINNED_S4_V = 0.32882336f
         val PINNED_S4_PLANKS = listOf(
-            NRect(0.5647043f, 0.5181332f, 0.23529568f, 0.022f),
-            NRect(0.40884387f, 0.62213206f, 0.23545024f, 0.022f),
+            NRect(0.54319036f, 0.49061728f, 0.20287356f, 0.022f),
+            NRect(0.5488808f, 0.6044134f, 0.25111923f, 0.022f),
         )
-        const val PINNED_S6_SLOPES = "[NSlope(u1=0.28213698, v1=0.56842864, u2=0.4456076, v2=0.5196607, h=0.022, sway=null)]"
-        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.59658146, holeV=0.26296103, holeR=0.05759696, " +
-            "obstacles=[NRect(u=0.42880538, v=0.39470023, w=0.30651492, h=0.022, sway=null), " +
-            "NRect(u=0.48307502, v=0.5283932, w=0.316925, h=0.022, sway=null), " +
-            "NRect(u=0.3233831, v=0.6161307, w=0.3203819, h=0.022, sway=null)], slopes=[], " +
-            "pegs=[NPeg(u=0.51948774, v=0.17, r=0.022, sway=null, orbit=null)], wind=0.3458319, " +
-            "bumpers=[], portal=null, challenge=Challenge(atMost=false, bounces=2), shapes=[], holeSway=null)"
-        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.49877784, v=0.28161833, r=0.081560306, angle=52.344147, rubber=false, sway=null, spin=null)]"
-        const val PINNED_S23_SWAY = "NSway(travel=0.107465, period=237, phase=0.8785269, vertical=false)"
-        const val PINNED_S33_PEG = "NPeg(u=0.28889358, v=0.37704337, r=0.022, " +
-            "sway=NSway(travel=0.05445691, period=267, phase=0.5367662, vertical=true), orbit=null)"
-        const val PINNED_S43_PEG = "NPeg(u=0.4687255, v=0.26968747, r=0.022, sway=null, " +
-            "orbit=NOrbit(u=0.5822562, v=0.30208564, period=248, clockwise=true))"
-        const val PINNED_S71_SHAPES = "[NShape(kind=CROSS, u=0.6942303, v=0.33096737, r=0.08052069, angle=346.81125, rubber=false, sway=null, spin=null)]"
-        const val PINNED_S81_SHAPES = "[NShape(kind=STAR, u=0.2955429, v=0.24820682, r=0.08955775, angle=213.06554, rubber=false, sway=null, spin=null)]"
-        const val PINNED_S91_SHAPES = "[NShape(kind=HEXAGON, u=0.4813552, v=0.3904814, r=0.090795085, angle=179.32028, rubber=false, sway=null, spin=null)]"
-        const val PINNED_S101_SHAPES = "[NShape(kind=WEDGE, u=0.6551658, v=0.2843712, r=0.08778212, angle=0.0, rubber=false, sway=null, spin=null)]"
-        const val PINNED_S111_SHAPES = "[NShape(kind=ARROW, u=0.704097, v=0.33460537, r=0.082132995, angle=129.52962, rubber=false, sway=null, spin=null)]"
-        const val PINNED_S121_SHAPES = "[NShape(kind=STAR4, u=0.628533, v=0.24398811, r=0.10530159, angle=357.31097, rubber=false, sway=null, spin=null)]"
-        const val PINNED_S126_SHAPES = "[NShape(kind=RHOMBUS, u=0.52946997, v=0.24216719, r=0.10282332, angle=0.0, rubber=true, sway=null, spin=null)]"
-        const val PINNED_S136_SHAPES = "[NShape(kind=WEDGE, u=0.6487594, v=0.33101287, r=0.09021947, angle=0.0, rubber=false, " +
-            "sway=NSway(travel=0.071224876, period=189, phase=0.36182034, vertical=true), spin=null)]"
-        const val PINNED_S156_SHAPES = "[NShape(kind=TRAPEZOID, u=0.69525373, v=0.33383298, r=0.09294814, angle=0.0, rubber=false, " +
-            "sway=null, spin=NSpin(period=266, clockwise=false))]"
-        const val PINNED_S146_HOLE = "0.27694744 0.34616488 NSway(travel=0.09694743, period=284, phase=0.4694519, vertical=false)"
+        const val PINNED_S6_SLOPES = "[NSlope(u1=0.6554138, v1=0.5129507, u2=0.8, v2=0.5570665, h=0.022, sway=null)]"
+        const val PINNED_S20 = "LevelSpec(stage=20, holeU=0.7498457, holeV=0.3081322, holeR=0.06527026," +
+            " obstacles=[NRect(u=0.40852347, v=0.43729836, w=0.33923548, h=0.022, sway=null), NRect(u=0.51689374, v=0.5350071, w=0.28310627, h=0.022, sway=null)]," +
+            " slopes=[NSlope(u1=0.32768282, v1=0.6075194, u2=0.5334389, v2=0.6679069, h=0.022, sway=null)]," +
+            " pegs=[NPeg(u=0.7295796, v=0.21685253, r=0.022, sway=null, orbit=null)]," +
+            " wind=0.27859876, bumpers=[], portal=null, challenge=Challenge(atMost=false, bounces=3), shapes=[], holeSway=null)"
+        const val PINNED_S21_SHAPES = "[NShape(kind=TRIANGLE, u=0.6579701, v=0.4706653, r=0.083899766, angle=64.05954, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S23_SWAY = "NSway(travel=0.06471042, period=291, phase=0.3517539, vertical=false)"
+        const val PINNED_S33_PEG = "NPeg(u=0.70932126, v=0.4047308, r=0.022, " +
+            "sway=NSway(travel=0.073589, period=184, phase=0.37768137, vertical=true), orbit=null)"
+        const val PINNED_S43_PEG = "NPeg(u=0.75866663, v=0.28458765, r=0.022, sway=null, " +
+            "orbit=NOrbit(u=0.595015, v=0.30009365, period=314, clockwise=true))"
+        const val PINNED_S71_SHAPES = "[NShape(kind=CROSS, u=0.6699029, v=0.33377942, r=0.10300272, angle=213.09918, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S81_SHAPES = "[NShape(kind=STAR, u=0.6095755, v=0.24627775, r=0.1059903, angle=308.46506, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S91_SHAPES = "[NShape(kind=HEXAGON, u=0.3995651, v=0.36205783, r=0.09721792, angle=5.915923, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S101_SHAPES = "[NShape(kind=WEDGE, u=0.5607575, v=0.24438111, r=0.13218981, angle=0.0, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S111_SHAPES = "[NShape(kind=ARROW, u=0.44876763, v=0.26716596, r=0.10318944, angle=294.16724, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S121_SHAPES = "[NShape(kind=STAR4, u=0.3612466, v=0.26656866, r=0.09909165, angle=272.94928, rubber=false, sway=null, spin=null)]"
+        const val PINNED_S126_SHAPES = "[NShape(kind=HEXAGON, u=0.31940126, v=0.5183229, r=0.08033009, angle=63.0, rubber=true, sway=null, spin=null)]"
+        const val PINNED_S136_SHAPES = "[NShape(kind=RHOMBUS, u=0.64753646, v=0.36193877, r=0.10038397, angle=0.0, rubber=false, " +
+            "sway=NSway(travel=0.05460693, period=224, phase=0.47240418, vertical=true), spin=null)]"
+        const val PINNED_S156_SHAPES = "[NShape(kind=RHOMBOID, u=0.6084504, v=0.2891886, r=0.10891208, angle=0.0, rubber=false, " +
+            "sway=null, spin=NSpin(period=307, clockwise=false))]"
+        const val PINNED_S146_HOLE = "0.6547344 0.29662138 NSway(travel=0.089142546, period=260, phase=0.728833, vertical=false)"
     }
 
     @Test
@@ -1129,6 +1129,27 @@ class LevelManagerTest {
                 assertTrue("$what: en su franja", v >= LevelManager.SHAPE_TOP_V - 1e-5f && v <= LevelManager.SHAPE_BOTTOM_V + 1e-5f)
             }
         }
+    }
+
+    @Test
+    fun `una figura estrecha puede ir de lado a lado cerca del borde aunque su radio no quepa`() {
+        // Rombo grande: radio 0.1375, pero solo 0.0825 de ancho a cada lado del centro
+        val rhombus = NShape(ShapeKind.RHOMBUS, 0.35f, 0.40f, LevelManager.MAX_SHAPE_R * ShapeKind.RHOMBUS.size, 0f)
+        val sideways = NSway(0.06f, 200, 0f, vertical = false)
+        assertTrue("radio que no cabe", rhombus.u - rhombus.r - sideways.du < LevelManager.SIDE_MARGIN)
+        assertTrue("pero los vértices sí", LevelManager.swayFits(rhombus.copy(sway = sideways)))
+        assertFalse("más cerca del borde, un extremo se sale", LevelManager.swayFits(rhombus.copy(u = 0.33f, sway = sideways)))
+        assertFalse("y por la derecha igual", LevelManager.swayFits(rhombus.copy(u = 0.67f, sway = sideways)))
+    }
+
+    @Test
+    fun `una figura que va de arriba abajo tiene que quedarse en su franja`() {
+        val hexagon = NShape(ShapeKind.HEXAGON, 0.5f, 0.40f, 0.08f, 0f)
+        val upDown = NSway(0.05f, 200, 0f, vertical = true)
+        assertTrue(LevelManager.swayFits(hexagon.copy(sway = upDown)))
+        assertFalse("muy arriba", LevelManager.swayFits(hexagon.copy(v = LevelManager.SHAPE_TOP_V + 0.02f, sway = upDown)))
+        assertFalse("muy abajo", LevelManager.swayFits(hexagon.copy(v = LevelManager.SHAPE_BOTTOM_V - 0.02f, sway = upDown)))
+        assertTrue("quieta, cabe siempre", LevelManager.swayFits(hexagon))
     }
 
     @Test
