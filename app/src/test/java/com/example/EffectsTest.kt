@@ -326,6 +326,15 @@ class EffectsTest {
     }
 
     @Test
+    fun `las rafagas son solo ondas y rizos, sin bucles, y se van turnando`() {
+        assertEquals(listOf("STREAK", "CURL"), GustShape.entries.map { it.name })
+        for (wind in listOf(0.03f, 0.40f, -0.24f)) {
+            val shapes = Effects.gusts(wind, 0.4f).map { it.shape }
+            assertTrue("dos seguidas iguales: $shapes", shapes.zipWithNext().all { (a, b) -> a != b })
+        }
+    }
+
+    @Test
     fun `cada rafaga se va trazando desde la cola y despues se borra por la cola`() {
         // La primera ráfaga da una vuelta por ciclo empezando en la fase 0
         val steps = (0..199).map { Effects.gusts(0.40f, it / 200f).first() } +
@@ -374,7 +383,7 @@ class EffectsTest {
     }
 
     @Test
-    fun `la onda no se cruza, el bucle y el rizo dan la vuelta`() {
+    fun `la onda no se cruza y el rizo da la vuelta`() {
         // Vueltas que da la dirección del trazo a lo largo del dibujo
         fun turns(shape: GustShape): Float {
             val angles = Effects.gustLine(shape).zipWithNext { a, b -> kotlin.math.atan2(b.y - a.y, b.x - a.x) }
@@ -388,7 +397,6 @@ class EffectsTest {
         assertEquals("la onda acaba mirando hacia donde empezó", 0f, turns(GustShape.STREAK), 0.05f)
         assertTrue("la onda siempre avanza", Effects.gustLine(GustShape.STREAK).zipWithNext().all { (a, b) -> b.x > a.x })
         // En pantalla la y crece hacia abajo: girar hacia arriba yendo a la derecha es negativo
-        assertEquals("el bucle da una vuelta completa hacia arriba", -1f, turns(GustShape.LOOP), 0.05f)
         assertTrue("el rizo da más de una vuelta: ${turns(GustShape.CURL)}", turns(GustShape.CURL) < -1.3f)
         val curl = Effects.gustLine(GustShape.CURL)
         assertTrue("el rizo acaba vuelto hacia dentro", curl.last().x < curl.maxOf { it.x } - 0.05f)

@@ -14,8 +14,8 @@ import kotlin.random.Random
 /** Una chispa de celebración. [life] va de 1 (recién salida) a 0 (apagada); [tint] elige su color. */
 data class Spark(val pos: Offset, val vel: Offset, val life: Float, val tint: Int)
 
-/** Dibujo de una ráfaga: una onda suave, un bucle a mitad de camino o un rizo en espiral al final. */
-enum class GustShape { STREAK, LOOP, CURL }
+/** Dibujo de una ráfaga: una onda suave o un rizo en espiral al final. */
+enum class GustShape { STREAK, CURL }
 
 /**
  * Una ráfaga de viento, en fracciones de la pantalla: su cola está en ([u], [v]) y se extiende
@@ -190,11 +190,6 @@ object Effects {
      */
     private fun gustPoint(shape: GustShape, t: Float): Offset = when (shape) {
         GustShape.STREAK -> Offset(t, -0.05f * sin(2 * PI.toFloat() * t))
-        GustShape.LOOP -> {
-            // Avanza recto y, a mitad de camino, da una vuelta completa por encima de su línea
-            val angle = 2 * PI.toFloat() * smooth((t - 0.15f) / 0.7f)
-            Offset(t + 0.14f * sin(angle), -0.14f * (1f - cos(angle)))
-        }
         GustShape.CURL -> if (t < 0.55f) {
             val s = t / 0.55f
             Offset(0.8f * s, 0.03f * sin(PI.toFloat() * s) * sin(PI.toFloat() * s))
