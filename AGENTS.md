@@ -150,6 +150,8 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   los molinillos (ver más abajo).
 - **Las figuras son grandes y algunas van derechas.** Miden de `MIN_SHAPE_R` a `MAX_SHAPE_R` (de
   tres a cuatro radios de bola), como un tablón corto: más pequeñas parecen puntos y no estorban.
+  Ese tamaño se multiplica por `ShapeKind.size`: ×1,25 el rombo, el trapecio y el romboide y ×1,6
+  la cuña, que si no se quedan pequeños al lado de las regulares.
   El rombo, el trapecio, el romboide y la cuña (`ShapeKind.upright`) se colocan siempre a 0°; la
   cuña es una rampa que baja hacia la derecha, más empinada de lo que el viento puede sujetar. Las
   demás, con un giro al azar.

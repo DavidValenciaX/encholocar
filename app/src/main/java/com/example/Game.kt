@@ -181,21 +181,26 @@ private fun arrowOutline(): List<Pair<Float, Float>> {
  * Las que no tienen entrantes pueden ser de goma ([NShape.rubber]), salvo si tienen arriba una cara
  * casi plana: ver [rubberAngles].
  *
+ * [size] multiplica el tamaño que se sortea entre [LevelManager.MIN_SHAPE_R] y
+ * [LevelManager.MAX_SHAPE_R]: las de bases horizontales (rombo, trapecio, romboide) son un 25 % más
+ * grandes y la cuña un 60 %, para que no se queden en nada al lado de las regulares, que llenan
+ * mejor su círculo.
+ *
  * El orden es el de estreno: una figura nueva va siempre al final, para no mover las anteriores.
  */
 enum class ShapeKind(
     val label: String, val plural: String, val outline: List<Pair<Float, Float>>,
-    val concave: Boolean = false, val upright: Boolean = false,
+    val concave: Boolean = false, val upright: Boolean = false, val size: Float = 1f,
 ) {
     TRIANGLE("triángulo", "triángulos", regularOutline(3)),
-    RHOMBUS("rombo", "rombos", listOf(0f to -1f, 0.6f to 0f, 0f to 1f, -0.6f to 0f), upright = true),
-    TRAPEZOID("trapecio", "trapecios", listOf(-0.55f to -0.5f, 0.55f to -0.5f, 0.87f to 0.5f, -0.87f to 0.5f), upright = true),
-    RHOMBOID("romboide", "romboides", listOf(-0.5f to -0.45f, 0.9f to -0.45f, 0.5f to 0.45f, -0.9f to 0.45f), upright = true),
+    RHOMBUS("rombo", "rombos", listOf(0f to -1f, 0.6f to 0f, 0f to 1f, -0.6f to 0f), upright = true, size = 1.25f),
+    TRAPEZOID("trapecio", "trapecios", listOf(-0.55f to -0.5f, 0.55f to -0.5f, 0.87f to 0.5f, -0.87f to 0.5f), upright = true, size = 1.25f),
+    RHOMBOID("romboide", "romboides", listOf(-0.5f to -0.45f, 0.9f to -0.45f, 0.5f to 0.45f, -0.9f to 0.45f), upright = true, size = 1.25f),
     PENTAGON("pentágono", "pentágonos", regularOutline(5)),
     CROSS("cruz", "cruces", crossOutline(), concave = true),
     STAR("estrella", "estrellas", starOutline(5, 0.5f), concave = true),
     HEXAGON("hexágono", "hexágonos", regularOutline(6)),
-    WEDGE("cuña", "cuñas", wedgeOutline(), upright = true),
+    WEDGE("cuña", "cuñas", wedgeOutline(), upright = true, size = 1.6f),
     ARROW("flecha", "flechas", arrowOutline(), concave = true),
     STAR4("estrella de cuatro puntas", "estrellas de cuatro puntas", starOutline(4, 0.4f), concave = true),
     ;
@@ -316,7 +321,7 @@ object LevelManager {
      * con casi todas esas semillas no había ningún rebotador en órbita pasada su presentación; con
      * las demás el agujero no se esquinaba o algún stage quedaba lejos de su dificultad objetivo.
      */
-    const val LAYOUT_VERSION = 51
+    const val LAYOUT_VERSION = 52
 
     /** Altura (v) del borde del mostrador; la bola sale de encima de él. */
     const val COUNTER_V = 0.70f
@@ -485,7 +490,7 @@ object LevelManager {
     /**
      * Tamaño de una figura: distancia del centro al vértice más lejano, en anchos de marco. De
      * tres a cuatro radios de bola: tan anchas como un tablón corto, para que sean un obstáculo
-     * de verdad y no un punto con otra forma.
+     * de verdad y no un punto con otra forma. Algunas lo multiplican por su [ShapeKind.size].
      */
     const val MIN_SHAPE_R = 0.08f
     const val MAX_SHAPE_R = 0.11f
@@ -1027,7 +1032,7 @@ object LevelManager {
             }
             for (tries in 0 until SHAPE_PLACE_TRIES) {
                 // Tamaño, sitio y giro, en este orden: cambiarlo cambiaría todos los niveles con figuras
-                val r = range(MIN_SHAPE_R, MAX_SHAPE_R)
+                val r = range(MIN_SHAPE_R, MAX_SHAPE_R) * kind.size
                 val u = range(SIDE_MARGIN + r, 1f - SIDE_MARGIN - r)
                 val v = range(SHAPE_TOP_V, SHAPE_BOTTOM_V)
                 val angle = when {
@@ -1061,7 +1066,7 @@ object LevelManager {
         }
         // Un stage que presenta una figura (la goma o el vaivén) no vale sin ella: sin sitio, la candidata se descarta
         if ((introducesShape(stage) || introducesRubberShape(stage) || introducesMovingShape(stage) || introducesSpinningShape(stage)) &&
-            shapes.isEmpty()) return base.copy(shapes = listOf(NShape(kinds.last(), holeU, holeV, MIN_SHAPE_R, 0f)))
+            shapes.isEmpty()) return base.copy(shapes = listOf(NShape(kinds.last(), holeU, holeV, MIN_SHAPE_R * kinds.last().size, 0f)))
         return base.copy(shapes = shapes)
     }
 

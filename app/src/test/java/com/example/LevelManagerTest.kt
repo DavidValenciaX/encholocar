@@ -871,12 +871,34 @@ class LevelManagerTest {
     }
 
     @Test
+    fun `el rombo, el trapecio y el romboide son un 25 por ciento mas grandes y la cuna un 60`() {
+        val bigger = mapOf(ShapeKind.RHOMBUS to 1.25f, ShapeKind.TRAPEZOID to 1.25f, ShapeKind.RHOMBOID to 1.25f, ShapeKind.WEDGE to 1.6f)
+        for (kind in ShapeKind.entries) assertEquals(kind.label, bigger[kind] ?: 1f, kind.size, 0f)
+        val shapes = (LevelManager.FIRST_SHAPE_STAGE..manyStages.last).flatMap { LevelManager.levelFor(it).shapes }
+        for ((kind, factor) in bigger) {
+            val sizes = shapes.filter { it.kind == kind }.map { it.r }
+            assertTrue("${kind.label}: sale ($sizes)", sizes.isNotEmpty())
+            assertTrue("${kind.label}: tamaños $sizes", sizes.all { it >= LevelManager.MIN_SHAPE_R * factor - 1e-6f })
+        }
+    }
+
+    @Test
+    fun `la cuna agrandada es tan ancha como el trapecio y el romboide agrandados`() {
+        fun width(kind: ShapeKind) = NShape(kind, 0.5f, 0.5f, LevelManager.MAX_SHAPE_R * kind.size, 0f).vertices()
+            .let { v -> v.maxOf { it.first } - v.minOf { it.first } }
+        val wedge = width(ShapeKind.WEDGE)
+        for (kind in listOf(ShapeKind.TRAPEZOID, ShapeKind.RHOMBOID)) {
+            assertTrue("cuña $wedge frente a ${kind.label} ${width(kind)}", wedge > width(kind) * 0.85f && wedge < width(kind) * 1.15f)
+        }
+    }
+
+    @Test
     fun `las figuras quedan en la pared, lejos de los lados, y con un tamano razonable`() {
         val side = LevelManager.SIDE_MARGIN
         for (stage in manyStages) {
             val level = LevelManager.levelFor(stage)
             level.shapes.forEach { s ->
-                assertTrue("stage $stage: tamaño ${s.r}", s.r in LevelManager.MIN_SHAPE_R..LevelManager.MAX_SHAPE_R)
+                assertTrue("stage $stage: tamaño ${s.r}", s.r in LevelManager.MIN_SHAPE_R * s.kind.size..LevelManager.MAX_SHAPE_R * s.kind.size)
                 assertTrue("stage $stage: giro ${s.angle}", s.angle in 0f..360f)
                 s.vertices().forEach { (u, v) ->
                     assertTrue("stage $stage: vértice lejos de los lados ($u)", u in side - 0.0001f..1f - side + 0.0001f)
