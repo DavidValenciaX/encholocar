@@ -1,0 +1,192 @@
+stage 1	shots=1701 wins=419 ease=0.24632569 bounces=97d3d1133650
+stage 2	shots=1701 wins=377 ease=0.22163433 bounces=07a868d5a559
+stage 3	shots=1701 wins=308 ease=0.18106996 bounces=fa92239e4a9b
+stage 4	shots=1701 wins=221 ease=0.12992357 bounces=60ebdd308a79
+stage 5	shots=1701 wins=183 ease=0.107583776 bounces=7eb6d1e77116
+stage 5 wide	shots=1701 wins=180 ease=0.105820104 bounces=8ca05ad38c2f
+stage 6	shots=1701 wins=278 ease=0.16343327 bounces=cd6d7e112932
+stage 7	shots=1701 wins=264 ease=0.15520282 bounces=d172dd63f510
+stage 8	shots=1701 wins=200 ease=0.117577896 bounces=8c7462ad83aa
+stage 9	shots=1701 wins=196 ease=0.115226336 bounces=d9a103db8597
+stage 10	shots=1701 wins=112 ease=0.06584362 bounces=a45d2b01b5a8
+stage 10 wide	shots=1701 wins=131 ease=0.07701352 bounces=d6bff5c80c76
+stage 11	shots=1701 wins=193 ease=0.11346267 bounces=1203c986c7df
+stage 12	shots=1701 wins=143 ease=0.084068194 bounces=fbda36c085bc
+stage 13	shots=1701 wins=178 ease=0.10464433 bounces=a80d10ad25a3
+stage 14	shots=1701 wins=121 ease=0.07113463 bounces=555b8a2baa4e
+stage 15	shots=1701 wins=114 ease=0.0670194 bounces=f538caafd499
+stage 15 wide	shots=1701 wins=88 ease=0.051734272 bounces=a3abce7792e0
+stage 16	shots=1701 wins=171 ease=0.1005291 bounces=bc8bcabf3eba
+stage 17	shots=1701 wins=108 ease=0.06349207 bounces=b9ddac6225c5
+stage 18	shots=1701 wins=112 ease=0.06584362 bounces=bc345924250c
+stage 19	shots=1701 wins=84 ease=0.049382716 bounces=afce2ec4bb06
+stage 20	shots=1701 wins=71 ease=0.041740153 bounces=991410fb6eae
+stage 20 wide	shots=1701 wins=108 ease=0.06349207 bounces=b3221b77644d
+stage 21	shots=1701 wins=117 ease=0.06878307 bounces=2f6f070dac24
+stage 22	shots=1701 wins=118 ease=0.069370955 bounces=e23eedb1b5d1
+stage 23	shots=1701 wins=102 ease=0.059964728 bounces=958d096148ec
+stage 24	shots=1701 wins=75 ease=0.04409171 bounces=344b8cd50fe4
+stage 25	shots=1701 wins=89 ease=0.052322164 bounces=9ea635591ad5
+stage 25 wide	shots=1701 wins=104 ease=0.061140504 bounces=6c555c4513b5
+stage 26	shots=1701 wins=102 ease=0.059964728 bounces=dfa86cf1e384
+stage 27	shots=1701 wins=99 ease=0.05820106 bounces=1da42d17b652
+stage 28	shots=1701 wins=77 ease=0.04526749 bounces=487ee0ed2e1b
+stage 29	shots=1701 wins=91 ease=0.053497944 bounces=048742928648
+stage 30	shots=1701 wins=64 ease=0.037624925 bounces=d3e95ea816cb
+stage 30 wide	shots=1701 wins=87 ease=0.051146384 bounces=3f5ee2efb288
+stage 31	shots=1701 wins=104 ease=0.061140504 bounces=7dbebd0bc7fb
+stage 32	shots=1701 wins=105 ease=0.061728396 bounces=fe1e3fed2179
+stage 33	shots=1701 wins=79 ease=0.04644327 bounces=0f1aa2f2902a
+stage 34	shots=1701 wins=85 ease=0.049970604 bounces=cf6b8a7ed14b
+stage 35	shots=1701 wins=79 ease=0.04644327 bounces=f7645645e2c5
+stage 35 wide	shots=1701 wins=105 ease=0.061728396 bounces=65f6cf66b88d
+stage 36	shots=1701 wins=100 ease=0.058788948 bounces=2d283dd1ce1b
+stage 37	shots=1701 wins=80 ease=0.047031157 bounces=5ce0a346c7e0
+stage 38	shots=1701 wins=69 ease=0.040564373 bounces=56e962c65926
+stage 39	shots=1701 wins=74 ease=0.04350382 bounces=31752cec785c
+stage 40	shots=1701 wins=62 ease=0.03644915 bounces=03b572bad889
+stage 40 wide	shots=1701 wins=101 ease=0.059376836 bounces=b21c6ff267f3
+stage 41	shots=1701 wins=85 ease=0.049970604 bounces=62d8e74ca6ca
+stage 42	shots=1701 wins=73 ease=0.042915933 bounces=af8c7ddad2ac
+stage 43	shots=1701 wins=87 ease=0.051146384 bounces=675f27f1247b
+stage 44	shots=1701 wins=69 ease=0.040564373 bounces=1b859dae0b7c
+stage 45	shots=1701 wins=71 ease=0.041740153 bounces=6ffb1bea63c6
+stage 45 wide	shots=1701 wins=79 ease=0.04644327 bounces=0a41c189ceed
+stage 46	shots=1701 wins=99 ease=0.05820106 bounces=989412270931
+stage 47	shots=1701 wins=94 ease=0.055261612 bounces=332a38957562
+stage 48	shots=1701 wins=80 ease=0.047031157 bounces=64973504e64d
+stage 49	shots=1701 wins=76 ease=0.0446796 bounces=5289076a597e
+stage 50	shots=1701 wins=43 ease=0.025279248 bounces=4e90c9544c6f
+stage 50 wide	shots=1701 wins=74 ease=0.04350382 bounces=9e075dda25cf
+stage 51	shots=1701 wins=87 ease=0.051146384 bounces=9ca6d436f3c9
+stage 52	shots=1701 wins=76 ease=0.0446796 bounces=ed7ff1042afc
+stage 53	shots=1701 wins=78 ease=0.04585538 bounces=d0a12a7cd29b
+stage 54	shots=1701 wins=67 ease=0.039388593 bounces=07e56b626e0f
+stage 55	shots=1701 wins=63 ease=0.037037037 bounces=b95ef64459c6
+stage 55 wide	shots=1701 wins=78 ease=0.04585538 bounces=b9cb9c3a6645
+stage 56	shots=1701 wins=97 ease=0.05702528 bounces=59b71f5188e1
+stage 57	shots=1701 wins=88 ease=0.051734272 bounces=2732cbf7fba8
+stage 58	shots=1701 wins=81 ease=0.04761905 bounces=dcb8531c7d18
+stage 59	shots=1701 wins=58 ease=0.03409759 bounces=db1f9a5c2586
+stage 60	shots=1701 wins=47 ease=0.027630806 bounces=db2ef3b8f4c4
+stage 60 wide	shots=1701 wins=83 ease=0.04879483 bounces=58d70755e9c2
+stage 61	shots=1701 wins=93 ease=0.05467372 bounces=989cf9151a16
+stage 62	shots=1701 wins=70 ease=0.041152265 bounces=d174f54fd4d4
+stage 63	shots=1701 wins=75 ease=0.04409171 bounces=48fcec5a9578
+stage 64	shots=1701 wins=82 ease=0.048206937 bounces=381092220657
+stage 65	shots=1701 wins=61 ease=0.035861257 bounces=e0c2571f9899
+stage 65 wide	shots=1701 wins=67 ease=0.039388593 bounces=1fd12413bd58
+stage 66	shots=1701 wins=109 ease=0.064079955 bounces=38ae72304ff5
+stage 67	shots=1701 wins=94 ease=0.055261612 bounces=f58f3b5fb68a
+stage 68	shots=1701 wins=61 ease=0.035861257 bounces=5201f9c11d65
+stage 69	shots=1701 wins=73 ease=0.042915933 bounces=5fed88e3aff3
+stage 70	shots=1701 wins=49 ease=0.028806584 bounces=cbd8a764d090
+stage 70 wide	shots=1701 wins=63 ease=0.037037037 bounces=1c4065482ad7
+stage 71	shots=1701 wins=99 ease=0.05820106 bounces=6588f74b0e81
+stage 72	shots=1701 wins=96 ease=0.056437388 bounces=2d7dc0b3f03d
+stage 73	shots=1701 wins=89 ease=0.052322164 bounces=cdfc6e6fb4e7
+stage 74	shots=1701 wins=74 ease=0.04350382 bounces=09088d2a13b6
+stage 75	shots=1701 wins=71 ease=0.041740153 bounces=373772c6d622
+stage 75 wide	shots=1701 wins=116 ease=0.06819518 bounces=a9622672ba41
+stage 76	shots=1701 wins=110 ease=0.06466784 bounces=192b9c06aa65
+stage 77	shots=1701 wins=75 ease=0.04409171 bounces=9390316aae41
+stage 78	shots=1701 wins=86 ease=0.050558496 bounces=e17fe9796328
+stage 79	shots=1701 wins=69 ease=0.040564373 bounces=35178b1eae8a
+stage 80	shots=1701 wins=57 ease=0.0335097 bounces=d414bb30e449
+stage 80 wide	shots=1701 wins=99 ease=0.05820106 bounces=f027ecb88343
+stage 81	shots=1701 wins=80 ease=0.047031157 bounces=2361449a7e60
+stage 82	shots=1701 wins=90 ease=0.052910052 bounces=6efcbf3d579e
+stage 83	shots=1701 wins=82 ease=0.048206937 bounces=685b61c01905
+stage 84	shots=1701 wins=73 ease=0.042915933 bounces=769348032e28
+stage 85	shots=1701 wins=64 ease=0.037624925 bounces=aa444aa3658c
+stage 85 wide	shots=1701 wins=65 ease=0.038212817 bounces=5eb663bd35c9
+stage 86	shots=1701 wins=90 ease=0.052910052 bounces=41f90b10f95c
+stage 87	shots=1701 wins=94 ease=0.055261612 bounces=0fa3b1f4b210
+stage 88	shots=1701 wins=75 ease=0.04409171 bounces=e8b2d2399402
+stage 89	shots=1701 wins=66 ease=0.038800705 bounces=4c5127ebb25f
+stage 90	shots=1701 wins=52 ease=0.030570252 bounces=a3726bbdb1d8
+stage 90 wide	shots=1701 wins=62 ease=0.03644915 bounces=828f09be92c6
+stage 91	shots=1701 wins=76 ease=0.0446796 bounces=04f3cd75bc0f
+stage 92	shots=1701 wins=74 ease=0.04350382 bounces=d698680ac0d9
+stage 93	shots=1701 wins=84 ease=0.049382716 bounces=96597b1e3be0
+stage 94	shots=1701 wins=80 ease=0.047031157 bounces=d8e885dd4bcf
+stage 95	shots=1701 wins=60 ease=0.03527337 bounces=c18ed6df828b
+stage 95 wide	shots=1701 wins=80 ease=0.047031157 bounces=0c8b990af979
+stage 96	shots=1701 wins=103 ease=0.060552616 bounces=187ff4d1173a
+stage 97	shots=1701 wins=93 ease=0.05467372 bounces=29a31fd7c1d6
+stage 98	shots=1701 wins=66 ease=0.038800705 bounces=8de0e1a221d5
+stage 99	shots=1701 wins=60 ease=0.03527337 bounces=82173bc55c3b
+stage 100	shots=1701 wins=42 ease=0.024691358 bounces=20c39d0d258c
+stage 100 wide	shots=1701 wins=82 ease=0.048206937 bounces=c06c45490ceb
+stage 101	shots=1701 wins=82 ease=0.048206937 bounces=050ed60ab4eb
+stage 102	shots=1701 wins=86 ease=0.050558496 bounces=17657ff8aca7
+stage 103	shots=1701 wins=71 ease=0.041740153 bounces=4603638a21f4
+stage 104	shots=1701 wins=67 ease=0.039388593 bounces=4818c42448b6
+stage 105	shots=1701 wins=66 ease=0.038800705 bounces=e9ccaf3a358e
+stage 105 wide	shots=1701 wins=55 ease=0.03233392 bounces=fa33426dfb7a
+stage 106	shots=1701 wins=97 ease=0.05702528 bounces=f56df25512dc
+stage 107	shots=1701 wins=91 ease=0.053497944 bounces=8a75ab8c808d
+stage 108	shots=1701 wins=66 ease=0.038800705 bounces=adbe4e94ccfd
+stage 109	shots=1701 wins=56 ease=0.03292181 bounces=1c8e664f1d2f
+stage 110	shots=1701 wins=55 ease=0.03233392 bounces=c699fc3284f0
+stage 110 wide	shots=1701 wins=85 ease=0.049970604 bounces=f1057e2dceb0
+stage 111	shots=1701 wins=76 ease=0.0446796 bounces=a68d026e1258
+stage 112	shots=1701 wins=78 ease=0.04585538 bounces=ac9ff3dde0e2
+stage 113	shots=1701 wins=85 ease=0.049970604 bounces=8351b0ba25e9
+stage 114	shots=1701 wins=64 ease=0.037624925 bounces=429d5cc6a991
+stage 115	shots=1701 wins=54 ease=0.031746034 bounces=cf75bf41bac8
+stage 115 wide	shots=1701 wins=80 ease=0.047031157 bounces=e163fd67a9a6
+stage 116	shots=1701 wins=109 ease=0.064079955 bounces=0058cc6fb811
+stage 117	shots=1701 wins=69 ease=0.040564373 bounces=b5c3289ac20c
+stage 118	shots=1701 wins=78 ease=0.04585538 bounces=c0885d0a692c
+stage 119	shots=1701 wins=62 ease=0.03644915 bounces=b1852d214158
+stage 120	shots=1701 wins=45 ease=0.026455026 bounces=35b471715ac8
+stage 120 wide	shots=1701 wins=51 ease=0.029982364 bounces=311fce42d436
+stage 121	shots=1701 wins=75 ease=0.04409171 bounces=888e9e7aea8f
+stage 122	shots=1701 wins=87 ease=0.051146384 bounces=2346c559adee
+stage 123	shots=1701 wins=83 ease=0.04879483 bounces=d39471a29435
+stage 124	shots=1701 wins=72 ease=0.04232804 bounces=161ad775ab57
+stage 125	shots=1701 wins=55 ease=0.03233392 bounces=e3834e4923f0
+stage 125 wide	shots=1701 wins=83 ease=0.04879483 bounces=e8c1a355ec89
+stage 126	shots=1701 wins=81 ease=0.04761905 bounces=c6aeaca4ec83
+stage 127	shots=1701 wins=67 ease=0.039388593 bounces=52e09e74a145
+stage 128	shots=1701 wins=65 ease=0.038212817 bounces=0d3b7d58fcf0
+stage 129	shots=1701 wins=68 ease=0.039976485 bounces=fbdeb6984375
+stage 130	shots=1701 wins=49 ease=0.028806584 bounces=0a51d10ddbf0
+stage 130 wide	shots=1701 wins=61 ease=0.035861257 bounces=ecca61f767ea
+stage 131	shots=1701 wins=78 ease=0.04585538 bounces=9e7ffc86cd07
+stage 132	shots=1701 wins=71 ease=0.041740153 bounces=cee00351e66f
+stage 133	shots=1701 wins=80 ease=0.047031157 bounces=b30fec648e0d
+stage 134	shots=1701 wins=69 ease=0.040564373 bounces=039d0b7be1b5
+stage 135	shots=1701 wins=59 ease=0.034685478 bounces=1ae65cd4ce71
+stage 135 wide	shots=1701 wins=85 ease=0.049970604 bounces=3eb7906135e1
+stage 136	shots=1701 wins=105 ease=0.061728396 bounces=1b98d6bee894
+stage 137	shots=1701 wins=67 ease=0.039388593 bounces=a7be7fc9ca69
+stage 138	shots=1701 wins=78 ease=0.04585538 bounces=4cbb57aa9c2d
+stage 139	shots=1701 wins=72 ease=0.04232804 bounces=bfe98ec0b446
+stage 140	shots=1701 wins=54 ease=0.031746034 bounces=0222268b2222
+stage 140 wide	shots=1701 wins=75 ease=0.04409171 bounces=7b77dc5093ec
+stage 141	shots=1701 wins=89 ease=0.052322164 bounces=de40ade124bf
+stage 142	shots=1701 wins=86 ease=0.050558496 bounces=924382a9f0f7
+stage 143	shots=1701 wins=89 ease=0.052322164 bounces=c5648a30df1f
+stage 144	shots=1701 wins=61 ease=0.035861257 bounces=45d6884e31c6
+stage 145	shots=1701 wins=66 ease=0.038800705 bounces=340765640d22
+stage 145 wide	shots=1701 wins=87 ease=0.051146384 bounces=3ce4cb5cdb85
+stage 146	shots=1701 wins=88 ease=0.051734272 bounces=1b12120c84a4
+stage 147	shots=1701 wins=67 ease=0.039388593 bounces=6ed2e3a97f52
+stage 148	shots=1701 wins=62 ease=0.03644915 bounces=a9518de594f3
+stage 149	shots=1701 wins=66 ease=0.038800705 bounces=a749e050ba74
+stage 150	shots=1701 wins=53 ease=0.031158142 bounces=253b4203e3b2
+stage 150 wide	shots=1701 wins=54 ease=0.031746034 bounces=701df2de2958
+stage 151	shots=1701 wins=78 ease=0.04585538 bounces=fdcac5aa1018
+stage 152	shots=1701 wins=69 ease=0.040564373 bounces=857404e9f9fa
+stage 153	shots=1701 wins=80 ease=0.047031157 bounces=3cbb259835eb
+stage 154	shots=1701 wins=71 ease=0.041740153 bounces=4278c69598c3
+stage 155	shots=1701 wins=66 ease=0.038800705 bounces=78d52687bbe9
+stage 155 wide	shots=1701 wins=95 ease=0.0558495 bounces=f0feddbbfe28
+stage 156	shots=1701 wins=102 ease=0.059964728 bounces=eef7651f7165
+stage 157	shots=1701 wins=68 ease=0.039976485 bounces=c870c593e988
+stage 158	shots=1701 wins=76 ease=0.0446796 bounces=5ea5b86668aa
+stage 159	shots=1701 wins=68 ease=0.039976485 bounces=400b8ed2eb5e
+stage 160	shots=1701 wins=50 ease=0.029394474 bounces=dc4e5ffa4882
+stage 160 wide	shots=1701 wins=80 ease=0.047031157 bounces=d3c1782d70e9

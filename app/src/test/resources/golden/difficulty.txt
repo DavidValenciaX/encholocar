@@ -1,0 +1,301 @@
+stage 1	0.22 0.22 1 1 false 1 0.0 0 [] false false false false false false false false false false false
+stage 2	0.20090728 0.21095262 1 2 false 1 0.03448276 1 [] false false false false false false false false false false false
+stage 3	0.18389758 0.18389758 1 3 false 1 0.06896552 1 [] false false false false false false false false false false false
+stage 4	0.16874368 0.15186931 1 4 false 1 0.10344828 2 [] false false false false false false false false false false false
+stage 5	0.1552431 0.12419448 1 5 false 1 0.13793103 2 [] false false false false false false false false false false false
+stage 6	0.14321542 0.17901927 1 6 false 6 0.1724138 2 [] false false false false false false false false false false false
+stage 7	0.1325 0.13912499 1 7 false 6 0.20689656 2 [] false false false false false false false false false false false
+stage 8	0.122953646 0.11680596 1 8 false 6 0.2413793 2 [] false false false false false false false false false false false
+stage 9	0.11444879 0.09728148 1 9 false 6 0.27586207 2 [] false false false false false false false false false false false
+stage 10	0.10687184 0.069466695 1 10 true 6 0.31034482 2 [] false false false false false false false false false false false
+stage 11	0.10012154 0.115139775 2 1 false 11 0.3448276 2 [] false false false false false false false false false false false
+stage 12	0.09410772 0.0988131 2 2 false 11 0.37931034 2 [] false false false false false false false false false false false
+stage 13	0.088750005 0.088750005 2 3 false 11 0.41379312 2 [] false false false false false false false false false false false
+stage 14	0.08397682 0.07557914 2 4 false 11 0.44827586 2 [] false false false false false false false false false false false
+stage 15	0.0797244 0.063779525 2 5 false 11 0.4827586 2 [] false false false false false false false false false false false
+stage 16	0.07593592 0.094919905 2 6 false 16 0.51724136 3 [] false false false false false false false false false false false
+stage 17	0.07256077 0.07618881 2 7 false 16 0.55172414 3 [] false false false false false false false false false false false
+stage 18	0.06955386 0.06607617 2 8 false 16 0.5862069 3 [] false false false false false false false false false false false
+stage 19	0.066875 0.056843754 2 9 false 16 0.62068963 3 [] false false false false false false false false false false false
+stage 20	0.06448841 0.041917466 2 10 true 16 0.6551724 3 [] false false false false false false false false false false false
+stage 21	0.0623622 0.07171653 3 1 false 21 0.6896552 3 [TRIANGLE] true false false false false false false false false false false
+stage 22	0.060467962 0.06349136 3 2 false 21 0.7241379 3 [TRIANGLE] true false false false false false false false false false false
+stage 23	0.058780387 0.058780387 3 3 false 21 0.7586207 3 [TRIANGLE] false true false false false false false false false false false
+stage 24	0.05727693 0.051549237 3 4 false 21 0.79310346 3 [TRIANGLE] false true false false false false false false false false false
+stage 25	0.055937503 0.04475 3 5 false 21 0.82758623 3 [TRIANGLE] false false false false false false false false false false false
+stage 26	0.054744206 0.06843026 3 6 false 26 0.86206895 3 [TRIANGLE] false false false false false false false false false false false
+stage 27	0.0536811 0.056365155 3 7 false 26 0.8965517 3 [TRIANGLE] false false true false false false false false false false false
+stage 28	0.05273398 0.05009728 3 8 false 26 0.9310345 3 [TRIANGLE] false false true false false false false false false false false
+stage 29	0.051890194 0.044106666 3 9 false 26 0.9655172 3 [TRIANGLE] false false false false false false false false false false false
+stage 30	0.051138464 0.03324 3 10 true 26 1.0 3 [TRIANGLE] false false false false false false false false false false false
+stage 31	0.05046875 0.05803906 4 1 false 31 1.0 3 [TRIANGLE, RHOMBUS] true false false false false false false false false false false
+stage 32	0.049872104 0.052365705 4 2 false 31 1.0 3 [TRIANGLE, RHOMBUS] true false false false false false false false false false false
+stage 33	0.04934055 0.04934055 4 3 false 31 1.0 3 [TRIANGLE, RHOMBUS] false false false true false false false false false false false
+stage 34	0.04886699 0.04398029 4 4 false 31 1.0 3 [TRIANGLE, RHOMBUS] false false false true false false false false false false false
+stage 35	0.048445098 0.03875608 4 5 false 31 1.0 3 [TRIANGLE, RHOMBUS] false false false false false false false false false false false
+stage 36	0.048069235 0.060086545 4 6 false 36 1.0 3 [TRIANGLE, RHOMBUS] false false false false false false false false false false false
+stage 37	0.047734376 0.05012109 4 7 false 36 1.0 3 [TRIANGLE, RHOMBUS] false false false false true false false false false false false
+stage 38	0.047436055 0.045064252 4 8 false 36 1.0 3 [TRIANGLE, RHOMBUS] false false false false true false false false false false false
+stage 39	0.047170278 0.040094737 4 9 false 36 1.0 3 [TRIANGLE, RHOMBUS] false false false false false false false false false false false
+stage 40	0.0469335 0.030506773 4 10 true 36 1.0 3 [TRIANGLE, RHOMBUS] false false false false false false false false false false false
+stage 41	0.04672255 0.05373093 5 1 false 41 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID] true false false false false false false false false false false
+stage 42	0.046534617 0.048861343 5 2 false 41 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID] true false false false false false false false false false false
+stage 43	0.04636719 0.04636719 5 3 false 41 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID] false false false false false true false false false false false
+stage 44	0.046218026 0.041596223 5 4 false 41 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID] false false false false false true false false false false false
+stage 45	0.046085138 0.03686811 5 5 false 41 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID] false false false false false false false false false false false
+stage 46	0.04596675 0.057458434 5 6 false 46 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID] false false false false false false false false false false false
+stage 47	0.045861278 0.04815434 5 7 false 46 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID] false false false false false false true false false false false
+stage 48	0.04576731 0.043478943 5 8 false 46 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID] false false false false false false true false false false false
+stage 49	0.045683596 0.03883106 5 9 false 46 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID] false false false false false false false false false false false
+stage 50	0.045609016 0.02964586 5 10 true 46 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID] false false false false false false false false false false false
+stage 51	0.04554257 0.052373957 6 1 false 51 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID] true false false false false false false false false false false
+stage 52	0.045483377 0.047757544 6 2 false 51 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID] true false false false false false false false false false false
+stage 53	0.045430638 0.045430638 6 3 false 51 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID] false false false false false false false false false false false
+stage 54	0.045383655 0.04084529 6 4 false 51 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID] false false false false false false false false false false false
+stage 55	0.045341797 0.03627344 6 5 false 51 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID] false false false false false false false false false false false
+stage 56	0.045304507 0.056630634 6 6 false 56 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID] false false false false false false false false false false false
+stage 57	0.045271285 0.047534846 6 7 false 56 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID] false false false false false false false false false false false
+stage 58	0.045241687 0.0429796 6 8 false 56 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID] false false false false false false false false false false false
+stage 59	0.04521532 0.038433023 6 9 false 56 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID] false false false false false false false false false false false
+stage 60	0.04519183 0.029374687 6 10 true 56 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID] false false false false false false false false false false false
+stage 61	0.0451709 0.051946532 7 1 false 61 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON] true false false false false false false false false false false
+stage 62	0.045152254 0.047409866 7 2 false 61 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON] true false false false false false false false false false false
+stage 63	0.045135643 0.045135643 7 3 false 61 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON] false false false false false false false false false false false
+stage 64	0.045120846 0.04060876 7 4 false 61 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON] false false false false false false false false false false false
+stage 65	0.045107663 0.03608613 7 5 false 61 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON] false false false false false false false false false false false
+stage 66	0.045095917 0.056369897 7 6 false 66 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON] false false false false false false false false false false false
+stage 67	0.045085452 0.047339723 7 7 false 66 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON] false false false false false false false false false false false
+stage 68	0.045076128 0.04282232 7 8 false 66 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON] false false false false false false false false false false false
+stage 69	0.045067824 0.038307652 7 9 false 66 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON] false false false false false false false false false false false
+stage 70	0.045060422 0.029289274 7 10 true 66 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON] false false false false false false false false false false false
+stage 71	0.045053832 0.051811907 8 1 false 71 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS] true false false false false false false false false false false
+stage 72	0.045047957 0.047300354 8 2 false 71 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS] true false false false false false false false false false false
+stage 73	0.045042727 0.045042727 8 3 false 71 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS] false false false false false false false false false false false
+stage 74	0.045038067 0.040534258 8 4 false 71 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS] false false false false false false false false false false false
+stage 75	0.045033913 0.03602713 8 5 false 71 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS] false false false false false false false false false false false
+stage 76	0.045030214 0.056287766 8 6 false 76 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS] false false false false false false false false false false false
+stage 77	0.045026917 0.04727826 8 7 false 76 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS] false false false false false false false false false false false
+stage 78	0.04502398 0.04277278 8 8 false 76 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS] false false false false false false false false false false false
+stage 79	0.045021363 0.03826816 8 9 false 76 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS] false false false false false false false false false false false
+stage 80	0.045019034 0.029262371 8 10 true 76 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS] false false false false false false false false false false false
+stage 81	0.045016956 0.0517695 9 1 false 81 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR] true false false false false false false false false false false
+stage 82	0.045015108 0.04726586 9 2 false 81 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR] true false false false false false false false false false false
+stage 83	0.045013458 0.045013458 9 3 false 81 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR] false false false false false false false false false false false
+stage 84	0.04501199 0.04051079 9 4 false 81 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR] false false false false false false false false false false false
+stage 85	0.045010682 0.036008548 9 5 false 81 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR] false false false false false false false false false false false
+stage 86	0.045009516 0.056261897 9 6 false 86 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR] false false false false false false false false false false false
+stage 87	0.04500848 0.047258902 9 7 false 86 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR] false false false false false false false false false false false
+stage 88	0.045007553 0.042757176 9 8 false 86 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR] false false false false false false false false false false false
+stage 89	0.04500673 0.03825572 9 9 false 86 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR] false false false false false false false false false false false
+stage 90	0.045005996 0.029253896 9 10 true 86 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR] false false false false false false false false false false false
+stage 91	0.045005344 0.051756144 10 1 false 91 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON] true false false false false false false false false false false
+stage 92	0.04500476 0.047254995 10 2 false 91 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON] true false false false false false false false false false false
+stage 93	0.04500424 0.04500424 10 3 false 91 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON] false false false false false false false false false false false
+stage 94	0.04500378 0.0405034 10 4 false 91 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON] false false false false false false false false false false false
+stage 95	0.045003366 0.03600269 10 5 false 91 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON] false false false false false false false false false false false
+stage 96	0.045003 0.05625375 10 6 false 96 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON] false false false false false false false false false false false
+stage 97	0.045002673 0.047252804 10 7 false 96 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON] false false false false false false false false false false false
+stage 98	0.045002382 0.042752262 10 8 false 96 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON] false false false false false false false false false false false
+stage 99	0.04500212 0.038251806 10 9 false 96 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON] false false false false false false false false false false false
+stage 100	0.04500189 0.029251227 10 10 true 96 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON] false false false false false false false false false false false
+stage 101	0.045001686 0.051751938 11 1 false 101 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE] true false false false false false false false false false false
+stage 102	0.0450015 0.04725157 11 2 false 101 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE] true false false false false false false false false false false
+stage 103	0.045001335 0.045001335 11 3 false 101 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE] false false false false false false false false false false false
+stage 104	0.04500119 0.04050107 11 4 false 101 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE] false false false false false false false false false false false
+stage 105	0.04500106 0.036000848 11 5 false 101 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE] false false false false false false false false false false false
+stage 106	0.045000944 0.05625118 11 6 false 106 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE] false false false false false false false false false false false
+stage 107	0.045000844 0.047250886 11 7 false 106 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE] false false false false false false false false false false false
+stage 108	0.04500075 0.042750712 11 8 false 106 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE] false false false false false false false false false false false
+stage 109	0.04500067 0.03825057 11 9 false 106 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE] false false false false false false false false false false false
+stage 110	0.045000598 0.029250387 11 10 true 106 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE] false false false false false false false false false false false
+stage 111	0.04500053 0.051750608 12 1 false 111 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW] true false false false false false false false false false false
+stage 112	0.045000475 0.047250498 12 2 false 111 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW] true false false false false false false false false false false
+stage 113	0.045000423 0.045000423 12 3 false 111 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW] false false false false false false false false false false false
+stage 114	0.045000378 0.04050034 12 4 false 111 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW] false false false false false false false false false false false
+stage 115	0.045000337 0.03600027 12 5 false 111 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW] false false false false false false false false false false false
+stage 116	0.0450003 0.056250375 12 6 false 116 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW] false false false false false false false false false false false
+stage 117	0.045000266 0.04725028 12 7 false 116 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW] false false false false false false false false false false false
+stage 118	0.045000236 0.042750224 12 8 false 116 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW] false false false false false false false false false false false
+stage 119	0.04500021 0.038250178 12 9 false 116 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW] false false false false false false false false false false false
+stage 120	0.045000188 0.02925012 12 10 true 116 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW] false false false false false false false false false false false
+stage 121	0.04500017 0.051750194 13 1 false 121 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] true false false false false false false false false false false
+stage 122	0.04500015 0.047250155 13 2 false 121 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] true false false false false false false false false false false
+stage 123	0.045000136 0.045000136 13 3 false 121 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 124	0.04500012 0.04050011 13 4 false 121 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 125	0.045000106 0.036000084 13 5 false 121 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 126	0.045000095 0.056250118 13 6 false 126 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false true false false false
+stage 127	0.045000084 0.047250085 13 7 false 126 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false true false false false
+stage 128	0.045000076 0.04275007 13 8 false 126 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 129	0.04500007 0.03825006 13 9 false 126 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 130	0.04500006 0.029250039 13 10 true 126 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 131	0.045000054 0.05175006 14 1 false 131 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 132	0.04500005 0.04725005 14 2 false 131 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 133	0.045000043 0.045000043 14 3 false 131 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 134	0.04500004 0.040500034 14 4 false 131 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 135	0.045000035 0.03600003 14 5 false 131 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 136	0.04500003 0.05625004 14 6 false 136 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false true false false
+stage 137	0.045000028 0.04725003 14 7 false 136 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false true false false
+stage 138	0.045000024 0.042750023 14 8 false 136 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 139	0.045000024 0.03825002 14 9 false 136 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 140	0.04500002 0.029250013 14 10 true 136 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 141	0.045000017 0.05175002 15 1 false 141 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 142	0.045000017 0.047250014 15 2 false 141 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 143	0.045000017 0.045000017 15 3 false 141 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 144	0.045000013 0.04050001 15 4 false 141 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 145	0.045000013 0.03600001 15 5 false 141 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 146	0.04500001 0.056250013 15 6 false 146 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false true false
+stage 147	0.04500001 0.047250006 15 7 false 146 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false true false
+stage 148	0.04500001 0.04275001 15 8 false 146 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 149	0.04500001 0.03825001 15 9 false 146 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 150	0.04500001 0.029250005 15 10 true 146 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 151	0.045000006 0.051750004 16 1 false 151 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 152	0.045000006 0.047250003 16 2 false 151 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 153	0.045000006 0.045000006 16 3 false 151 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 154	0.045000006 0.040500004 16 4 false 151 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 155	0.045000006 0.036000006 16 5 false 151 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 156	0.045000006 0.056250006 16 6 false 156 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false true
+stage 157	0.045000006 0.047250003 16 7 false 156 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false true
+stage 158	0.045000006 0.042750005 16 8 false 156 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 159	0.045000006 0.038250007 16 9 false 156 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 160	0.045 0.02925 16 10 true 156 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 161	0.045 0.05175 17 1 false 161 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 162	0.045 0.04725 17 2 false 161 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 163	0.045 0.045 17 3 false 161 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 164	0.045 0.0405 17 4 false 161 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 165	0.045 0.036000002 17 5 false 161 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 166	0.045 0.056250002 17 6 false 166 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 167	0.045 0.04725 17 7 false 166 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 168	0.045 0.04275 17 8 false 166 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 169	0.045 0.038250003 17 9 false 166 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 170	0.045 0.02925 17 10 true 166 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 171	0.045 0.05175 18 1 false 171 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 172	0.045 0.04725 18 2 false 171 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 173	0.045 0.045 18 3 false 171 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 174	0.045 0.0405 18 4 false 171 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 175	0.045 0.036000002 18 5 false 171 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 176	0.045 0.056250002 18 6 false 176 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 177	0.045 0.04725 18 7 false 176 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 178	0.045 0.04275 18 8 false 176 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 179	0.045 0.038250003 18 9 false 176 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 180	0.045 0.02925 18 10 true 176 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 181	0.045 0.05175 19 1 false 181 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 182	0.045 0.04725 19 2 false 181 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 183	0.045 0.045 19 3 false 181 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 184	0.045 0.0405 19 4 false 181 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 185	0.045 0.036000002 19 5 false 181 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 186	0.045 0.056250002 19 6 false 186 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 187	0.045 0.04725 19 7 false 186 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 188	0.045 0.04275 19 8 false 186 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 189	0.045 0.038250003 19 9 false 186 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 190	0.045 0.02925 19 10 true 186 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 191	0.045 0.05175 20 1 false 191 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 192	0.045 0.04725 20 2 false 191 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 193	0.045 0.045 20 3 false 191 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 194	0.045 0.0405 20 4 false 191 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 195	0.045 0.036000002 20 5 false 191 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 196	0.045 0.056250002 20 6 false 196 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 197	0.045 0.04725 20 7 false 196 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 198	0.045 0.04275 20 8 false 196 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 199	0.045 0.038250003 20 9 false 196 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 200	0.045 0.02925 20 10 true 196 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 201	0.045 0.05175 21 1 false 201 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 202	0.045 0.04725 21 2 false 201 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 203	0.045 0.045 21 3 false 201 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 204	0.045 0.0405 21 4 false 201 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 205	0.045 0.036000002 21 5 false 201 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 206	0.045 0.056250002 21 6 false 206 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 207	0.045 0.04725 21 7 false 206 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 208	0.045 0.04275 21 8 false 206 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 209	0.045 0.038250003 21 9 false 206 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 210	0.045 0.02925 21 10 true 206 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 211	0.045 0.05175 22 1 false 211 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 212	0.045 0.04725 22 2 false 211 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 213	0.045 0.045 22 3 false 211 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 214	0.045 0.0405 22 4 false 211 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 215	0.045 0.036000002 22 5 false 211 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 216	0.045 0.056250002 22 6 false 216 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 217	0.045 0.04725 22 7 false 216 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 218	0.045 0.04275 22 8 false 216 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 219	0.045 0.038250003 22 9 false 216 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 220	0.045 0.02925 22 10 true 216 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 221	0.045 0.05175 23 1 false 221 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 222	0.045 0.04725 23 2 false 221 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 223	0.045 0.045 23 3 false 221 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 224	0.045 0.0405 23 4 false 221 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 225	0.045 0.036000002 23 5 false 221 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 226	0.045 0.056250002 23 6 false 226 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 227	0.045 0.04725 23 7 false 226 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 228	0.045 0.04275 23 8 false 226 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 229	0.045 0.038250003 23 9 false 226 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 230	0.045 0.02925 23 10 true 226 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 231	0.045 0.05175 24 1 false 231 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 232	0.045 0.04725 24 2 false 231 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 233	0.045 0.045 24 3 false 231 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 234	0.045 0.0405 24 4 false 231 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 235	0.045 0.036000002 24 5 false 231 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 236	0.045 0.056250002 24 6 false 236 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 237	0.045 0.04725 24 7 false 236 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 238	0.045 0.04275 24 8 false 236 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 239	0.045 0.038250003 24 9 false 236 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 240	0.045 0.02925 24 10 true 236 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 241	0.045 0.05175 25 1 false 241 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 242	0.045 0.04725 25 2 false 241 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 243	0.045 0.045 25 3 false 241 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 244	0.045 0.0405 25 4 false 241 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 245	0.045 0.036000002 25 5 false 241 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 246	0.045 0.056250002 25 6 false 246 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 247	0.045 0.04725 25 7 false 246 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 248	0.045 0.04275 25 8 false 246 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 249	0.045 0.038250003 25 9 false 246 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 250	0.045 0.02925 25 10 true 246 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 251	0.045 0.05175 26 1 false 251 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 252	0.045 0.04725 26 2 false 251 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 253	0.045 0.045 26 3 false 251 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 254	0.045 0.0405 26 4 false 251 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 255	0.045 0.036000002 26 5 false 251 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 256	0.045 0.056250002 26 6 false 256 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 257	0.045 0.04725 26 7 false 256 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 258	0.045 0.04275 26 8 false 256 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 259	0.045 0.038250003 26 9 false 256 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 260	0.045 0.02925 26 10 true 256 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 261	0.045 0.05175 27 1 false 261 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 262	0.045 0.04725 27 2 false 261 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 263	0.045 0.045 27 3 false 261 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 264	0.045 0.0405 27 4 false 261 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 265	0.045 0.036000002 27 5 false 261 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 266	0.045 0.056250002 27 6 false 266 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 267	0.045 0.04725 27 7 false 266 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 268	0.045 0.04275 27 8 false 266 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 269	0.045 0.038250003 27 9 false 266 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 270	0.045 0.02925 27 10 true 266 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 271	0.045 0.05175 28 1 false 271 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 272	0.045 0.04725 28 2 false 271 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 273	0.045 0.045 28 3 false 271 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 274	0.045 0.0405 28 4 false 271 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 275	0.045 0.036000002 28 5 false 271 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 276	0.045 0.056250002 28 6 false 276 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 277	0.045 0.04725 28 7 false 276 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 278	0.045 0.04275 28 8 false 276 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 279	0.045 0.038250003 28 9 false 276 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 280	0.045 0.02925 28 10 true 276 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 281	0.045 0.05175 29 1 false 281 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 282	0.045 0.04725 29 2 false 281 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 283	0.045 0.045 29 3 false 281 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 284	0.045 0.0405 29 4 false 281 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 285	0.045 0.036000002 29 5 false 281 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 286	0.045 0.056250002 29 6 false 286 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 287	0.045 0.04725 29 7 false 286 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 288	0.045 0.04275 29 8 false 286 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 289	0.045 0.038250003 29 9 false 286 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 290	0.045 0.02925 29 10 true 286 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 291	0.045 0.05175 30 1 false 291 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 292	0.045 0.04725 30 2 false 291 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 293	0.045 0.045 30 3 false 291 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 294	0.045 0.0405 30 4 false 291 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 295	0.045 0.036000002 30 5 false 291 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 296	0.045 0.056250002 30 6 false 296 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 297	0.045 0.04725 30 7 false 296 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 298	0.045 0.04275 30 8 false 296 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 299	0.045 0.038250003 30 9 false 296 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+stage 300	0.045 0.02925 30 10 true 296 1.0 3 [TRIANGLE, RHOMBUS, TRAPEZOID, RHOMBOID, PENTAGON, CROSS, STAR, HEXAGON, WEDGE, ARROW, STAR4] false false false false false false false false false false false
+launchFrames	6c4699bdfebbd1e0

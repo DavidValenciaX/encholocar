@@ -6,6 +6,7 @@ plugins {
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.roborazzi)
   alias(libs.plugins.secrets)
+  jacoco
 }
 
 android {
@@ -40,6 +41,9 @@ android {
       signingConfig = signingConfigs.getByName("release")
     }
     // debug: usa la debug.keystore estándar del SDK (~/.android/debug.keystore)
+    // Cobertura de los tests de JVM: .\gradlew.bat createDebugUnitTestCoverageReport deja el
+    // informe en app/build/reports/coverage/test/debug/.
+    debug { enableUnitTestCoverage = true }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
@@ -54,7 +58,17 @@ android {
 
 // Un test colgado (por ejemplo, con el hilo principal de Robolectric bloqueado) no tiene ninguna
 // espera propia que salte: sin este límite, Gradle se queda parado para siempre.
-tasks.withType<Test>().configureEach { timeout.set(Duration.ofMinutes(20)) }
+tasks.withType<Test>().configureEach {
+  timeout.set(Duration.ofMinutes(20))
+  // -Pgolden.record=true vuelve a grabar las fotos fijas de GoldenMasterTest
+  systemProperty("golden.record", providers.gradleProperty("golden.record").getOrElse("false"))
+  // Robolectric carga las clases con su propio cargador: sin esto JaCoCo no ve lo que ejecutan
+  // los tests de interfaz.
+  extensions.configure<JacocoTaskExtension> {
+    isIncludeNoLocationClasses = true
+    excludes = listOf("jdk.internal.*")
+  }
+}
 
 // Configure the Secrets Gradle Plugin to use .env and .env.example files
 // to match the convention used in Web projects.

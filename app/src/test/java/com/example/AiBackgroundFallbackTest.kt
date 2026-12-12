@@ -200,6 +200,52 @@ class AiBackgroundFallbackTest {
     }
 
     @Test
+    fun `FLUX 3 tambien sigue esperando mientras razona`() {
+        fluxPolls += listOf("""{"status": "Reasoning"}""", """{"status": "Reasoning"}""", ready())
+
+        assertNotNull(generate())
+
+        assertEquals(3, count("/poll"))
+    }
+
+    @Test
+    fun `un error HTTP de FLUX 3 sin JSON lleva el principio del texto de la respuesta`() {
+        fluxSubmit = { MockResponse().setResponseCode(503).setBody("Service Unavailable " + "x".repeat(400)) }
+
+        val message = generateFails().message!!
+
+        assertTrue(message, message.startsWith("HTTP 503: Service Unavailable x"))
+        assertEquals("se recorta a 200 caracteres", "HTTP 503: ".length + 200, message.length)
+    }
+
+    @Test
+    fun `un error HTTP de FLUX 3 en JSON sin detalle lleva el texto de la respuesta`() {
+        fluxSubmit = { json("""{"error": "otra cosa"}""", code = 500) }
+
+        assertEquals("""HTTP 500: {"error": "otra cosa"}""", generateFails().message)
+    }
+
+    @Test
+    fun `un estado desconocido de FLUX 3 sin detalles es un fallo con solo el estado`() {
+        fluxPolls += """{"status": "Request Moderated"}"""
+
+        assertEquals("flux-3-image: Request Moderated", generateFails().message)
+    }
+
+    @Test
+    fun `un fondo guardado que no se puede leer cuenta como que no hay y se vuelve a generar`() {
+        assertNotNull(generate())
+        val file = context.filesDir.walkTopDown().single { it.isFile && it.name == "stage_${level.stage}.img" }
+        file.writeText("esto no es una imagen")
+
+        assertNull("una imagen ilegible no se devuelve", cached())
+
+        assertNotNull(runBlocking { AiBackground.background(context, level) })
+        assertEquals("se generó otra", 2, count("/v1/flux-3-image"))
+        assertNotNull("y la nueva sí se lee", cached())
+    }
+
+    @Test
     fun `si FLUX 3 modera el contenido es un fallo`() {
         fluxPolls += """{"status": "Content Moderated"}"""
 

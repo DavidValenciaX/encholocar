@@ -38,6 +38,27 @@ Los resultados quedan en `app/build/test-results/testDebugUnitTest/` (XML) y en
 `app/build/reports/tests/testDebugUnitTest/index.html`. No hace falta emulador ni dispositivo:
 todos son tests locales de JVM.
 
+Cobertura: `.\dev.ps1 cover` (o `.\gradlew.bat createDebugUnitTestCoverageReport`) ejecuta la
+suite con JaCoCo y deja el informe en `app/build/reports/coverage/test/debug/` (`index.html` y
+`report.xml`). Tarda casi el doble que la suite sola.
+
+## Fotos fijas (golden master)
+
+`GoldenMasterTest` compara el comportamiento actual con fotos guardadas en
+`app/src/test/resources/golden/`: el nivel de cada stage del 1 al 160, las candidatas de
+`candidate` del 1 al 200, el mundo en píxeles en tres pantallas y en varios frames, 18 tiros
+simulados fotograma a fotograma en cada nivel y pantalla, la medida de dificultad, la curva y los
+estrenos de cada stage, las figuras, los textos del marcador, el viento y los efectos, y los
+prompts. Casi todo se guarda como huella (SHA-256 de los bits exactos), así que cambia con
+cualquier decimal; al fallar, el test dice qué claves cambiaron y, en niveles, candidatas y
+prompts, cómo son ahora.
+
+- **En un refactor no se tocan**: si alguna cambia, el refactor ha cambiado el juego.
+- **Si el cambio de comportamiento es a propósito** (física, generador, textos), vuelve a
+  grabarlas con `.\dev.ps1 golden` (`-Pgolden.record=true`), revisa el diff de los archivos
+  (qué stages cambiaron, cuántos tiros entran) y súbelas en el mismo cambio. Subir
+  `LAYOUT_VERSION` cambia todas las de niveles.
+
 ## Dónde va cada test
 
 Todos viven en `app/src/test/java/com/example/`, un archivo por pieza de la aplicación:
@@ -53,6 +74,7 @@ Todos viven en `app/src/test/java/com/example/`, un archivo por pieza de la apli
 | `Game.kt` → `World` | `WorldTest` | Colocación del marco 9:16 en cada pantalla, escala de la física y posición de los obstáculos móviles en cada frame. |
 | `Game.kt` → `Physics` | `PhysicsTest` | Gravedad, viento, rebotes en tablones, inclinados, clavijas y figuras geométricas, rebotadores, portales, obstáculos móviles, cuenta de rebotes, bola parada, agujero, tirachinas, simulación. |
 | Niveles completos | `LevelReachabilityTest` | Que todos los stages se pueden ganar en varias pantallas y que los tiros terminan. |
+| Todo el juego | `GoldenMasterTest` (ayudantes en `Golden.kt`) | Fotos fijas del comportamiento actual: niveles, candidatas, mundos, trayectorias, medidas, curva de dificultad, figuras, textos, viento y prompts. |
 | `BackgroundPrompts.kt` | `BackgroundPromptsTest` | Prompt del puesto vacío y de cada textura, temas sin personas ni animales, combinaciones sin repetir. |
 | `MainActivity.kt` → `SparkAnimation` | `SparkAnimationTest` (en `EncholocarAppTest.kt`) | Que las chispas siempre terminan apagándose. |
 | `AdminScreen.kt` | `AdminScreenTest` | Pantalla de administración: repaso de stages, generar y regenerar fondos y texturas, fallos, y su botón en el juego. |

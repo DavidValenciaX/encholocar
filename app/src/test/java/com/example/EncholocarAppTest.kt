@@ -21,6 +21,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -66,6 +67,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -683,6 +685,72 @@ class EncholocarAppTest {
 
         rule.waitForText(Hud.checkpointBanner(6))
         rule.onNodeWithContentDescription("Checkpoint: nivel 6", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `el aviso de checkpoint se quita solo pasado su tiempo`() {
+        launch(startStage = 5)
+        val world = rule.worldFor(5)
+        rule.shoot(world, robustWinningShot(world))
+        rule.waitForText(Hud.WIN_TITLE)
+        rule.onNodeWithText(Hud.NEXT_LEVEL).performClick()
+        rule.waitForText(Hud.checkpointBanner(6))
+
+        rule.mainClock.advanceTimeBy(Hud.BANNER_MILLIS / 2)
+        rule.onNodeWithText(Hud.checkpointBanner(6)).assertExists()
+        rule.mainClock.advanceTimeBy(Hud.BANNER_MILLIS)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(Hud.checkpointBanner(6)).fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithText("Nivel 6").assertIsDisplayed()
+    }
+
+    @Test
+    fun `en modo dev el boceto del puesto se pinta en el marco del nivel`() {
+        launch(devMode = true)
+        rule.waitForText(DEV_MODE_STATUS)
+        val world = rule.worldFor(1)
+        val view = (rule.onRoot().fetchSemanticsNode().root as ViewRootForTest).view
+        val bitmap = rule.runOnIdle { view.drawToBitmap() }
+        val sketch = AiBackground.sketch().asAndroidBitmap()
+        fun close(a: Int, b: Int) = listOf(Color::red, Color::green, Color::blue).all { abs(it(a) - it(b)) <= 12 }
+
+        // Puntos por todo lo que se ve del marco: casi todos son el boceto; alguno cae en un
+        // elemento del nivel o en el marcador
+        val points = (1..9).flatMap { i -> (1..19).map { j -> i / 10f to j / 20f } }
+            .map { (u, v) -> Offset(world.frame.left + u * world.frame.width, world.frame.top + v * world.frame.height) }
+            .filter { it.x >= 0f && it.x < bitmap.width }
+        val matching = points.count { p ->
+            val su = ((p.x - world.frame.left) / world.frame.width * sketch.width).toInt().coerceIn(0, sketch.width - 1)
+            val sv = ((p.y - world.frame.top) / world.frame.height * sketch.height).toInt().coerceIn(0, sketch.height - 1)
+            close(bitmap.getPixel(p.x.toInt(), p.y.toInt()), sketch.getPixel(su, sv))
+        }
+        assertTrue("$matching de ${points.size} puntos son del boceto", matching > points.size * 0.6)
+    }
+
+    @Test
+    fun `la bola en vuelo deja una estela detras`() {
+        launch()
+        val world = rule.worldFor(1)
+        val view = (rule.onRoot().fetchSemanticsNode().root as ViewRootForTest).view
+        val x = world.start.x.roundToInt()
+        // La columna por la que sube la bola, por encima de donde está al empezar
+        val rows = (world.ballRadius * 1.2f).roundToInt()..(world.ballRadius * 8f).roundToInt()
+        fun column() = rule.runOnIdle { view.drawToBitmap() }.let { b -> rows.map { b.getPixel(x, world.start.y.roundToInt() - it) } }
+        val before = column()
+
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.shoot(world, Offset(0f, -world.maxLaunchSpeed * 0.35f))
+            // Con el reloj parado, cada frame se avanza a mano y se deja a la pantalla enterarse
+            repeat(14) {
+                rule.waitForIdle()
+                rule.mainClock.advanceTimeByFrame()
+            }
+            val changed = column().zip(before).count { (a, b) -> a != b }
+            // La bola sola ocupa su diámetro; con la estela por debajo, bastante más
+            assertTrue("cambiaron $changed filas; la bola mide ${2 * world.ballRadius}", changed > 2 * world.ballRadius * 1.3f)
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
     }
 
     @Test

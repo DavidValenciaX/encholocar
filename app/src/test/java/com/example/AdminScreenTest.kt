@@ -8,6 +8,8 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.core.view.drawToBitmap
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -245,6 +247,100 @@ class AdminScreenTest {
         rule.waitForText(Difficulty.summary(LevelManager.levelFor(1)))
         rule.onNodeWithText("◀").assertIsNotEnabled()
         assertEquals("recorrer no genera nada", 1, scenes.get())
+    }
+
+    /** Retiene las respuestas del servidor falso hasta que se complete lo devuelto. */
+    private fun holdResponses(): CompletableDeferred<Unit> {
+        val release = CompletableDeferred<Unit>()
+        val inner = server.dispatcher
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                runBlocking { release.await() }
+                return inner.dispatch(request)
+            }
+        }
+        return release
+    }
+
+    @Test
+    fun `si se cambia de stage mientras se genera el fondo, se queda en el stage nuevo sin el fondo del anterior`() {
+        val release = holdResponses()
+        showAdmin()
+        click("Generar fondo")
+        rule.waitForText("⏳ Generando el fondo del stage 1…")
+
+        click("▶")
+        rule.waitForText(Difficulty.summary(LevelManager.levelFor(2)))
+        release.complete(Unit)
+        rule.waitUntil(20_000) { changes == 1 }
+
+        rule.onNodeWithText("Stage 2").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Fondo generado del stage 2").assertDoesNotExist()
+        rule.onNodeWithText("Generar fondo").assertExists()
+        assertEquals("el del stage 1 sí quedó guardado", 40, cachedBackground(1)!!.width)
+        rule.onNodeWithContentDescription("Ir al stage 1").assertExists()
+    }
+
+    @Test
+    fun `una textura de goma generada mientras se cambia de stage tambien se ve en el nuevo, porque es la misma`() {
+        val release = holdResponses()
+        showAdmin()
+        click("Generar goma")
+        rule.waitForText("⏳ Generando la textura de goma…")
+
+        click("▶")
+        rule.waitForText(Difficulty.summary(LevelManager.levelFor(2)))
+        release.complete(Unit)
+        rule.waitUntil(20_000) { changes == 1 }
+
+        rule.onNodeWithText("Stage 2").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Textura de goma").assertExists()
+        rule.onNodeWithText("Regenerar goma").assertExists()
+        assertEquals(40, cachedTextures(2)[Material.RUBBER]!!.width)
+    }
+
+    @Test
+    fun `una textura de madera generada mientras se cambia de stage no se ve en el nuevo, que tiene otro puesto`() {
+        assertTrue(Sprites.cacheName(Material.WOOD, 1) != Sprites.cacheName(Material.WOOD, 2))
+        val release = holdResponses()
+        showAdmin()
+        click("Generar madera")
+        rule.waitForText("⏳ Generando la textura de madera…")
+
+        click("▶")
+        rule.waitForText(Difficulty.summary(LevelManager.levelFor(2)))
+        release.complete(Unit)
+        rule.waitUntil(20_000) { changes == 1 }
+
+        rule.onNodeWithText("Stage 2").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Textura de madera").assertDoesNotExist()
+        rule.onNodeWithText("Generar madera").assertExists()
+        assertEquals(40, cachedTextures(1)[Material.WOOD]!!.width)
+        assertEquals(null, cachedTextures(2)[Material.WOOD])
+    }
+
+    @Test
+    fun `el boceto y el fondo generado se pintan con el nivel encima`() {
+        showAdmin()
+        click("Generar fondo")
+        rule.waitForText("Regenerar fondo")
+
+        val view = (rule.onRoot().fetchSemanticsNode().root as ViewRootForTest).view
+        fun pixels(description: String): List<Int> {
+            val node = rule.onNodeWithContentDescription(description).performScrollTo().fetchSemanticsNode()
+            val bitmap = rule.runOnIdle { view.drawToBitmap() }
+            val box = node.boundsInRoot
+            return (box.left.toInt() until box.right.toInt() step 7).flatMap { x ->
+                (box.top.toInt().coerceAtLeast(0) until box.bottom.toInt().coerceAtMost(bitmap.height) step 7).map { y -> bitmap.getPixel(x, y) }
+            }
+        }
+        fun colors(pixels: List<Int>) = pixels.toSet()
+        val sketch = pixels("Boceto del stage 1")
+        val painted = pixels("Fondo generado del stage 1")
+        assertTrue("el boceto no es un rectángulo negro", colors(sketch).size > 3)
+        // El fondo falso es gris liso: lo que no es gris es el nivel pintado encima (el aro rojo del agujero, los tablones)
+        assertTrue("hay fondo gris", Color.GRAY in colors(painted))
+        assertTrue("el nivel se pinta sobre el fondo", colors(painted).count { it != Color.GRAY } > 3)
     }
 
     private fun showStrip(stages: List<Int>, picked: (Int) -> Unit = {}) = rule.setContent {
