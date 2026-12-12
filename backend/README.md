@@ -1,7 +1,7 @@
 # Backend de Encholocar (Cloudflare Worker)
 
 Genera con IA los fondos y las texturas del juego, los guarda en R2 y los sirve a todos los
-jugadores. Cada imagen se genera **una sola vez** para todo el mundo, y las claves de las APIs
+jugadores. La app (`AiBackground.kt`) los pide aquí con `BACKEND_URL` y los guarda en su caché. Cada imagen se genera **una sola vez** para todo el mundo, y las claves de las APIs
 nunca salen del servidor.
 
 ## API

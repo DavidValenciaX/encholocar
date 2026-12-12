@@ -24,7 +24,7 @@ Todo lo de este archivo se hace dentro de `android/` (el proyecto Gradle vive aq
    sdk.dir=C:/Users/<usuario>/AppData/Local/Android/Sdk
    ```
 
-2. Copia `.env.example` a `.env` y rellena las claves de los modelos que vayas a usar para los fondos, que se prueban en este orden: `CLOUDFLARE_ACCOUNT_ID` + `CLOUDFLARE_API_TOKEN` (FLUX.2 klein 4B en Cloudflare Workers AI, el más barato) y `BFL_API_KEY` (FLUX 3). Los que no tengan clave se saltan. La IA solo pinta el puesto vacío de cada nivel y una textura por material (madera, goma, metal); el agujero y los obstáculos los dibuja el juego con esas texturas, justo donde los tiene la física.
+2. Copia `.env.example` a `.env` y pon `BACKEND_URL` (la URL del Worker de `backend/`) y, para regenerar imágenes desde la pantalla de administración, `ADMIN_TOKEN` (la misma clave que tiene el Worker; solo entra en los builds debug). La app no lleva claves de los modelos de imagen: los fondos los genera el backend una vez y los comparte entre todos los jugadores. La IA solo pinta el puesto vacío de cada nivel y una textura por material (madera, goma, metal); el agujero y los obstáculos los dibuja el juego con esas texturas, justo donde los tiene la física.
 3. Acepta las licencias, instala la imagen del emulador y crea el AVD:
 
    ```powershell
@@ -64,7 +64,7 @@ Todo lo de este archivo se hace dentro de `android/` (el proyecto Gradle vive aq
 ### Modo dev: niveles sin generar imágenes
 
 Con `DEV_MODE=true` en `.env` (es el valor por defecto de `.env.example`), los builds debug no
-llaman a ningún modelo de imagen ni gastan saldo. Cada nivel se ve con el boceto del puesto y los elementos
+piden ninguna imagen al backend ni gastan saldo. Cada nivel se ve con el boceto del puesto y los elementos
 en colores lisos, y abajo aparecen la dificultad medida del nivel y dos botones para saltar
 de stage sin tener que ganarlo. Los intentos son infinitos: fallar no termina la partida, y un
 contador indica cuántos fallos llevas en el nivel.

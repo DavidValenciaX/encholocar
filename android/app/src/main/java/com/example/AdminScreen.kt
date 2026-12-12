@@ -42,8 +42,10 @@ fun generateLabel(what: String, exists: Boolean) = (if (exists) "Regenerar " els
 
 /**
  * Pantalla de administración (solo builds debug): repasa cada stage con su boceto, su fondo
- * generado y las texturas de sus elementos, y permite generar o regenerar cada imagen. Regenerar
- * llama al modelo de imagen (gasta cuota); la imagen anterior solo se sustituye si llega la nueva.
+ * generado y las texturas de sus elementos, y permite generar o regenerar cada imagen. «Generar»
+ * pide al backend la imagen que comparten todos los jugadores (la genera si aún no existe);
+ * «Regenerar» le pide una nueva (gasta cuota, necesita ADMIN_TOKEN) y la anterior solo se sustituye
+ * si llega la nueva.
  *
  * [onAssetsChanged] avisa de que cambió alguna imagen, para que el juego la recargue.
  */
@@ -148,8 +150,11 @@ fun AdminScreen(
                 enabled = busy == null && level != null,
                 onClick = {
                     val current = level ?: return@Button
+                    // Si aquí no está, se pide la del backend (que la genera si nadie lo hizo);
+                    // si ya está, se le pide una nueva
+                    val exists = background != null
                     generate("el fondo del stage ${current.stage}") {
-                        val image = AiBackground.generate(context, current)
+                        val image = if (exists) AiBackground.regenerate(context, current) else AiBackground.background(context, current)
                         if (stage == current.stage) background = image
                     }
                 },
@@ -171,8 +176,10 @@ fun AdminScreen(
                             enabled = busy == null,
                             onClick = {
                                 val forStage = stage
+                                val exists = image != null
                                 generate("la textura de $label") {
-                                    val fresh = AiBackground.regenerateTexture(context, material, forStage)
+                                    val fresh = if (exists) AiBackground.regenerateTexture(context, material, forStage)
+                                        else AiBackground.texture(context, material, forStage)
                                     // La misma textura puede ser la de otro stage (la goma y el metal son de todos)
                                     if (Sprites.cacheName(material, stage) == Sprites.cacheName(material, forStage)) {
                                         textures = AiBackground.Textures(

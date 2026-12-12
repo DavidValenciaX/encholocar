@@ -101,27 +101,27 @@ Todos viven en `app/src/test/java/com/example/`, un archivo por pieza de la apli
 | `Sprites.kt` | `SpritesTest` | Material de cada elemento, textura que toca a cada stage, nombres de caché, sombra y escala del mosaico. |
 | `LevelDrawing.kt` | `LevelDrawingTest` | Que cada elemento se pinta justo donde lo tiene la física, con y sin texturas. |
 | `LevelLoader.kt` | `LevelLoaderTest` | Que cada stage se calcula una vez y que los que ya nadie espera dejan de calcularse. |
-| `GenerationChain.kt` | `GenerationChainTest` | Orden de proveedores, reintentos y fallback, con proveedores falsos. |
-| `AiBackground.kt` | `AiBackgroundFallbackTest` | Peticiones HTTP reales contra un servidor falso, errores de las APIs, caché. |
+| `AiBackground.kt` | `AiBackgroundTest` (backend falso en `FakeWorker.kt`) | Peticiones HTTP reales al backend falso, sus errores, regenerar con `ADMIN_TOKEN`, caché, peticiones compartidas. |
 | `MainActivity.kt` | `EncholocarAppTest` (incluye `EncholocarAppBackgroundTest` y `MainActivityTest`) | Interfaz: HUD, viento, intentos, estrellas, reto, mundo, game over, checkpoints, pasar de nivel, estado del fondo, modo dev. |
 
 Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `Test`.
 
 ## Convenciones
 
-- **Lógica sin Android.** Las reglas del juego (`Game.kt`, `Difficulty.kt`, `Stars.kt`, `Effects.kt`, `Hud.kt`, `BackgroundPrompts.kt`,
-  `GenerationChain.kt`) no dependen de Android y se prueban con JUnit puro, que es rápido. La
+- **Lógica sin Android.** Las reglas del juego (`Game.kt`, `Difficulty.kt`, `Stars.kt`, `Effects.kt`, `Hud.kt`, `BackgroundPrompts.kt`)
+  no dependen de Android y se prueban con JUnit puro, que es rápido. La
   lógica nueva va ahí siempre que se pueda; los composables solo pintan y recogen gestos.
-- **Nunca se llama a las APIs reales en un test.** Cuestan dinero y hacen el test inestable. La red
-  se simula con `MockWebServer`, apuntando `AiBackground.config` a su URL. En las clases que
+- **Nunca se llama al backend real en un test.** Generar cuesta dinero y hace el test inestable. El
+  backend se simula con `FakeWorker` (un `MockWebServer` con sus mismas rutas y errores), que
+  apunta `AiBackground.config` a su URL. En las clases que
   montan pantallas, la configuración la restaura `AiConfigRule` (`@get:Rule(order = 0)`, por
   fuera de la de Compose), que antes cancela lo que se esté generando: un `@After` corre con la
-  pantalla aún montada, y el juego podría ponerse a adelantar el stage siguiente con las claves
-  reales. En los tests sin pantalla se llama a `AiBackground.cancelPending()` y se restaura
+  pantalla aún montada, y el juego podría ponerse a adelantar el stage siguiente contra el
+  backend real. En los tests sin pantalla se llama a `AiBackground.cancelPending()` y se restaura
   `AiBackground.config = AiBackground.Config()` en el `@After`.
-  Al crear un `AiBackground.Config` en un test, da valor a **todas** las claves (vacías si el
-  modelo no interviene, p. ej. `cloudflareToken = ""`): las que no pongas toman la clave real de
-  `.env` y el test llamaría a la API de verdad.
+  Al crear un `AiBackground.Config` en un test, da valor a **todos** sus campos (`backendUrl` y
+  `adminToken`; vacíos si no intervienen): los que no pongas toman el valor real de `.env` y el
+  test llamaría al backend de verdad.
 - **Tests con Android**: Robolectric con `@RunWith(RobolectricTestRunner::class)`,
   `@Config(sdk = [36])` y `@GraphicsMode(GraphicsMode.Mode.NATIVE)`. La interfaz se prueba con
   `createComposeRule()`.
@@ -285,8 +285,10 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   `LAYOUT_VERSION` si cambiaron stages que ya existían.
 - **Administración.** En builds debug el juego lleva el botón «🛠️ Admin», que abre `AdminScreen`:
   cada stage con su boceto, su fondo y sus texturas, y un botón para generar o regenerar cada
-  imagen. Regenerar llama al modelo (gasta cuota) solo cuando se pulsa, también en modo dev, y
-  la imagen anterior se conserva si la nueva falla. Una imagen nueva del juego (otro material,
+  imagen. «Generar» pide al backend la imagen compartida; «Regenerar» le pide una nueva
+  (`/v1/admin/...`, con `ADMIN_TOKEN`, que solo existe en builds debug: en release vale ""). Solo
+  gasta cuota cuando se pulsa, también en modo dev, y la imagen anterior se conserva si la nueva
+  falla. Una imagen nueva del juego (otro material,
   otro tipo de asset) debe poder verse y regenerarse ahí.
 - **`levelFor` nunca en el hilo principal.** Calcular un nivel puede tardar segundos en un móvil
   y Android da la app por colgada. La interfaz usa `LevelManager.cached` (no calcula) y pide los
@@ -358,4 +360,7 @@ GitHub lo ejecuta `.github/workflows/backend.yml`, que además despliega al hace
   `backend/.dev.vars` (ignorado por git). Las de despliegue son secretos de GitHub Actions.
 - Las claves están en `.env` (ignorado por git). No las imprimas, no las copies a tests, logs ni
   mensajes de commit, y no subas `.env`. `.env.example` solo lleva marcadores.
-- Los tests usan claves falsas (`"bfl_test"`, `"cf_test"`) o vacías.
+- Los tests usan claves falsas (`"admin_test"`) o vacías.
+- **La app no lleva claves de los modelos.** Las genera el backend. `app/build.gradle.kts` ignora
+  `CLOUDFLARE_*` y `BFL_API_KEY` aunque sigan en un `.env` antiguo, y `ADMIN_TOKEN` solo entra en
+  los builds debug.
