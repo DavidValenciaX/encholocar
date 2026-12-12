@@ -1,7 +1,7 @@
 <#
   Ayudante de desarrollo local para Encholocar (sin Android Studio).
 
-  Uso:  .\dev.ps1 <comando>
+  Uso:  .\dev.ps1 <comando>      (desde android/; desde la raíz del repo: .\android\dev.ps1 <comando>)
 
     setup   Instala la imagen del emulador y crea el AVD (una sola vez)
     emu     Arranca el emulador (en otra ventana)
@@ -27,6 +27,10 @@ $Avd     = "Encholocar_API36"
 $Image   = "system-images;android-36;google_apis_playstore;x86_64"
 $Package = "com.example"
 
+# Gradle busca el proyecto en la carpeta actual: se trabaja siempre desde la de este script
+# (android/), se llame desde donde se llame.
+Push-Location $PSScriptRoot
+try {
 switch ($Cmd) {
   "setup" {
     & $SdkMgr --licenses
@@ -71,5 +75,8 @@ switch ($Cmd) {
     if (-not $appPid) { throw "La app no está en ejecución." }
     & $Adb logcat --pid=$appPid
   }
-  default { Get-Content $PSCommandPath -TotalCount 15 | Select-Object -Skip 1 }
+  default { Get-Content $PSCommandPath -TotalCount 16 | Select-Object -Skip 1 }
+}
+} finally {
+  Pop-Location
 }

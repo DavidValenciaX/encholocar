@@ -1,0 +1,16 @@
+# Comunes a todo el monorepo. Cada proyecto (android/, backend/) lleva además su propio .gitignore.
+
+# Secretos: nunca se suben
+.env
+.dev.vars
+*.jks
+*.keystore
+
+# Backend (Cloudflare Workers)
+node_modules/
+.wrangler/
+
+# Sistema y editores
+.DS_Store
+Thumbs.db
+.idea/

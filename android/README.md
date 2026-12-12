@@ -12,6 +12,10 @@ Juego de encholocamiento basado en físicas e IA. App Android nativa (Kotlin + J
 
 No hace falta Android Studio: el proyecto se compila con el Gradle Wrapper incluido (`gradlew.bat`) y se edita con cualquier editor.
 
+Todo lo de este archivo se hace dentro de `android/` (el proyecto Gradle vive aquí, junto con su
+`.env` y su `local.properties`). `dev.ps1` funciona también desde la raíz del repo:
+`.\android\dev.ps1 <comando>`.
+
 ## Configuración inicial (una sola vez)
 
 1. `local.properties` debe apuntar al SDK (no se sube al repositorio). Usa barras `/`:
@@ -91,8 +95,4 @@ También puedes usar Gradle directamente: `.\gradlew.bat installDebug`, `.\gradl
 
 ## Build de release
 
-La firma de release lee estas variables de entorno: `KEYSTORE_PATH` (por defecto `my-upload-key.jks` en la raíz), `STORE_PASSWORD` y `KEY_PASSWORD`, con el alias `upload`.
-
-## Backend
-
-`FirebaseCloudManager.js` es una Cloud Function de Firebase (`onStageCompleted`). No forma parte de la compilación Android: se despliega aparte con Firebase CLI.
+La firma de release lee estas variables de entorno: `KEYSTORE_PATH` (por defecto `my-upload-key.jks` en `android/`), `STORE_PASSWORD` y `KEY_PASSWORD`, con el alias `upload`.

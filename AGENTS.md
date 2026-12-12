@@ -3,6 +3,20 @@
 Instrucciones para cualquier agente (o persona) que modifique Encholocar, un juego Android
 nativo en Kotlin + Jetpack Compose.
 
+## Estructura del repositorio (monorepo)
+
+| Carpeta | Qué contiene |
+| --- | --- |
+| `android/` | La app: proyecto Gradle completo (`app/`, `gradlew.bat`, `dev.ps1`), con su `.env`, `.env.example` y `local.properties`. |
+| `backend/` | (Próximamente) Worker de Cloudflare que generará y compartirá los fondos y texturas. |
+
+**Todas las rutas de este archivo que hablan de la app (`app/...`, `.env`, `dev.ps1`, `gradlew.bat`)
+son relativas a `android/`**, y los comandos de Gradle se ejecutan dentro de esa carpeta: Gradle
+busca el proyecto en la carpeta actual. `dev.ps1` entra en ella solo, así que desde la raíz basta
+con `.\android\dev.ps1 <comando>`.
+
+Un cambio que toque la app y el backend a la vez va en un solo commit, con los tests de los dos.
+
 ## Regla principal: todo cambio lleva su test
 
 Cada **feature**, **fix** o **refactor** se entrega con su test en el mismo cambio. Sin test, el
@@ -28,8 +42,10 @@ Además:
 
 ## Cómo ejecutar los tests
 
+Desde `android/`:
+
 ```powershell
-.\dev.ps1 test                      # toda la suite
+.\dev.ps1 test                      # toda la suite (desde la raíz: .\android\dev.ps1 test)
 .\gradlew.bat testDebugUnitTest     # lo mismo, directamente con Gradle
 .\gradlew.bat testDebugUnitTest --tests "com.example.PhysicsTest"   # una sola clase
 ```
