@@ -1,0 +1,16 @@
+// Worker de Encholocar: genera con IA los fondos y las texturas, los guarda en R2 y los sirve a
+// todos los jugadores. Las claves nunca viajan en la app.
+//
+// Secretos (no van aquí): `npx wrangler secret put BFL_API_KEY` y `npx wrangler secret put ADMIN_TOKEN`.
+// En local, en backend/.dev.vars (ver .dev.vars.example).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "encholocar-api",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // Workers AI: FLUX.2 klein, el primer modelo de la cadena. No necesita token: usa la cuenta.
+  "ai": { "binding": "AI" },
+  // Imágenes ya generadas, compartidas por todos los jugadores.
+  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "encholocar-images" }]
+}

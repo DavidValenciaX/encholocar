@@ -1,0 +1,7 @@
+# Copia este archivo como .dev.vars para `npm run dev` (wrangler dev). .dev.vars no se sube.
+# En producción se ponen con `npx wrangler secret put <NOMBRE>`.
+
+# Black Forest Labs (FLUX 3 Image): reserva si Workers AI falla. Vacío o con el marcador = sin reserva.
+BFL_API_KEY=PON_AQUI_TU_CLAVE
+# Clave de las rutas /v1/admin/... (regenerar imágenes). Sin ella, esas rutas responden 403.
+ADMIN_TOKEN=PON_AQUI_TU_CLAVE
