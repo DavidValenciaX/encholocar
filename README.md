@@ -1,5 +1,7 @@
 # Encholocar
 
+[![Android](https://github.com/DavidValenciaX/encholocar/actions/workflows/android.yml/badge.svg)](https://github.com/DavidValenciaX/encholocar/actions/workflows/android.yml)
+
 Juego de encholocamiento basado en físicas e IA.
 
 Monorepo con dos proyectos:
