@@ -8,7 +8,7 @@ nativo en Kotlin + Jetpack Compose.
 | Carpeta | Qué contiene |
 | --- | --- |
 | `android/` | La app: proyecto Gradle completo (`app/`, `gradlew.bat`, `dev.ps1`), con su `.env`, `.env.example` y `local.properties`. |
-| `backend/` | (Próximamente) Worker de Cloudflare que generará y compartirá los fondos y texturas. |
+| `backend/` | Worker de Cloudflare (TypeScript) que genera los fondos y texturas, los guarda en R2 y los comparte entre todos los jugadores. Ver la sección «Backend» al final. |
 
 **Todas las rutas de este archivo que hablan de la app (`app/...`, `.env`, `dev.ps1`, `gradlew.bat`)
 son relativas a `android/`**, y los comandos de Gradle se ejecutan dentro de esa carpeta: Gradle
@@ -304,6 +304,8 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
 - **`AiBackground.PROMPT_VERSION`**: súbelo siempre que cambien los prompts (del puesto o de las
   texturas) o el boceto del puesto, para que los fondos y texturas viejos no se reutilicen. Si solo cambian
   las texturas, basta con subir `AiBackground.TEXTURE_VERSION`, que no descarta los fondos.
+  Las dos se suben también en `backend/src/images.ts` (lo exige `parity.test.ts`), y los prompts
+  nuevos se copian a `backend/src/prompts.ts`.
 - **Listas de temas** (`BOOTHS`, `MURALS`, `LIGHTS`): sus tamaños deben ser coprimos entre sí para
   que las combinaciones no se repitan pronto. Los murales tienen un único motivo y no incluyen
   personas ni animales.
@@ -316,8 +318,44 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   detalles internos de la IA: solo «Pintando el puesto…» mientras se genera y un error amable si
   falla; el mensaje técnico, solo en builds debug.
 
+## Backend (`backend/`)
+
+Worker de Cloudflare en TypeScript. Las mismas reglas de tests que la app: todo cambio lleva su
+test, y la suite (`npm test`, más `npm run typecheck`) pasa antes de darlo por terminado. En
+GitHub lo ejecuta `.github/workflows/backend.yml`, que además despliega al hacer push a `main`.
+
+| Código (`backend/src/`) | Tests (`backend/test/`) | Qué cubren |
+| --- | --- | --- |
+| `prompts.ts` | `prompts.test.ts`, `parity.test.ts` | Temas, ciclo de ambientación, texturas por material; paridad con la app. |
+| `sketch.ts`, `png.ts` | `sketch.test.ts` | Boceto del puesto y PNG válido (se decodifica y se comprueba cada CRC). |
+| `chain.ts` | `chain.test.ts` | Orden de modelos, claves vacías, reserva, respuestas que no son imagen. |
+| `providers.ts` | `providers.test.ts` | Formulario de Workers AI y API asíncrona de BFL, con dobles. |
+| `images.ts` | `images.test.ts` | Claves de R2, servir lo guardado, generar una vez, regenerar sin perder la anterior. |
+| `api.ts` | `api.test.ts` | Rutas, validación, códigos de error, autorización de la administración. |
+| `worker.ts` | `worker.test.ts` | Bindings y secretos del entorno. |
+
+- **Sin red en los tests.** R2, Workers AI y BFL se sustituyen por dobles en memoria
+  (`test/fakes.ts`); el `fetch` y la espera de BFL se inyectan. Nunca se llama a Cloudflare ni a BFL.
+- **Los prompts viven en los dos lados y deben coincidir.** `prompts.ts` y el boceto (`sketch.ts`)
+  copian `BackgroundPrompts.kt` y `AiBackground.boothSketch`. `parity.test.ts` lee las fotos fijas
+  de la app (`golden/prompts.txt`), `AiBackground.kt` y `Game.kt`, y exige los mismos prompts de
+  los stages 1 a 300, las mismas `PROMPT_VERSION` / `TEXTURE_VERSION` y el mismo `COUNTER_V`. Si
+  cambias un prompt en Kotlin, cámbialo también en `prompts.ts` en el mismo commit.
+- **El cliente no elige el prompt.** Las rutas solo aceptan stage y material; el servidor
+  construye el texto. Así nadie usa el Worker para generar otras imágenes.
+- **Coste acotado.** Los fondos se guardan por ambientación (`themeStage`, que se repite cada
+  `THEME_CYCLE` = 2170 stages) y las texturas por material y puesto: hay un número finito de
+  imágenes posibles. Una ruta nueva que genere imágenes debe conservar esa propiedad.
+- **Cada imagen se genera una vez.** Las peticiones simultáneas de una misma imagen se juntan
+  dentro de una instancia del Worker (`Images.shared`); entre instancias distintas puede colarse
+  una generación de más, que es un coste aceptado.
+- **La administración pide `ADMIN_TOKEN`.** Sin ese secreto, las rutas `/v1/admin/...` responden
+  403.
+
 ## Secretos
 
+- Las claves del backend son secretos del Worker (`npx wrangler secret put`) y, en local,
+  `backend/.dev.vars` (ignorado por git). Las de despliegue son secretos de GitHub Actions.
 - Las claves están en `.env` (ignorado por git). No las imprimas, no las copies a tests, logs ni
   mensajes de commit, y no subas `.env`. `.env.example` solo lleva marcadores.
 - Los tests usan claves falsas (`"bfl_test"`, `"cf_test"`) o vacías.

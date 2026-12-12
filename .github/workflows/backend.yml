@@ -1,0 +1,92 @@
+# Backend (Cloudflare Worker): tests en cada push y PR que lo toque, y despliegue al hacer push a main.
+#
+# Se dispara también con los archivos de la app que lee test/parity.test.ts: si cambian los prompts
+# en Kotlin, este workflow avisa de que el backend se ha quedado atrás.
+#
+# El despliegue necesita dos secretos del repositorio (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN   token con permisos "Workers Scripts: Edit" y "Workers R2 Storage: Edit"
+#   CLOUDFLARE_ACCOUNT_ID  id de la cuenta de Cloudflare
+# Mientras falten, el despliegue se salta con un aviso y los tests siguen funcionando.
+name: Backend
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend.yml"
+      - "android/app/src/test/resources/golden/prompts.txt"
+      - "android/app/src/main/java/com/example/BackgroundPrompts.kt"
+      - "android/app/src/main/java/com/example/AiBackground.kt"
+      - "android/app/src/main/java/com/example/Game.kt"
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend.yml"
+      - "android/app/src/test/resources/golden/prompts.txt"
+      - "android/app/src/main/java/com/example/BackgroundPrompts.kt"
+      - "android/app/src/main/java/com/example/AiBackground.kt"
+      - "android/app/src/main/java/com/example/Game.kt"
+  workflow_dispatch:
+
+concurrency:
+  group: backend-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  test:
+    name: Tests del Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Tipos
+        run: npm run typecheck
+      - name: Tests
+        run: npm test
+      - name: Empaquetado (sin desplegar)
+        run: npx wrangler deploy --dry-run --outdir dist
+        env:
+          WRANGLER_HIDE_BANNER: "true"
+
+  deploy:
+    name: Desplegar en Cloudflare
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_HIDE_BANNER: "true"
+    steps:
+      - name: Sin credenciales de Cloudflare
+        if: env.CLOUDFLARE_API_TOKEN == '' || env.CLOUDFLARE_ACCOUNT_ID == ''
+        working-directory: .
+        run: echo "::warning::Faltan los secretos CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID; no se despliega."
+      - uses: actions/checkout@v5
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+      - uses: actions/setup-node@v5
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        run: npm ci
+      - name: Desplegar
+        if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
+        run: npx wrangler deploy
