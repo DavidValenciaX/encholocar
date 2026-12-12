@@ -54,6 +54,10 @@ Los resultados quedan en `app/build/test-results/testDebugUnitTest/` (XML) y en
 `app/build/reports/tests/testDebugUnitTest/index.html`. No hace falta emulador ni dispositivo:
 todos son tests locales de JVM.
 
+En GitHub, `.github/workflows/android.yml` ejecuta la misma suite en Linux en cada push a `main`
+y en cada pull request que toque `android/`, sin secretos (usa `.env.example`). Un cambio no está
+terminado hasta que esa ejecución sale en verde.
+
 Cobertura: `.\dev.ps1 cover` (o `.\gradlew.bat createDebugUnitTestCoverageReport`) ejecuta la
 suite con JaCoCo y deja el informe en `app/build/reports/coverage/test/debug/` (`index.html` y
 `report.xml`). Tarda casi el doble que la suite sola.
