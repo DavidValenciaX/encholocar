@@ -42,10 +42,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
-import okhttp3.mockwebserver.Dispatcher
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,8 +55,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.ByteArrayOutputStream
-import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.CountDownLatch
@@ -74,9 +68,9 @@ import kotlin.math.sin
 
 private const val PHONE = "w411dp-h914dp-xxhdpi"
 
-/** Sin claves, la generación del fondo falla al instante y los tests no tocan la red. */
+/** Sin backend, pedir el fondo falla al instante y los tests no tocan la red. */
 private fun disableAi() {
-    AiBackground.config = AiBackground.Config(cloudflareToken = "", bflKey = "")
+    AiBackground.config = AiBackground.Config(backendUrl = "", adminToken = "")
 }
 
 private fun ComposeTestRule.waitForText(text: String, substring: Boolean = false, timeoutMs: Long = 20_000) =
@@ -118,15 +112,14 @@ class SnapshotNotificationsRule : ExternalResource() {
  * las imágenes que se estuvieran generando.
  *
  * Con un `@After` no basta: se ejecuta con la pantalla aún montada, y el juego puede ponerse
- * entonces a adelantar el stage siguiente ([AiBackground.prepare]) con las claves reales, que
- * cuestan dinero. Debe ir por fuera de la regla de Compose: `@get:Rule(order = 0)` y la de
+ * entonces a adelantar el stage siguiente ([AiBackground.prepare]) contra el backend real, que
+ * gasta cuota si genera. Debe ir por fuera de la regla de Compose: `@get:Rule(order = 0)` y la de
  * Compose con un orden mayor.
  */
 class AiConfigRule : ExternalResource() {
     override fun after() {
         AiBackground.cancelPending()
         AiBackground.config = AiBackground.Config()
-        AiBackground.debugSkipProviders = 0
     }
 }
 
@@ -451,7 +444,7 @@ class EncholocarAppTest {
         launch()
 
         rule.waitForText(Hud.backgroundError(null, debug = false))
-        rule.onNodeWithText("API key", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("BACKEND_URL", substring = true).assertDoesNotExist()
 
         // El juego sigue funcionando sin fondo
         rule.weakShot(rule.worldFor(1))
@@ -462,7 +455,7 @@ class EncholocarAppTest {
     fun `en los builds de desarrollo el aviso de error lleva el detalle tecnico`() {
         launch(admin = true)
 
-        rule.waitForText("API key", substring = true)
+        rule.waitForText("BACKEND_URL no configurada", substring = true)
         rule.onNodeWithText(Hud.backgroundError(null, debug = false), substring = true).assertIsDisplayed()
     }
 
@@ -1047,42 +1040,23 @@ class EncholocarAppBackgroundTest {
     @get:Rule(order = 0) val ai = AiConfigRule()
     @get:Rule(order = 1) val snapshots = SnapshotNotificationsRule()
     @get:Rule(order = 2) val rule = createComposeRule()
-    private val server = MockWebServer()
-    // Peticiones a los modelos: fondos de stage y texturas de materiales, por separado
-    private val scenes = AtomicInteger()
-    private val textures = AtomicInteger()
+    private val worker = FakeWorker()
+    // Peticiones al backend: fondos de stage y texturas de materiales, por separado
+    private val scenes get() = worker.scenes
+    private val textures get() = worker.textures
     // Si no es null, los fondos de stage no se entregan hasta que el test lo suelte
     @Volatile private var holdScenes: CountDownLatch? = null
 
-    private fun anyImage(): String {
-        val bmp = Bitmap.createBitmap(90, 160, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GRAY) }
-        val png = ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-        return Base64.getEncoder().encodeToString(png)
-    }
-
     @Before
     fun setUp() {
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse {
-                if ("Seamless tileable texture" in request.body.readUtf8()) textures.incrementAndGet()
-                else {
-                    scenes.incrementAndGet()
-                    holdScenes?.await(20, TimeUnit.SECONDS)
-                }
-                return MockResponse().setHeader("Content-Type", "application/json")
-                    .setBody("""{"result": {"image": "${anyImage()}"}, "success": true, "errors": []}""")
-            }
-        }
-        server.start()
-        AiBackground.config = AiBackground.Config(
-            cloudflareUrl = server.url("/cf").toString(), cloudflareAccount = "acct_test", cloudflareToken = "cf_test", bflKey = "",
-        )
+        worker.beforeResponse = { request -> if ("/background" in request.path!!) holdScenes?.await(20, TimeUnit.SECONDS) }
+        worker.start()
     }
 
     @After
     fun tearDown() {
         holdScenes?.countDown()
-        server.shutdown() // la configuración la restaura AiConfigRule
+        worker.shutdown() // la configuración la restaura AiConfigRule
     }
 
     private val context: Context get() = ApplicationProvider.getApplicationContext()
@@ -1186,7 +1160,7 @@ class EncholocarAppBackgroundTest {
     fun `el modo dev no usa un fondo que ya estuviera en cache`() {
         // Primero se genera el fondo del stage 1 de forma normal...
         val context: Context = ApplicationProvider.getApplicationContext()
-        kotlinx.coroutines.runBlocking { AiBackground.generate(context, LevelManager.levelFor(1)) }
+        kotlinx.coroutines.runBlocking { AiBackground.background(context, LevelManager.levelFor(1)) }
         assertEquals(1, scenes.get())
 
         // ...y en modo dev se sigue viendo el boceto, no ese fondo
@@ -1217,17 +1191,15 @@ class MainActivityTest {
         ActivityScenario.launch<MainActivity>(intent).use {
             rule.waitForText("Nivel 1")
             rule.onNodeWithContentDescription("Intentos: 3").assertIsDisplayed()
-            assertEquals(0, AiBackground.debugSkipProviders)
         }
     }
 
     @Test
-    fun `en debug el extra stage abre ese stage y skipModels salta modelos`() {
-        val intent = Intent(context, MainActivity::class.java).putExtra("stage", 4).putExtra("skipModels", 1)
+    fun `en debug el extra stage abre ese stage`() {
+        val intent = Intent(context, MainActivity::class.java).putExtra("stage", 4)
         ActivityScenario.launch<MainActivity>(intent).use {
             rule.waitForText("Nivel 4")
             rule.onNodeWithContentDescription("Checkpoint: nivel 1", substring = true).assertIsDisplayed()
-            assertEquals(1, AiBackground.debugSkipProviders)
         }
     }
 

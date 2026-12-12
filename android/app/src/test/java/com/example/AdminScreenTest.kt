@@ -1,7 +1,6 @@
 package com.example
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Color
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
@@ -22,10 +21,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.example.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
-import okhttp3.mockwebserver.Dispatcher
-import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.RecordedRequest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,14 +31,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.ByteArrayOutputStream
-import java.util.Base64
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Pantalla de administración: repaso de stages, fondos y texturas, y su regeneración. Los modelos
- * de imagen son un servidor falso.
+ * Pantalla de administración: repaso de stages, fondos y texturas, y su regeneración. El backend
+ * es un servidor falso ([FakeWorker]).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -54,43 +46,23 @@ class AdminScreenTest {
     @get:Rule(order = 2) val rule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val server = MockWebServer()
-    private val scenes = AtomicInteger()
-    private val textures = AtomicInteger()
-    private val failing = AtomicBoolean(false)
+    private val worker = FakeWorker()
+    private val scenes get() = worker.scenes
+    private val textures get() = worker.textures
     // Cada imagen sale con un ancho distinto, para saber cuál quedó guardada
     private val nextWidth = AtomicInteger(40)
     private var changes = 0
     private var played: Int? = null
     private var closed = false
 
-    private fun image(): String {
-        val bmp = Bitmap.createBitmap(nextWidth.getAndIncrement(), 64, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.GRAY) }
-        val png = ByteArrayOutputStream().also { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-        return Base64.getEncoder().encodeToString(png)
-    }
-
     @Before
     fun setUp() {
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse {
-                if ("Seamless tileable texture" in request.body.readUtf8()) textures.incrementAndGet() else scenes.incrementAndGet()
-                if (failing.get()) {
-                    return MockResponse().setResponseCode(429).setHeader("Content-Type", "application/json")
-                        .setBody("""{"success": false, "errors": [{"message": "sin cuota"}]}""")
-                }
-                return MockResponse().setHeader("Content-Type", "application/json")
-                    .setBody("""{"result": {"image": "${image()}"}, "success": true, "errors": []}""")
-            }
-        }
-        server.start()
-        AiBackground.config = AiBackground.Config(
-            cloudflareUrl = server.url("/cf").toString(), cloudflareAccount = "acct_test", cloudflareToken = "cf_test", bflKey = "",
-        )
+        worker.image = { FakeWorker.png(w = nextWidth.getAndIncrement(), h = 64) }
+        worker.start()
     }
 
     @After
-    fun tearDown() = server.shutdown() // la configuración la restaura AiConfigRule
+    fun tearDown() = worker.shutdown() // la configuración la restaura AiConfigRule
 
     private fun ComposeTestRule.waitForText(text: String, substring: Boolean = false) =
         waitUntil(20_000) { onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
@@ -189,7 +161,7 @@ class AdminScreenTest {
         showAdmin()
         click("Generar fondo")
         rule.waitForText("Regenerar fondo")
-        failing.set(true)
+        worker.fail(429, "No se pudo generar la imagen", "sin cuota")
 
         click("Regenerar fondo")
         rule.waitForText("⚠️ No se pudo generar el fondo del stage 1", substring = true)
@@ -206,14 +178,7 @@ class AdminScreenTest {
 
     @Test
     fun `mientras se genera una imagen no se puede pedir otra`() {
-        val release = CompletableDeferred<Unit>()
-        val inner = server.dispatcher
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse {
-                runBlocking { release.await() }
-                return inner.dispatch(request)
-            }
-        }
+        val release = holdResponses()
         showAdmin()
 
         click("Generar fondo")
@@ -228,7 +193,7 @@ class AdminScreenTest {
 
     @Test
     fun `se puede recorrer los stages y saltar a los que ya tienen fondo`() {
-        runBlocking { AiBackground.generate(context, LevelManager.levelFor(3)) }
+        runBlocking { AiBackground.background(context, LevelManager.levelFor(3)) }
         showAdmin()
 
         click("▶")
@@ -252,13 +217,7 @@ class AdminScreenTest {
     /** Retiene las respuestas del servidor falso hasta que se complete lo devuelto. */
     private fun holdResponses(): CompletableDeferred<Unit> {
         val release = CompletableDeferred<Unit>()
-        val inner = server.dispatcher
-        server.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse {
-                runBlocking { release.await() }
-                return inner.dispatch(request)
-            }
-        }
+        worker.beforeResponse = { runBlocking { release.await() } }
         return release
     }
 

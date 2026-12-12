@@ -6,7 +6,6 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.Build
-import android.util.Base64
 import android.util.Log
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -16,17 +15,12 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -34,16 +28,15 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Genera con IA lo que el juego no dibuja por sí mismo, y lo guarda en caché:
- *  - el fondo de cada stage: el puesto vacío con su mural ([generate]);
+ * Fondos y texturas generados con IA, que el juego no dibuja por sí mismo:
+ *  - el fondo de cada stage: el puesto vacío con su mural ([background]);
  *  - la textura de cada material ([generateTextures]), que se comparte entre stages.
  * El agujero y los obstáculos NO van en la imagen: los pinta el juego encima (ver [Sprites]).
  *
- * Se prueban dos modelos en orden (ver [providers]); si uno falla se pasa al siguiente. La
- * lógica de la cadena está en [GenerationChain].
- *
- * PROTOTIPO: las API keys van dentro del APK (BuildConfig) y se pueden extraer.
- * Antes de publicar, mover estas llamadas a un backend (p. ej. una Cloud Function).
+ * Las imágenes las genera y las guarda el backend (`backend/`, un Worker de Cloudflare), que las
+ * comparte entre todos los jugadores: la app solo dice qué stage y qué material quiere, y no lleva
+ * ninguna clave de los modelos. Aquí se guardan además en una caché local, para no descargarlas
+ * cada vez.
  */
 object AiBackground {
     private const val TAG = "Encholocar"
@@ -54,26 +47,15 @@ object AiBackground {
     // Las texturas tienen además su versión, para poder cambiarlas sin tirar los fondos
     private const val TEXTURE_VERSION = 2
     private const val TEXTURE_DIR = "textures_p${PROMPT_VERSION}_t$TEXTURE_VERSION"
-    private val JSON = "application/json".toMediaType()
-    private val PNG = "image/png".toMediaType()
-    /** Cloudflare exige imágenes de entrada de 512 px como mucho: el boceto va a 288x512 (9:16). */
-    const val CLOUDFLARE_SKETCH_W = 288
-    const val CLOUDFLARE_SKETCH_H = 512
-    /** Lado de las texturas, cuadradas. */
-    const val TEXTURE_SIZE = 512
+    /** Marcador de `.env.example`: cuenta como si la clave no estuviera. */
+    const val KEY_PLACEHOLDER = "PON_AQUI_TU_CLAVE"
 
-    /** Direcciones y claves de las APIs. Los tests lo sustituyen para apuntar a un servidor falso. */
+    /** Dirección del backend y clave de administración. Los tests apuntan a un servidor falso. */
     data class Config(
-        val bflUrl: String = "https://api.bfl.ai/v1",
-        val cloudflareUrl: String = "https://api.cloudflare.com/client/v4/accounts",
-        val cloudflareModel: String = "@cf/black-forest-labs/flux-2-klein-4b",
-        /** Cloudflare necesita las dos cosas: el id de la cuenta y un token con permiso de Workers AI. */
-        val cloudflareAccount: String = BuildConfig.CLOUDFLARE_ACCOUNT_ID,
-        val cloudflareToken: String = BuildConfig.CLOUDFLARE_API_TOKEN,
-        val bflKey: String = BuildConfig.BFL_API_KEY,
-        /** Cada cuánto se consulta si FLUX ha terminado. */
-        val pollIntervalMs: Long = 1500,
-        val pollTimeoutMs: Long = 120_000,
+        /** URL del Worker, p. ej. `https://encholocar-api.<cuenta>.workers.dev`. */
+        val backendUrl: String = BuildConfig.BACKEND_URL,
+        /** Clave de las rutas de administración (regenerar). Solo existe en builds debug. */
+        val adminToken: String = BuildConfig.ADMIN_TOKEN,
     )
 
     @Volatile
@@ -93,41 +75,11 @@ object AiBackground {
         }
     }
 
+    // Si el primer modelo falla, el backend espera a la reserva, que puede tardar un par de minutos
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(90, TimeUnit.SECONDS)
+        .readTimeout(150, TimeUnit.SECONDS)
         .build()
-
-    /** Una petición de imagen: el texto, un boceto opcional de referencia y el formato. */
-    private class Job(val prompt: String, val sketch: ((w: Int, h: Int) -> ByteArray)?, val square: Boolean)
-
-    /**
-     * Orden de preferencia:
-     *  1. FLUX.2 klein 4B en Cloudflare Workers AI: ~$0.0012 por fondo y con una cuota diaria
-     *     gratuita (10 000 "neurons"). No sabe colocar agujeros ni tablones (los movía o los
-     *     inventaba, igual que klein 9B), pero ya no hace falta: solo pinta el puesto vacío.
-     *  2. FLUX 3 Image (Black Forest Labs): ~$0.048 por imagen.
-     */
-    private fun providers(job: Job): List<GenerationChain.Provider> {
-        val cfg = config
-        // Sin id de cuenta no se puede llamar a Cloudflare: se trata como si faltara la clave
-        val accountMissing = cfg.cloudflareAccount.isBlank() || cfg.cloudflareAccount == GenerationChain.KEY_PLACEHOLDER
-        return listOf(
-            GenerationChain.Provider(
-                "FLUX.2 klein (Cloudflare)", "CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID",
-                if (accountMissing) "" else cfg.cloudflareToken, attempts = 1,
-            ) { token -> requestCloudflare(cfg, token, job) },
-            GenerationChain.Provider("FLUX 3", "BFL_API_KEY", cfg.bflKey, attempts = 1) { key ->
-                requestBfl(cfg, "flux-3-image", key, job)
-            },
-        )
-    }
-
-    /**
-     * Solo para pruebas (MainActivity lo fija en builds debug): salta los N primeros modelos de
-     * la cadena para ejercitar el de reserva (1 salta Cloudflare y va directo a FLUX 3).
-     */
-    var debugSkipProviders = 0
 
     // Extensión neutra: según el modelo, la imagen llega en PNG o JPEG (BitmapFactory detecta cuál)
     private fun cacheFile(context: Context, stage: Int) =
@@ -189,12 +141,6 @@ object AiBackground {
      */
     fun sketch(): ImageBitmap = boothSketch(1080, 1920).asImageBitmap()
 
-    private fun sketchPng(w: Int, h: Int): ByteArray {
-        val bmp = boothSketch(w, h)
-        return ByteArrayOutputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it); it.toByteArray() }
-            .also { bmp.recycle() }
-    }
-
     /** Boceto 9:16 del puesto vacío (toldo, pared y mostrador): fija el encuadre del fondo. */
     private fun boothSketch(w: Int, h: Int): Bitmap {
         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -211,19 +157,6 @@ object AiBackground {
         fill(0xFF5A371E.toInt(), 0f, LevelManager.COUNTER_V, 1f, 1f)           // mostrador
         fill(0xFFC8A05A.toInt(), 0f, LevelManager.COUNTER_V - 0.004f, 1f, LevelManager.COUNTER_V + 0.004f)
         return bmp
-    }
-
-    /** Recorre la cadena de modelos y devuelve la primera imagen que se pueda decodificar. */
-    private suspend fun run(job: Job, what: String): ByteArray {
-        val result = GenerationChain.run(
-            providers = providers(job).drop(debugSkipProviders),
-            minScore = 0f,
-            log = { Log.d(TAG, "$what: $it") },
-            // No hay nada que comprobar en la imagen: basta con que sea una imagen
-            score = { bytes -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { it.recycle(); 1f } },
-        )
-        Log.d(TAG, "$what: listo con ${result.provider} (${result.bytes.size / 1024} KB)")
-        return result.bytes
     }
 
     /** Stages que ya tienen fondo guardado, de menor a mayor. No llama a ningún modelo. */
@@ -273,12 +206,13 @@ object AiBackground {
     }
 
     /**
-     * El fondo del stage: el guardado si existe; si no, lo genera (o espera al que ya se esté
-     * generando) y lo guarda. Lanza el último error si ningún modelo devuelve una imagen.
+     * El fondo del stage: el guardado si existe; si no, lo pide al backend (o espera al que ya se
+     * esté pidiendo) y lo guarda. El backend lo genera si nadie lo había pedido antes. Lanza el
+     * error del backend si no consigue la imagen.
      */
     suspend fun background(context: Context, level: LevelSpec): ImageBitmap =
         loadCached(context, level.stage) ?: shared(cacheFile(context, level.stage)) {
-            loadCached(context, level.stage) ?: paint(context, level)
+            loadCached(context, level.stage) ?: download(cacheFile(context, level.stage), "stages/${level.stage}/background")
         }
 
     /**
@@ -298,29 +232,23 @@ object AiBackground {
     }
 
     /**
-     * Genera el fondo del stage (el puesto vacío con su mural), lo guarda en caché y lo devuelve.
-     * Si ningún modelo devuelve una imagen, lanza el último error. Sirve también para regenerar
-     * un fondo que ya existe: el anterior solo se sustituye cuando llega el nuevo.
+     * Pide al backend un fondo nuevo para el stage aunque ya exista (pantalla de administración),
+     * lo guarda y lo devuelve. Si falla, lanza el error y se conserva el anterior, aquí y en el
+     * backend. Necesita [Config.adminToken].
      *
-     * Si ese fondo ya se está generando (el juego lo adelanta con [prepare]), espera a esa misma
-     * petición en vez de pagar otra: también es una imagen nueva.
+     * Si ese fondo ya se está pidiendo (el juego lo adelanta con [prepare]), espera a esa misma
+     * petición en vez de pagar otra.
      */
-    suspend fun generate(context: Context, level: LevelSpec): ImageBitmap =
-        shared(cacheFile(context, level.stage)) { paint(context, level) }
-
-    /** Pide el fondo a los modelos y lo guarda. Solo a través de [shared]. */
-    private suspend fun paint(context: Context, level: LevelSpec): ImageBitmap = withContext(Dispatchers.IO) {
-        val stage = level.stage
-        val bytes = run(Job(BackgroundPrompts.scene(stage), ::sketchPng, square = false), "Fondo del stage $stage")
-        saveAtomically(cacheFile(context, stage), bytes)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap()
-    }
+    suspend fun regenerate(context: Context, level: LevelSpec): ImageBitmap =
+        shared(cacheFile(context, level.stage)) {
+            download(cacheFile(context, level.stage), "admin/stages/${level.stage}/background/regenerate", admin = true)
+        }
 
     private fun cachedTexture(context: Context, material: Material, stage: Int): ImageBitmap? =
         textureFile(context, material, stage).takeIf { it.exists() }
             ?.let(::decodeCached)
 
-    /** Texturas ya guardadas para el stage; las que falten van a null. No llama a ningún modelo. */
+    /** Texturas ya guardadas para el stage; las que falten van a null. No llama al backend. */
     suspend fun loadCachedTextures(context: Context, stage: Int): Textures = withContext(Dispatchers.IO) {
         Textures(
             cachedTexture(context, Material.WOOD, stage),
@@ -329,118 +257,78 @@ object AiBackground {
         )
     }
 
+    private fun texturePath(material: Material, stage: Int) = "stages/$stage/textures/${material.name.lowercase()}"
+
     /**
-     * Genera las texturas que le falten al stage y devuelve todas. La madera es la del puesto del
-     * stage; la goma y el metal se generan una sola vez para todo el juego. No lanza errores (salvo
-     * la cancelación): la textura que no se pueda generar queda a null y se reintenta más adelante.
+     * La textura de [material] que usa el stage: la guardada, o la del backend si aún no está
+     * aquí. La goma y el metal (y la madera de un mismo tipo de puesto) los comparten varios
+     * stages: si otro ya la está pidiendo, se espera a esa. Lanza el error si no la consigue.
+     */
+    suspend fun texture(context: Context, material: Material, stage: Int): ImageBitmap =
+        cachedTexture(context, material, stage) ?: shared(textureFile(context, material, stage)) {
+            cachedTexture(context, material, stage) ?: download(textureFile(context, material, stage), texturePath(material, stage))
+        }
+
+    /**
+     * Consigue las texturas que le falten al stage y devuelve todas. No lanza errores (salvo la
+     * cancelación): la que no se pueda conseguir queda a null y se reintenta más adelante.
      */
     suspend fun generateTextures(context: Context, stage: Int): Textures = withContext(Dispatchers.IO) {
-        suspend fun texture(material: Material): ImageBitmap? = cachedTexture(context, material, stage) ?: try {
-            // La goma y el metal (y la madera de un mismo tipo de puesto) los comparten varios
-            // stages: si otro ya la está pidiendo, se espera a esa
-            shared(textureFile(context, material, stage)) {
-                cachedTexture(context, material, stage) ?: newTexture(context, material, stage)
-            }
+        suspend fun get(material: Material): ImageBitmap? = try {
+            texture(context, material, stage)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Sin textura ${Sprites.cacheName(material, stage)}: ${e.message}")
             null
         }
-        Textures(texture(Material.WOOD), texture(Material.RUBBER), texture(Material.METAL))
-    }
-
-    /** Pide la textura a los modelos y la guarda, sustituyendo a la que hubiera. Solo a través de [shared]. */
-    private suspend fun newTexture(context: Context, material: Material, stage: Int): ImageBitmap {
-        val name = Sprites.cacheName(material, stage)
-        val bytes = run(Job(BackgroundPrompts.texture(material, stage), sketch = null, square = true), "Textura $name")
-        saveAtomically(textureFile(context, material, stage), bytes)
-        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size).asImageBitmap()
+        Textures(get(Material.WOOD), get(Material.RUBBER), get(Material.METAL))
     }
 
     /**
-     * Vuelve a generar la textura de [material] que usa el stage, aunque ya exista (pantalla de
-     * administración). Si ningún modelo devuelve una imagen lanza el último error y la textura
-     * anterior se conserva. Si esa textura ya se está generando, espera a esa misma petición.
+     * Pide al backend una textura nueva de [material] para el stage aunque ya exista (pantalla de
+     * administración). Si falla, lanza el error y se conserva la anterior. Si esa textura ya se
+     * está pidiendo, espera a esa misma petición.
      */
     suspend fun regenerateTexture(context: Context, material: Material, stage: Int): ImageBitmap =
-        shared(textureFile(context, material, stage)) { newTexture(context, material, stage) }
+        shared(textureFile(context, material, stage)) {
+            download(textureFile(context, material, stage), "admin/${texturePath(material, stage)}/regenerate", admin = true)
+        }
 
-    /** Ejecuta la petición y devuelve el cuerpo; lanza excepción con el error de la API si falla. */
-    private fun call(request: Request, errorMessage: (JSONObject) -> String?): String =
-        client.newCall(request).execute().use { resp ->
-            val text = resp.body?.string().orEmpty()
+    private fun configured(value: String) = value.isNotBlank() && value != KEY_PLACEHOLDER
+
+    /**
+     * Pide una imagen al backend ([path] tras `/v1/`), comprueba que se puede decodificar, la
+     * guarda en [file] sin dejarla nunca a medias y la devuelve. Solo a través de [shared].
+     */
+    private suspend fun download(file: File, path: String, admin: Boolean = false): ImageBitmap = withContext(Dispatchers.IO) {
+        val cfg = config
+        check(configured(cfg.backendUrl)) { "BACKEND_URL no configurada en .env" }
+        val request = Request.Builder().url("${cfg.backendUrl.trimEnd('/')}/v1/$path")
+        if (admin) {
+            check(configured(cfg.adminToken)) { "ADMIN_TOKEN no configurada en .env" }
+            request.header("Authorization", "Bearer ${cfg.adminToken}").post(ByteArray(0).toRequestBody())
+        }
+        Log.d(TAG, "Pidiendo ${file.name} al backend ($path)")
+        val bytes = client.newCall(request.build()).execute().use { resp ->
             if (!resp.isSuccessful) {
-                Log.e(TAG, "HTTP ${resp.code} de ${request.url.host}: ${text.take(500)}")
-                val msg = runCatching { errorMessage(JSONObject(text)) }.getOrNull() ?: text.take(200)
-                throw IllegalStateException("HTTP ${resp.code}: $msg")
+                val text = resp.body?.string().orEmpty()
+                Log.e(TAG, "HTTP ${resp.code} del backend en $path: ${text.take(500)}")
+                throw IllegalStateException("HTTP ${resp.code}: ${errorMessage(text)}")
             }
-            text
+            resp.body?.bytes() ?: error("Respuesta vacía")
         }
+        val image = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            ?: throw IllegalStateException("La respuesta del backend no es una imagen")
+        saveAtomically(file, bytes)
+        Log.d(TAG, "${file.name}: lista (${bytes.size / 1024} KB)")
+        image.asImageBitmap()
+    }
 
-    /**
-     * FLUX.2 klein en Cloudflare Workers AI: una sola llamada multipart con el prompt y, si lo
-     * hay, el boceto como imagen de referencia ("input_image_0"); la imagen llega en base64.
-     * Los pasos son fijos (4).
-     */
-    private fun requestCloudflare(cfg: Config, token: String, job: Job): ByteArray {
-        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
-            .addFormDataPart("prompt", job.prompt)
-            .addFormDataPart("width", if (job.square) "$TEXTURE_SIZE" else "576")
-            .addFormDataPart("height", if (job.square) "$TEXTURE_SIZE" else "1024")
-        job.sketch?.let {
-            form.addFormDataPart("input_image_0", "sketch.png",
-                it(CLOUDFLARE_SKETCH_W, CLOUDFLARE_SKETCH_H).toRequestBody(PNG))
-        }
-        val text = call(
-            Request.Builder()
-                .url("${cfg.cloudflareUrl}/${cfg.cloudflareAccount}/ai/run/${cfg.cloudflareModel}")
-                .header("Authorization", "Bearer $token").post(form.build()).build()
-        ) { it.getJSONArray("errors").getJSONObject(0).getString("message") }
-
+    /** El mensaje de un error del backend (`{"error": ..., "detail": ...}`), o el principio del texto. */
+    private fun errorMessage(text: String): String = runCatching {
         val json = JSONObject(text)
-        val b64 = (json.optJSONObject("result") ?: json).optString("image")
-        if (b64.isEmpty()) throw IllegalStateException("La respuesta no trae imagen: ${text.take(300)}")
-        return Base64.decode(b64, Base64.DEFAULT)
-    }
-
-    private fun sketchBase64(job: Job) =
-        job.sketch?.let { Base64.encodeToString(it(576, 1024), Base64.NO_WRAP) }
-
-    /**
-     * FLUX 3 Image (Black Forest Labs): prompt y, si lo hay, el boceto como imagen de referencia.
-     * La API es asíncrona: se envía la tarea y se consulta polling_url hasta "Ready".
-     */
-    private suspend fun requestBfl(cfg: Config, endpoint: String, apiKey: String, job: Job): ByteArray {
-        val body = JSONObject()
-            .put("prompt", job.prompt)
-            .put("aspect_ratio", if (job.square) "1:1" else "9:16")
-            .put("resolution", "1k")
-        sketchBase64(job)?.let { body.put("images", JSONArray().put(it)) }
-        val bflError = { json: JSONObject -> json.opt("detail")?.toString() }
-        val submitted = JSONObject(call(
-            Request.Builder().url("${cfg.bflUrl}/$endpoint").header("x-key", apiKey)
-                .post(body.toString().toRequestBody(JSON)).build(), bflError))
-        val pollingUrl = submitted.getString("polling_url")
-
-        val deadline = System.currentTimeMillis() + cfg.pollTimeoutMs
-        while (true) {
-            delay(cfg.pollIntervalMs)
-            val result = JSONObject(call(
-                Request.Builder().url(pollingUrl).header("x-key", apiKey).build(), bflError))
-            when (val status = result.optString("status")) {
-                "Pending", "Reasoning", "Generating" ->
-                    check(System.currentTimeMillis() < deadline) { "$endpoint: tiempo de espera agotado" }
-                "Ready" -> {
-                    // La URL del resultado caduca pronto y no debe recibir la API key
-                    val url = result.getJSONObject("result").getString("sample")
-                    return client.newCall(Request.Builder().url(url).build()).execute().use { resp ->
-                        check(resp.isSuccessful) { "$endpoint: HTTP ${resp.code} al descargar la imagen" }
-                        resp.body?.bytes() ?: error("$endpoint: imagen vacía")
-                    }
-                }
-                else -> error("$endpoint: $status ${result.opt("details") ?: ""}".trim())
-            }
-        }
-    }
+        val error = json.getString("error")
+        json.optString("detail").takeIf { it.isNotEmpty() }?.let { "$error ($it)" } ?: error
+    }.getOrElse { text.take(200) }
 }

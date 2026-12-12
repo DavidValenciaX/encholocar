@@ -1,4 +1,5 @@
 import java.time.Duration
+import java.util.Properties
 
 plugins {
   alias(libs.plugins.android.application)
@@ -75,6 +76,25 @@ tasks.withType<Test>().configureEach {
 secrets {
   propertiesFileName = ".env"
   defaultPropertiesFileName = ".env.example"
+  // ADMIN_TOKEN va aparte (solo debug, ver abajo). Las claves de los modelos ya no las usa la app
+  // (las tiene el backend): se ignoran aunque sigan en un .env antiguo, para que nunca entren al APK.
+  ignoreList.addAll(listOf("ADMIN_TOKEN", "CLOUDFLARE_.*", "BFL_API_KEY"))
+}
+
+/**
+ * ADMIN_TOKEN (regenerar imágenes desde la pantalla de administración) solo existe en los builds
+ * debug; en release es "" y las rutas de administración no se pueden usar.
+ */
+val adminToken: String = run {
+  val props = Properties()
+  listOf(".env.example", ".env").map { rootProject.file(it) }.filter { it.exists() }
+    .forEach { file -> file.reader().use { props.load(it) } } // .env pisa a .env.example
+  props.getProperty("ADMIN_TOKEN", "")
+}
+
+android.buildTypes {
+  getByName("debug") { buildConfigField("String", "ADMIN_TOKEN", "\"${adminToken.replace("\\", "\\\\").replace("\"", "\\\"")}\"") }
+  getByName("release") { buildConfigField("String", "ADMIN_TOKEN", "\"\"") }
 }
 
 // Some unused dependencies are commented out below instead of being removed.
