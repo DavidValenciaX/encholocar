@@ -437,13 +437,13 @@ class AiBackgroundTest {
 
     @Test
     fun `prepare deja listos el fondo y las texturas del stage, y despues ya no pide nada`() {
-        runBlocking { AiBackground.prepare(context, level) }
+        runBlocking { AiBackground.prepare(context, level.stage) }
 
         assertNotNull(cached())
         assertTrue(cachedTextures(level.stage).complete)
         assertEquals("un fondo y una textura por material", 1 + Material.entries.size, worker.requests.size)
 
-        runBlocking { AiBackground.prepare(context, level) }
+        runBlocking { AiBackground.prepare(context, level.stage) }
         assertNotNull(background())
         assertEquals("todo sale de la caché", 1 + Material.entries.size, worker.requests.size)
     }
@@ -452,9 +452,59 @@ class AiBackgroundTest {
     fun `prepare no falla si el backend no responde, y no guarda nada`() {
         worker.fail()
 
-        runBlocking { AiBackground.prepare(context, level) }
+        runBlocking { AiBackground.prepare(context, level.stage) }
 
         assertNull(cached())
+        assertTrue(files("textures_").isEmpty())
+    }
+
+    @Test
+    fun `prepareAhead pide a la vez los fondos de los tres stages siguientes`() {
+        val arrived = CountDownLatch(AiBackground.PREPARE_AHEAD)
+        val release = CountDownLatch(1)
+        hold(arrived, release)
+
+        runBlocking {
+            val ahead = launch(Dispatchers.IO) { AiBackground.prepareAhead(context, level.stage) }
+            // Con el backend retenido, las tres llegan sin que ninguna haya terminado: van en paralelo
+            assertTrue("los tres fondos se piden a la vez", arrived.await(10, TimeUnit.SECONDS))
+            release.countDown()
+            ahead.join()
+        }
+
+        val ahead = level.stage + 1..level.stage + AiBackground.PREPARE_AHEAD
+        assertEquals(
+            "solo los siguientes, no el propio",
+            ahead.map { "/v1/stages/$it/background" }.toSet(),
+            worker.requests.map { it.path!! }.filter { it.endsWith("/background") }.toSet(),
+        )
+        ahead.forEach {
+            assertNotNull("fondo del stage $it", cached(it))
+            assertTrue("texturas del stage $it", cachedTextures(it).complete)
+        }
+    }
+
+    @Test
+    fun `prepareAhead no vuelve a pedir lo que ya esta guardado`() {
+        runBlocking { AiBackground.prepareAhead(context, level.stage) }
+        val before = worker.requests.size
+
+        // Un stage más allá: solo es nuevo el último de los tres (y su madera, si estrena puesto)
+        runBlocking { AiBackground.prepareAhead(context, level.stage + 1) }
+
+        val newPaths = worker.requests.drop(before).map { it.path!! }
+        val last = level.stage + 1 + AiBackground.PREPARE_AHEAD
+        assertEquals(listOf("/v1/stages/$last/background"), newPaths.filter { it.endsWith("/background") })
+        assertTrue(newPaths.toString(), newPaths.all { "/stages/$last/" in it })
+    }
+
+    @Test
+    fun `prepareAhead no falla si el backend no responde`() {
+        worker.fail()
+
+        runBlocking { AiBackground.prepareAhead(context, level.stage) }
+
+        assertTrue(files("backgrounds_").isEmpty())
         assertTrue(files("textures_").isEmpty())
     }
 

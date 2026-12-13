@@ -297,9 +297,10 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   que saltar muchos stages seguidos no deje la CPU ocupada y el juego perdiendo frames. La caché
   de `levelFor` calcula fuera del mapa y guarda después (`putIfAbsent`). Con `computeIfAbsent`, un
   cálculo de segundos bloquearía a quien pidiera otro stage de la misma casilla.
-- **El stage siguiente se adelanta.** Mientras se juega un stage ya se calcula el nivel del
-  siguiente y, en cuanto están el fondo y las texturas del actual, se generan los del siguiente
-  (`AiBackground.prepare`). Cada imagen se pide una sola vez aunque la quieran a la vez el
+- **Los stages siguientes se adelantan.** Mientras se juega un stage ya se calcula el nivel del
+  siguiente y, desde que se entra en él, se piden a la vez el fondo y las texturas de los
+  `AiBackground.PREPARE_AHEAD` (3) siguientes (`AiBackground.prepareAhead`), sin esperar a los del
+  actual ni a calcular esos niveles: las imágenes solo dependen del número de stage. Cada imagen se pide una sola vez aunque la quieran a la vez el
   adelanto y el juego: quien llega después espera la misma petición (`AiBackground.background`,
   `generateTextures`). Esas peticiones siguen aunque se deje de esperarlas, porque ya se están
   pagando. En modo dev no se adelanta nada.

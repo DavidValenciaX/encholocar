@@ -15,7 +15,9 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -210,25 +212,48 @@ object AiBackground {
      * esté pidiendo) y lo guarda. El backend lo genera si nadie lo había pedido antes. Lanza el
      * error del backend si no consigue la imagen.
      */
-    suspend fun background(context: Context, level: LevelSpec): ImageBitmap =
-        loadCached(context, level.stage) ?: shared(cacheFile(context, level.stage)) {
-            loadCached(context, level.stage) ?: download(cacheFile(context, level.stage), "stages/${level.stage}/background")
+    suspend fun background(context: Context, level: LevelSpec): ImageBitmap = background(context, level.stage)
+
+    /**
+     * El fondo de [stage]. Solo depende del número de stage, no de la disposición del nivel: no
+     * hace falta calcular el nivel para pedirlo.
+     */
+    suspend fun background(context: Context, stage: Int): ImageBitmap =
+        loadCached(context, stage) ?: shared(cacheFile(context, stage)) {
+            loadCached(context, stage) ?: download(cacheFile(context, stage), "stages/$stage/background")
         }
+
+    /**
+     * Stages que se adelantan por delante del que se juega ([prepareAhead]). Un nivel rápido se
+     * gana en unos 5 s y un fondo nuevo puede tardar 15 s en generarse: con 3 de ventaja da tiempo
+     * aunque se encadenen varios niveles rápidos. Más gastaría cuota en stages que quizá nadie juegue.
+     */
+    const val PREPARE_AHEAD = 3
 
     /**
      * Deja listos de antemano el fondo y las texturas del stage, para que al llegar a él no haya
      * que esperar a los modelos. No lanza errores (salvo la cancelación): lo que falle se vuelve
      * a intentar al llegar al stage.
      */
-    suspend fun prepare(context: Context, level: LevelSpec) {
+    suspend fun prepare(context: Context, stage: Int) {
         try {
-            background(context, level)
+            background(context, stage)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "No se pudo adelantar el fondo del stage ${level.stage}: ${e.message}")
+            Log.w(TAG, "No se pudo adelantar el fondo del stage $stage: ${e.message}")
         }
-        generateTextures(context, level.stage)
+        generateTextures(context, stage)
+    }
+
+    /**
+     * Adelanta a la vez ([prepare]) los [PREPARE_AHEAD] stages que siguen a [stage], sin esperar
+     * a que esté lo de [stage] ni a que se calculen sus niveles. Lo que ya esté en caché o en
+     * camino no se vuelve a pedir; si quien llama se cancela (se pasó de nivel), las peticiones
+     * ya lanzadas terminan y se guardan igual.
+     */
+    suspend fun prepareAhead(context: Context, stage: Int) = coroutineScope {
+        for (next in stage + 1..stage + PREPARE_AHEAD) launch { prepare(context, next) }
     }
 
     /**

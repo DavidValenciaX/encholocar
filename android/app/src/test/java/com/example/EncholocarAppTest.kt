@@ -41,6 +41,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.example.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -1046,16 +1047,23 @@ class EncholocarAppBackgroundTest {
     private val textures get() = worker.textures
     // Si no es null, los fondos de stage no se entregan hasta que el test lo suelte
     @Volatile private var holdScenes: CountDownLatch? = null
+    // Si no es null, solo el fondo del stage 1 se retiene hasta que el test lo suelte
+    @Volatile private var holdFirstScene: CountDownLatch? = null
 
     @Before
     fun setUp() {
-        worker.beforeResponse = { request -> if ("/background" in request.path!!) holdScenes?.await(20, TimeUnit.SECONDS) }
+        worker.beforeResponse = { request ->
+            val path = request.path!!
+            if ("/background" in path) holdScenes?.await(20, TimeUnit.SECONDS)
+            if (path == "/v1/stages/1/background") holdFirstScene?.await(20, TimeUnit.SECONDS)
+        }
         worker.start()
     }
 
     @After
     fun tearDown() {
         holdScenes?.countDown()
+        holdFirstScene?.countDown()
         worker.shutdown() // la configuración la restaura AiConfigRule
     }
 
@@ -1077,9 +1085,17 @@ class EncholocarAppBackgroundTest {
     }
 
     /** Espera a que el fondo y las texturas que se adelantan de [stage] estén guardados. */
-    private fun waitForPrepared(stage: Int) = waitWhilePlaying {
+    private fun waitForPrepared(stage: Int) = waitWhilePlaying { prepared(stage) }
+
+    private fun prepared(stage: Int) =
         "stage_$stage.img" in cachedFiles() && runBlocking { AiBackground.loadCachedTextures(context, stage) }.complete
-    }
+
+    /** Los stages que se adelantan estando en [stage]. */
+    private fun ahead(stage: Int) = stage + 1..stage + AiBackground.PREPARE_AHEAD
+
+    /** Archivos de caché de los fondos y texturas de [stages]: cada textura, una vez. */
+    private fun filesFor(stages: IntRange) =
+        stages.map { "stage_$it.img" }.toSet() + stages.flatMap { s -> Material.entries.map { Sprites.cacheName(it, s) } }
 
     @Test
     fun `mientras genera el fondo lo indica y al terminar quita el aviso`() {
@@ -1095,50 +1111,69 @@ class EncholocarAppBackgroundTest {
     }
 
     @Test
-    fun `al terminar el stage adelanta el fondo y las texturas del siguiente`() {
+    fun `al empezar el stage adelanta el fondo y las texturas de los tres siguientes`() {
         rule.setContent { MyApplicationTheme { EncholocarApp() } }
         waitForBackground()
 
-        waitForPrepared(2)
+        ahead(1).forEach(::waitForPrepared)
 
         rule.onNodeWithText("Nivel 1").assertIsDisplayed()
-        assertEquals("el del stage 1 y el del 2", 2, scenes.get())
-        // El stage 2 es otro tipo de puesto: estrena madera, pero la goma y el metal ya estaban
-        assertEquals(Material.entries.size + 1, textures.get())
-        assertEquals(setOf("stage_1.img", "stage_2.img", "wood_0.img", "wood_1.img", "rubber_0.img", "metal_0.img"), cachedFiles())
+        assertEquals(3, AiBackground.PREPARE_AHEAD)
+        assertEquals("el del stage 1 y los de los tres siguientes", 4, scenes.get())
+        // Cada tipo de puesto estrena su madera; la goma y el metal son los mismos para todos
+        val expected = filesFor(1..4)
+        assertEquals(expected, cachedFiles())
+        assertEquals("cada textura, una sola vez", expected.size - 4, textures.get())
+    }
+
+    @Test
+    fun `adelanta las imagenes sin esperar al fondo del stage ni a calcular los niveles siguientes`() {
+        holdFirstScene = CountDownLatch(1)
+        // Los niveles de los stages siguientes no llegan nunca: las imágenes no los necesitan
+        val onlyFirst: suspend (Int) -> LevelSpec = { if (it == 1) loadLevelInBackground(1) else awaitCancellation() }
+        rule.setContent { MyApplicationTheme { EncholocarApp(loadLevel = onlyFirst) } }
+        rule.waitForText(Hud.PAINTING)
+
+        waitWhilePlaying { ahead(1).all(::prepared) }
+
+        assertFalse("el fondo del stage 1 sigue retenido", "stage_1.img" in cachedFiles())
+        rule.onNodeWithText(Hud.PAINTING).assertIsDisplayed()
+        holdFirstScene?.countDown()
+        waitForBackground()
+        assertEquals("cada fondo, una sola vez", 4, scenes.get())
     }
 
     @Test
     fun `reiniciar el mismo stage no vuelve a generar el fondo`() {
         rule.setContent { MyApplicationTheme { EncholocarApp() } }
         waitForBackground()
-        waitForPrepared(2)
+        ahead(1).forEach(::waitForPrepared)
         val world = rule.worldFor(1)
 
         repeat(3) { rule.weakShot(world); if (it < 2) rule.waitForDescription("Intentos: ${2 - it}") else rule.waitForText(Hud.GAME_OVER_TITLE) }
         rule.onNodeWithText(Hud.retry(1)).performClick()
         rule.waitForDescription("Intentos: 3")
 
-        assertEquals(2, scenes.get())
-        assertEquals(Material.entries.size + 1, textures.get())
+        assertEquals(4, scenes.get())
+        assertEquals(filesFor(1..4).size - 4, textures.get())
     }
 
     @Test
-    fun `el stage siguiente sale con el fondo ya hecho y adelanta el suyo`() {
+    fun `el stage siguiente sale con el fondo ya hecho y adelanta uno mas`() {
         rule.setContent { MyApplicationTheme { EncholocarApp() } }
         waitForBackground()
-        waitForPrepared(2)
+        ahead(1).forEach(::waitForPrepared)
         val world = rule.worldFor(1)
 
         rule.shoot(world, robustWinningShot(world))
         rule.waitForText(Hud.WIN_TITLE)
         rule.onNodeWithText(Hud.NEXT_LEVEL).performClick()
         rule.waitForText("Nivel 2")
-        waitForPrepared(3)
+        ahead(2).forEach(::waitForPrepared)
 
         rule.onNodeWithText(Hud.PAINTING).assertDoesNotExist() // no se espera a los modelos
-        assertEquals("cada stage, una sola vez", 3, scenes.get())
-        assertEquals("solo la madera del stage 3 es nueva", Material.entries.size + 2, textures.get())
+        assertEquals("cada stage, una sola vez: solo el 5 es nuevo", 5, scenes.get())
+        assertEquals("cada textura, una sola vez", filesFor(1..5).size - 5, textures.get())
     }
 
     @Test

@@ -248,7 +248,7 @@ fun EncholocarApp(
     if (shown == null) {
         LoadingScreen(preparingLabel(targetStage))
     } else {
-        GameScreen(shown, targetStage, progress, devMode, debug = admin, assetsVersion, loadLevel) { targetStage = it.coerceAtLeast(1) }
+        GameScreen(shown, targetStage, progress, devMode, debug = admin, assetsVersion) { targetStage = it.coerceAtLeast(1) }
     }
 
     if (admin) {
@@ -286,7 +286,6 @@ private fun GameScreen(
     devMode: Boolean,
     debug: Boolean,
     assetsVersion: Int,
-    loadLevel: suspend (Int) -> LevelSpec,
     goTo: (Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -374,8 +373,8 @@ private fun GameScreen(
     // Fondo IA: si ya existe se reutiliza (stage descubierto); si no, el stage es virgen y se
     // genera una sola vez. Solo depende del stage: reiniciar el mismo stage no lo repite.
     // Las texturas de los elementos se comparten entre stages: solo se generan las que falten.
-    // Después se adelantan las del stage siguiente; si se llega a él mientras aún se generan, se
-    // espera a esas mismas peticiones en vez de repetirlas.
+    // Las de los stages siguientes se adelantan en otro efecto; si se llega a uno mientras aún se
+    // generan, se espera a esas mismas peticiones en vez de repetirlas.
     // En modo dev no se toca la caché ni se llama a ningún modelo: boceto del puesto y colores lisos.
     LaunchedEffect(stage, devMode, assetsVersion) {
         background = null
@@ -407,9 +406,13 @@ private fun GameScreen(
         // Si falta alguna textura se genera ahora; la que falle se queda en color liso
         if (!textures.complete) textures = AiBackground.generateTextures(context, stage)
         if (bgStatus?.busy == true) bgStatus = null
-        // Con lo de este stage ya listo, se adelanta el fondo y las texturas del siguiente para
-        // que al pasar de nivel no haya que esperar a los modelos
-        AiBackground.prepare(context, loadLevel(stage + 1))
+    }
+
+    // Se adelantan el fondo y las texturas de los siguientes stages, para que al pasar de nivel no
+    // haya que esperar a los modelos. Va aparte y desde el principio: no espera a lo de este stage
+    // ni a que se calculen los niveles siguientes, porque las imágenes solo dependen del número.
+    LaunchedEffect(stage, devMode) {
+        if (!devMode) AiBackground.prepareAhead(context, stage)
     }
 
     // Entre tiro y tiro el reloj avanza solo, al ritmo de la física. Durante el tiro lo lleva la

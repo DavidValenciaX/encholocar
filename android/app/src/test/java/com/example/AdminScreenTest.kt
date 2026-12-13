@@ -400,18 +400,20 @@ class AdminScreenTest {
         rule.waitUntil(20_000) {
             cachedBackground(1) != null && rule.onAllNodesWithText(Hud.PAINTING).fetchSemanticsNodes().isEmpty()
         }
-        // Se espera a que el juego adelante el stage 2, para contar solo lo que pase después
+        // Se espera a que el juego adelante los stages siguientes, para contar solo lo que pase después
+        val ahead = 2..1 + AiBackground.PREPARE_AHEAD
         rule.waitUntil(20_000) {
             rule.onRoot().fetchSemanticsNode()
-            cachedBackground(2) != null && cachedTextures(2).complete
+            ahead.all { cachedBackground(it) != null && cachedTextures(it).complete }
         }
-        assertEquals("el del stage 1 y el adelantado del 2", 2, scenes.get())
-        assertEquals(Material.entries.size + 1, textures.get())
+        assertEquals("el del stage 1 y los adelantados", 1 + ahead.count(), scenes.get())
+        val scenesBefore = scenes.get()
+        val texturesBefore = textures.get()
         rule.onNodeWithText(ADMIN_BUTTON).performClick()
         rule.waitForText("Regenerar fondo")
 
         click("Regenerar fondo")
-        rule.waitUntil(20_000) { scenes.get() == 3 && count("⏳ Generando el fondo del stage 1…") == 0 }
+        rule.waitUntil(20_000) { scenes.get() == scenesBefore + 1 && count("⏳ Generando el fondo del stage 1…") == 0 }
         // El juego sigue debajo, en su stage
         rule.onNodeWithText(Hud.title(1)).assertExists()
         click("Volver al juego")
@@ -420,7 +422,7 @@ class AdminScreenTest {
         rule.waitForText(Hud.title(1))
         rule.mainClock.advanceTimeBy(1_000)
         rule.onNodeWithText(Hud.PAINTING).assertDoesNotExist()
-        assertEquals("el juego lo toma de la caché", 3, scenes.get())
-        assertEquals(Material.entries.size + 1, textures.get())
+        assertEquals("el juego lo toma de la caché", scenesBefore + 1, scenes.get())
+        assertEquals("ni pide texturas", texturesBefore, textures.get())
     }
 }
