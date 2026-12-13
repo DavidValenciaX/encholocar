@@ -68,8 +68,11 @@ class LevelLoaderTest {
     }
 
     @Test
-    fun `calcula de verdad con LevelManager si no se le dice otra cosa`() = test {
-        assertSame(LevelManager.levelFor(1), LevelLoader().load(1))
+    fun `si no se le dice otra cosa, lee los niveles que trae la app`() = test {
+        val bundled = LevelPack.bundled.getValue(1)
+
+        assertSame("sin calcularlo", bundled, LevelLoader().load(1))
+        assertEquals("y es el mismo que calcularía", LevelManager.levelFor(1), bundled)
     }
 
     @Test

@@ -73,6 +73,12 @@ prompts. Casi todo se guarda como huella (SHA-256 de los bits exactos), así que
 cualquier decimal; al fallar, el test dice qué claves cambiaron y, en niveles, candidatas y
 prompts, cómo son ahora.
 
+Junto a ellas, `.\dev.ps1 golden` graba también los niveles precalculados que viajan en el APK
+(`app/src/main/resources/encholocar_levels.txt`, ver `LevelPack`). `LevelPackTest` exige que
+coincidan bit a bit con lo que calcula `levelFor` en los stages 1 a `LevelPack.STAGES` (300):
+cualquier cambio del generador o de la física obliga a volver a grabarlos. Ese test calcula los
+300 niveles y tarda unos 5 minutos (con varios hilos tarda más, no los repartas).
+
 - **En un refactor no se tocan**: si alguna cambia, el refactor ha cambiado el juego.
 - **Si el cambio de comportamiento es a propósito** (física, generador, textos), vuelve a
   grabarlas con `.\dev.ps1 golden` (`-Pgolden.record=true`), revisa el diff de los archivos
@@ -100,7 +106,8 @@ Todos viven en `app/src/test/java/com/example/`, un archivo por pieza de la apli
 | `AdminScreen.kt` | `AdminScreenTest` | Pantalla de administración: repaso de stages, generar y regenerar fondos y texturas, fallos, y su botón en el juego. |
 | `Sprites.kt` | `SpritesTest` | Material de cada elemento, textura que toca a cada stage, nombres de caché, sombra y escala del mosaico. |
 | `LevelDrawing.kt` | `LevelDrawingTest` | Que cada elemento se pinta justo donde lo tiene la física, con y sin texturas. |
-| `LevelLoader.kt` | `LevelLoaderTest` | Que cada stage se calcula una vez y que los que ya nadie espera dejan de calcularse. |
+| `LevelLoader.kt` | `LevelLoaderTest` | Que cada stage se calcula una vez, que los que ya nadie espera dejan de calcularse y que los que trae la app se leen. |
+| `LevelPack.kt` | `LevelPackTest` | Que los niveles precalculados del APK son los de `levelFor`, que se leen bit a bit igual que se escriben y que uno dañado o de otra versión se ignora. |
 | `AiBackground.kt` | `AiBackgroundTest` (backend falso en `FakeWorker.kt`) | Peticiones HTTP reales al backend falso, sus errores, regenerar con `ADMIN_TOKEN`, caché, peticiones compartidas. |
 | `MainActivity.kt` | `EncholocarAppTest` (incluye `EncholocarAppBackgroundTest` y `MainActivityTest`) | Interfaz: HUD, viento, intentos, estrellas, reto, mundo, game over, checkpoints, pasar de nivel, estado del fondo, modo dev. |
 
@@ -153,7 +160,9 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   existían, y actualiza los valores fijados en `LevelManagerTest`. Es también la semilla de
   `candidate`, así que subirlo cambia **todos** los niveles y puede romper tests estadísticos que
   dependen de la semilla. Los fondos ya no dependen de él: el puesto vacío sirve para cualquier
-  disposición.
+  disposición. Los niveles precalculados del APK llevan la versión con la que se grabaron: si no
+  es la actual, la app no los usa y calcula todo en el móvil, así que tras subirla vuelve a
+  grabarlos con `.\dev.ps1 golden`.
   - **Novedad que solo afecta a stages nuevos** (un elemento o figura que se estrena más allá de
     los stages que ya cambiaban, al final de su lista): no lo subas. Los stages anteriores salen
     idénticos y los jugadores no ven cambiar niveles que ya jugaron. Comprueba que los valores
@@ -297,6 +306,12 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   que saltar muchos stages seguidos no deje la CPU ocupada y el juego perdiendo frames. La caché
   de `levelFor` calcula fuera del mapa y guarda después (`putIfAbsent`). Con `computeIfAbsent`, un
   cálculo de segundos bloquearía a quien pidiera otro stage de la misma casilla.
+- **Los primeros niveles vienen calculados.** `LevelLoader` lee los stages 1 a `LevelPack.STAGES`
+  del archivo que trae el APK (`LevelPack.bundled`) y solo calcula en el móvil los que pasan de
+  ahí. `levelFor` no lo mira nunca: sigue calculando de verdad, para que las fotos fijas y
+  `LevelPackTest` detecten cualquier cambio del generador. El formato es texto, un elemento por
+  línea (su diff dice qué stages cambiaron); un tipo de elemento o un campo nuevo de `LevelSpec`
+  necesita su línea en `LevelPack.encode`/`decode` y su caso en el test de ida y vuelta.
 - **Los stages siguientes se adelantan.** Mientras se juega un stage ya se calcula el nivel del
   siguiente y, desde que se entra en él, se piden a la vez el fondo y las texturas de los
   `AiBackground.PREPARE_AHEAD` (3) siguientes (`AiBackground.prepareAhead`), sin esperar a los del

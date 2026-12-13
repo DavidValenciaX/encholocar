@@ -11,7 +11,7 @@
     build   Solo compila el APK debug
     test    Ejecuta los tests unitarios (Robolectric, sin emulador)
     cover   Ejecuta los tests y deja el informe de cobertura en app/build/reports/coverage/test/debug/
-    golden  Vuelve a grabar las fotos fijas de GoldenMasterTest (solo si el cambio de comportamiento es a propósito)
+    golden  Vuelve a grabar las fotos fijas de GoldenMasterTest y los niveles precalculados del APK (solo si el cambio de comportamiento es a propósito)
     shots   Genera capturas de las pantallas con Roborazzi (sin emulador)
     logs    Muestra el logcat filtrado por la app
 #>
@@ -68,7 +68,7 @@ switch ($Cmd) {
   "build" { .\gradlew.bat assembleDebug }
   "test"  { .\gradlew.bat testDebugUnitTest }
   "cover" { .\gradlew.bat createDebugUnitTestCoverageReport }
-  "golden" { .\gradlew.bat testDebugUnitTest --tests "com.example.GoldenMasterTest" -Pgolden.record=true }
+  "golden" { .\gradlew.bat testDebugUnitTest --tests "com.example.GoldenMasterTest" --tests "com.example.LevelPackTest" -Pgolden.record=true }
   "shots" { .\gradlew.bat recordRoborazziDebug }
   "logs"  {
     $appPid = (& $Adb shell pidof $Package).Trim()

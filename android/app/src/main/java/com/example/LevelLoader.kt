@@ -21,11 +21,13 @@ import kotlinx.coroutines.isActive
  *   al pasar de nivel, el siguiente (que se estaba preparando) se queda un instante sin nadie
  *   esperándolo hasta que el juego lo pide, y ese trabajo se aprovecha.
  *
+ * Los stages que trae la app ya calculados ([LevelPack]) no se calculan: se leen.
+ *
  * [build] recibe el stage y una función que dice si debe seguir; solo se sustituye en los tests.
  */
 class LevelLoader(
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val build: (stage: Int, keepGoing: () -> Boolean) -> LevelSpec = LevelManager::levelFor,
+    private val build: (stage: Int, keepGoing: () -> Boolean) -> LevelSpec = LevelPack::level,
 ) {
     private class Work(val result: Deferred<LevelSpec>, var waiters: Int = 0)
 
