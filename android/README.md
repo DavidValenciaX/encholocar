@@ -93,6 +93,33 @@ Otros comandos:
 
 También puedes usar Gradle directamente: `.\gradlew.bat installDebug`, `.\gradlew.bat assembleRelease`, etc.
 
+## Política de privacidad
+
+El botón **Privacidad** está disponible en el juego, también en release y mientras se prepara el
+primer nivel. Abre una pantalla local que se puede leer sin conexión; el tiro se pausa mientras
+está abierta y continúa al volver. La pantalla conserva la partida y permite volver con su botón
+o con Atrás.
+
+El texto está en [`PrivacyPolicy.kt`](app/src/main/java/com/example/PrivacyPolicy.kt), con Oscar
+David Valencia como responsable y `davidvalencia0526@gmail.com` como contacto público. Si cambia
+el tratamiento de datos, actualiza el texto y su fecha. Los tests de `PrivacyPolicyTest`,
+`PrivacyScreenTest` y `EncholocarAppTest` cubren el contenido, la lectura, la navegación y la
+conservación de la partida.
+
+Antes de publicar en Google Play:
+
+- Confirmar que el texto coincide con el despliegue real, especialmente los registros de
+  Cloudflare, su retención y cualquier exportación de logs. El texto describe una retención de
+  hasta siete días en Workers Logs; no presupone que se hayan eliminado al desinstalar la app.
+- Revisar las obligaciones aplicables según los países de distribución y las edades del público,
+  incluidas las bases legales del tratamiento y las garantías para transferencias internacionales.
+- Publicar el mismo texto en una URL pública accesible sin iniciar sesión, enlazarla en Play
+  Console y completar la sección Seguridad de los datos de acuerdo con el funcionamiento real.
+  La pantalla local cubre el acceso dentro de la app; no publica una página web.
+
+Referencias: [Datos de usuario de Google Play](https://support.google.com/googleplay/android-developer/answer/10144311?hl=es)
+y [Workers Logs de Cloudflare](https://developers.cloudflare.com/workers/observability/logs/workers-logs/).
+
 ## Build de release
 
 La firma de release lee estas variables de entorno: `KEYSTORE_PATH` (por defecto `my-upload-key.jks` en `android/`), `STORE_PASSWORD` y `KEY_PASSWORD`, con el alias `upload`.

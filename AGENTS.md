@@ -104,6 +104,7 @@ Todos viven en `app/src/test/java/com/example/`, un archivo por pieza de la apli
 | `BackgroundPrompts.kt` | `BackgroundPromptsTest` | Prompt del puesto vacío y de cada textura, temas sin personas ni animales, combinaciones sin repetir. |
 | `MainActivity.kt` → `SparkAnimation` | `SparkAnimationTest` (en `EncholocarAppTest.kt`) | Que las chispas siempre terminan apagándose. |
 | `AdminScreen.kt` | `AdminScreenTest` | Pantalla de administración: repaso de stages, generar y regenerar fondos y texturas, fallos, y su botón en el juego. |
+| `PrivacyPolicy.kt`, `PrivacyScreen.kt` | `PrivacyPolicyTest`, `PrivacyScreenTest` (acceso desde el juego en `EncholocarAppTest`) | Responsable y contacto, datos y proveedores, lectura sin conexión, desplazamiento, Atrás, letra grande y conservar la partida al consultar la política. |
 | `Sprites.kt` | `SpritesTest` | Material de cada elemento, textura que toca a cada stage, nombres de caché, sombra y escala del mosaico. |
 | `LevelDrawing.kt` | `LevelDrawingTest` | Que cada elemento se pinta justo donde lo tiene la física, con y sin texturas. |
 | `LevelLoader.kt` | `LevelLoaderTest` | Que cada stage se calcula una vez, que los que ya nadie espera dejan de calcularse y que los que trae la app se leen. |

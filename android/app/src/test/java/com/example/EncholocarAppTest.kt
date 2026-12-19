@@ -224,6 +224,77 @@ class EncholocarAppTest {
         rule.waitForText("Nivel $startStage")
     }
 
+    @Test
+    fun `la politica de privacidad se puede consultar sin administracion ni conexion`() {
+        launch()
+
+        rule.onNodeWithText("Privacidad").assertIsDisplayed().performClick()
+        rule.onNodeWithText("Política de privacidad").assertIsDisplayed()
+        rule.onNodeWithText("Volver al juego").performClick()
+
+        rule.onNodeWithText("Política de privacidad").assertDoesNotExist()
+        rule.onNodeWithText("Nivel 1").assertIsDisplayed()
+    }
+
+    @Test
+    fun `consultar la politica conserva el nivel las estrellas y los intentos gastados`() {
+        launch()
+        val first = rule.worldFor(1)
+        rule.shoot(first, robustWinningShot(first))
+        rule.waitForText(Hud.WIN_TITLE)
+        val stars = shownStars()
+        rule.onNodeWithText(Hud.NEXT_LEVEL).performClick()
+        rule.waitForText("Nivel 2")
+        rule.weakShot(rule.worldFor(2))
+        rule.waitForDescription("Intentos: 2")
+
+        rule.onNodeWithText("Privacidad").performClick()
+        rule.onNodeWithText("Volver al juego").performClick()
+
+        rule.onNodeWithText("Nivel 2").assertIsDisplayed()
+        rule.onNodeWithText("★ $stars").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Intentos: 2").assertIsDisplayed()
+    }
+
+    @Test
+    fun `la politica se puede abrir aunque el primer nivel siga cargando`() {
+        val stage = 25_001
+        rule.setContent { MyApplicationTheme { EncholocarApp(stage, loadLevel = gatedLoader) } }
+        rule.waitForText(preparingLabel(stage))
+
+        rule.onNodeWithText("Privacidad").performClick()
+        rule.onNodeWithText("Política de privacidad").assertIsDisplayed()
+        rule.onNodeWithText("Volver al juego").performClick()
+
+        rule.onNodeWithText(preparingLabel(stage)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `consultar la politica pausa el tiro y al volver este continua`() {
+        launch()
+        val world = rule.worldFor(1)
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.weakShot(world)
+            repeat(3) {
+                rule.waitForIdle()
+                rule.mainClock.advanceTimeByFrame()
+            }
+            rule.onNodeWithText("Privacidad").performClick()
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.advanceTimeBy(20_000)
+            rule.waitForIdle()
+            rule.onNodeWithContentDescription("Intentos: 3").assertExists()
+            rule.onNodeWithText("Volver al juego").performClick()
+            rule.mainClock.advanceTimeByFrame()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+
+        rule.onNodeWithText("Política de privacidad").assertDoesNotExist()
+        rule.waitForDescription("Intentos: 2")
+    }
+
     /**
      * Cargador de niveles que no entrega el de un stage hasta que el test lo suelta con [release].
      * Los tests que lo usan trabajan con stages que ningún otro test toca, para que no estén ya
@@ -1325,6 +1396,24 @@ class MainActivityTest {
         val intent = Intent(context, MainActivity::class.java).putExtra("stage", -3)
         ActivityScenario.launch<MainActivity>(intent).use {
             rule.waitForText("Nivel 1")
+        }
+    }
+
+    @Test
+    fun `si Android recrea la actividad la politica sigue abierta y se puede cerrar`() {
+        val intent = Intent(context, MainActivity::class.java).putExtra("dev", false)
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            rule.waitForText("Nivel 1")
+            rule.weakShot(rule.worldFor(1))
+            rule.waitForDescription("Intentos: 2")
+            rule.onNodeWithText("Privacidad").performClick()
+
+            scenario.recreate()
+
+            rule.waitForText("Política de privacidad")
+            rule.onNodeWithText("Volver al juego").performClick()
+            rule.onNodeWithText("Nivel 1").assertIsDisplayed()
+            rule.onNodeWithContentDescription("Intentos: 2").assertIsDisplayed()
         }
     }
 }

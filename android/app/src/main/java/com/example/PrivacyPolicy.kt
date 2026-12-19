@@ -1,0 +1,79 @@
+package com.example
+
+/** Texto local de la política: se puede consultar sin conexión y sin pedir imágenes. */
+object PrivacyPolicy {
+    const val OPEN = "Privacidad"
+    const val TITLE = "Política de privacidad"
+    const val CLOSE = "Volver al juego"
+    const val UPDATED = "Última actualización: 19 de diciembre de 2026"
+    const val RESPONSIBLE = "Oscar David Valencia"
+    const val CONTACT_EMAIL = "davidvalencia0526@gmail.com"
+
+    data class Section(val title: String, val body: String)
+
+    val sections = listOf(
+        Section(
+            "Responsable y contacto",
+            "Encholocar es un juego desarrollado por $RESPONSIBLE, responsable del tratamiento de los datos " +
+                "descrito en esta política. Para consultas sobre privacidad y solicitudes relacionadas con tus datos, " +
+                "puedes escribir a $CONTACT_EMAIL.",
+        ),
+        Section(
+            "Datos de partida y almacenamiento local",
+            "El estado de la partida, como el nivel, las estrellas y los intentos, se mantiene en tu dispositivo. " +
+                "Los fondos y las texturas descargados se guardan en el almacenamiento interno de la app para reutilizarlos. " +
+                "Las peticiones de imágenes incluyen el número de nivel y el tipo de imagen, pero no el detalle de tus " +
+                "tiros ni tus estrellas.\n\n" +
+                "Android puede incluir archivos de la app en copias de seguridad o transferencias entre dispositivos, " +
+                "según la configuración de tu dispositivo y de tu cuenta de Google.",
+        ),
+        Section(
+            "Conexiones y registros técnicos",
+            "El juego se conecta a nuestro servidor para descargar imágenes del nivel actual y preparar las de los " +
+                "siguientes niveles. Al hacerlo, el servicio recibe tu dirección IP y datos técnicos de la conexión, " +
+                "como el nivel solicitado, la fecha y el resultado de la petición. Cloudflare puede registrar estos datos, " +
+                "cabeceras de la conexión e información aproximada de ubicación derivada de ella. " +
+                "No pedimos permisos de ubicación, cámara, micrófono ni contactos.",
+        ),
+        Section(
+            "Fondos y proveedores",
+            "Cloudflare aloja el servidor, almacena las imágenes compartidas y presta el servicio de generación de imágenes. " +
+                "Black Forest Labs puede generar imágenes como proveedor de reserva. Las imágenes se comparten entre " +
+                "jugadores y se crean a partir de descripciones y bocetos preparados por el juego. " +
+                "No enviamos a los modelos fotos, textos personales ni el historial de tiros del jugador.\n\n" +
+                "Los servicios de Cloudflare utilizan infraestructura internacional, por lo que pueden tratar datos " +
+                "en países distintos al tuyo.",
+        ),
+        Section(
+            "Finalidad y protección de los datos",
+            "Utilizamos los datos técnicos para entregar las imágenes, mantener el servicio, resolver fallos y " +
+                "prevenir abusos. La app no requiere una cuenta, no incluye anuncios y no utiliza herramientas de " +
+                "analítica publicitaria. No vendemos datos del jugador. Las imágenes se solicitan mediante HTTPS " +
+                "y los archivos locales se guardan en el espacio interno de la app.",
+        ),
+        Section(
+            "Conservación y eliminación",
+            "Los archivos locales se conservan hasta que se sustituyen, borras los datos de Encholocar desde los ajustes " +
+                "de Android o desinstalas la app. Puedes gestionar las copias de seguridad desde los ajustes del sistema; " +
+                "borrar la app no elimina por sí solo una copia de seguridad.\n\n" +
+                "Los registros técnicos de Cloudflare pueden conservarse hasta siete días. Borrar los datos locales " +
+                "no elimina de inmediato esos registros del servidor. Las imágenes compartidas se conservan hasta que " +
+                "se actualizan o eliminan y no se guardan como imágenes personales de cada jugador.\n\n" +
+                "Si nos escribes por correo, utilizaremos tu dirección y el contenido del mensaje para atender tu consulta. " +
+                "Conservaremos esa correspondencia durante el tiempo necesario para responder y cumplir las obligaciones " +
+                "legales aplicables.",
+        ),
+        Section(
+            "Tus opciones y derechos",
+            "Puedes solicitar información sobre el tratamiento de tus datos y ejercer los derechos de acceso, " +
+                "rectificación, supresión u otros que reconozca la legislación aplicable escribiendo a $CONTACT_EMAIL. " +
+                "Para atender una solicitud, podemos pedir la información mínima necesaria para verificarla y localizar " +
+                "los datos a los que se refiere. No necesitas crear una cuenta para consultar esta política o contactarnos.",
+        ),
+        Section(
+            "Actualizaciones de esta política",
+            "Actualizaremos este texto cuando cambie el tratamiento de datos del juego. La fecha de actualización " +
+                "aparece al principio. Puedes consultar la política desde el botón Privacidad del juego, también sin conexión.",
+        ),
+    )
+}

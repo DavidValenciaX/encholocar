@@ -229,6 +229,7 @@ fun EncholocarApp(
     val progress = rememberSaveable(stateSaver = ProgressSaver) { mutableStateOf(Progress()) }
     var level by remember { mutableStateOf(LevelManager.cached(targetStage)) }
     var adminOpen by remember { mutableStateOf(false) }
+    var privacyOpen by rememberSaveable { mutableStateOf(false) }
     // Sube al salir de la administración si cambió algún fondo o textura: el juego los recarga
     var assetsVersion by remember { mutableIntStateOf(0) }
     var assetsChanged by remember { mutableStateOf(false) }
@@ -248,7 +249,9 @@ fun EncholocarApp(
     if (shown == null) {
         LoadingScreen(preparingLabel(targetStage))
     } else {
-        GameScreen(shown, targetStage, progress, devMode, debug = admin, assetsVersion) { targetStage = it.coerceAtLeast(1) }
+        GameScreen(shown, targetStage, progress, devMode, debug = admin, assetsVersion, paused = privacyOpen) {
+            targetStage = it.coerceAtLeast(1)
+        }
     }
 
     if (admin) {
@@ -261,13 +264,29 @@ fun EncholocarApp(
                 onPlay = { targetStage = it; closeAdmin() },
                 onAssetsChanged = { assetsChanged = true },
             )
-        } else {
-            // Abajo a la derecha, donde no choca con el marcador
-            Box(Modifier.fillMaxSize().systemBarsPadding().padding(8.dp), contentAlignment = Alignment.BottomEnd) {
-                TextButton(onClick = { adminOpen = true }) { Text(ADMIN_BUTTON, color = GameColors.TextMuted, fontSize = 13.sp) }
+        }
+    }
+
+    if (!adminOpen) {
+        // Accesible también en release y mientras se prepara el primer nivel.
+        Box(Modifier.fillMaxSize().systemBarsPadding().padding(8.dp), contentAlignment = Alignment.BottomEnd) {
+            Column(
+                Modifier.clip(RoundedCornerShape(12.dp)).background(GameColors.Panel),
+                horizontalAlignment = Alignment.End,
+            ) {
+                if (admin) {
+                    TextButton(onClick = { adminOpen = true }) {
+                        Text(ADMIN_BUTTON, color = GameColors.TextMuted, fontSize = 13.sp)
+                    }
+                }
+                TextButton(onClick = { privacyOpen = true }) {
+                    Text(PrivacyPolicy.OPEN, color = GameColors.Text, fontSize = 13.sp)
+                }
             }
         }
     }
+
+    if (privacyOpen) PrivacyScreen(onClose = { privacyOpen = false })
 }
 
 /** La partida ([Progress]) se guarda con la actividad como una lista de números. */
@@ -286,6 +305,7 @@ private fun GameScreen(
     devMode: Boolean,
     debug: Boolean,
     assetsVersion: Int,
+    paused: Boolean,
     goTo: (Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -418,8 +438,8 @@ private fun GameScreen(
     // Entre tiro y tiro el reloj avanza solo, al ritmo de la física. Durante el tiro lo lleva la
     // bola, para que los obstáculos se vean justo donde choca con ellos
     val flying = gameState == GameState.MOVING
-    LaunchedEffect(world.moves, flying) {
-        if (world.moves && !flying) {
+    LaunchedEffect(world.moves, flying, paused) {
+        if (world.moves && !flying && !paused) {
             while (isActive) {
                 delay(16L)
                 clock++
@@ -428,8 +448,8 @@ private fun GameScreen(
     }
 
     // Físicas (Game Loop simple)
-    LaunchedEffect(gameState) {
-        if (gameState == GameState.MOVING) {
+    LaunchedEffect(gameState, paused) {
+        if (gameState == GameState.MOVING && !paused) {
             while (isActive && gameState == GameState.MOVING) {
                 delay(16L) // ~60fps
                 
