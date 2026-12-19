@@ -52,6 +52,14 @@ object Effects {
     }
 
     /**
+     * Desplazamiento de la sombra de la bola, la misma que llevan los obstáculos, o null si no se
+     * pinta. Solo se ve mientras la bola espera en la salida (antes de lanzarla y mientras se
+     * apunta), para distinguirla de fondos de un color parecido; en vuelo no lleva sombra.
+     */
+    fun ballShadow(state: GameState, ballRadius: Float): Offset? =
+        if (state == GameState.WAITING || state == GameState.AIMING) Sprites.shadowOffset(ballRadius) else null
+
+    /**
      * Segmentos cada vez más cortos desde [start] hasta [end], separados por huecos iguales.
      * Se descuenta media anchura en cada extremo para que las tapas redondas respeten el alcance
      * del indicador y no invadan los huecos. Los arrastres menores que [strokeWidth] no se pintan.

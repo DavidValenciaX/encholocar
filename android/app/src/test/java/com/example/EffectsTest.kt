@@ -89,6 +89,20 @@ class EffectsTest {
     }
 
     @Test
+    fun `la bola solo lleva sombra mientras espera en la salida`() {
+        val radius = 30f
+        for (state in listOf(GameState.WAITING, GameState.AIMING)) {
+            assertEquals("$state", Sprites.shadowOffset(radius), Effects.ballShadow(state, radius))
+        }
+        for (state in listOf(GameState.MOVING, GameState.LEVEL_CLEARED, GameState.GAME_OVER)) {
+            assertEquals("$state", null, Effects.ballShadow(state, radius))
+        }
+        val offset = Effects.ballShadow(GameState.WAITING, radius)!!
+        assertTrue("cae abajo a la derecha, como la de los obstáculos", offset.x > 0f && offset.y > 0f)
+        assertTrue("asoma por debajo de la bola sin separarse", offset.getDistance() in radius * 0.1f..radius * 0.5f)
+    }
+
+    @Test
     fun `la base del brillo mantiene el radio y el amarillo originales de la bola`() {
         val base = Effects.BALL_SHADING.first()
 

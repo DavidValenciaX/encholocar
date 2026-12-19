@@ -559,6 +559,9 @@ private fun GameScreen(
             
             // Dibujar Bola (al encholocar ya está dentro del agujero)
             if (gameState != GameState.LEVEL_CLEARED) {
+                Effects.ballShadow(gameState, world.ballRadius)?.let { offset ->
+                    drawCircle(Color.Black.copy(alpha = Sprites.SHADOW_ALPHA), world.ballRadius, ball.pos + offset)
+                }
                 Effects.BALL_SHADING.forEach { shade ->
                     drawCircle(
                         color = shade.color,
