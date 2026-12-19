@@ -352,6 +352,7 @@ GitHub lo ejecuta `.github/workflows/backend.yml`, que además despliega al hace
 | `images.ts` | `images.test.ts` | Claves de R2, servir lo guardado, generar una vez, regenerar sin perder la anterior. |
 | `api.ts` | `api.test.ts` | Rutas, validación, códigos de error, autorización de la administración. |
 | `worker.ts` | `worker.test.ts` | Bindings y secretos del entorno. |
+| `public/privacy/index.html`, `public/_headers`, `wrangler.jsonc` | `privacy.test.ts` | Política pública, paridad del texto con `PrivacyPolicy.kt`, HTML sin recursos externos, cabeceras y entrega como asset estático sin ejecutar el Worker. |
 
 - **Sin red en los tests.** R2, Workers AI y BFL se sustituyen por dobles en memoria
   (`test/fakes.ts`); el `fetch` y la espera de BFL se inyectan. Nunca se llama a Cloudflare ni a BFL.

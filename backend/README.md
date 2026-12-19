@@ -8,6 +8,7 @@ nunca salen del servidor.
 
 | Método | Ruta | Qué hace |
 | --- | --- | --- |
+| GET | `/privacy/` | Política de privacidad pública, HTML estático |
 | GET | `/health` | Estado y versiones de los prompts |
 | GET | `/v1/stages/{stage}/background` | Fondo del stage (el puesto vacío con su mural) |
 | GET | `/v1/stages/{stage}/textures/{material}` | Textura: `wood`, `rubber` o `metal` |
@@ -22,6 +23,31 @@ nunca salen del servidor.
   comparten fondo; las texturas son 12. Generar todo lo que se puede pedir cuesta unos pocos
   dólares con Workers AI, pida quien pida lo que pida.
 - Regenerar sustituye la imagen solo si llega la nueva; si falla, se conserva la anterior.
+
+## Política de privacidad pública
+
+[`public/privacy/index.html`](public/privacy/index.html) se publica junto al Worker mediante
+Workers Static Assets. La URL es la del backend seguida de `/privacy/`; por ejemplo,
+`https://encholocar-api.<tu-subdominio>.workers.dev/privacy/`. No necesita un proyecto de Pages ni
+un dominio propio. Cloudflare sirve el HTML sin ejecutar el Worker ni llamar a los modelos o a R2.
+`/privacy` redirige a `/privacy/`; las rutas de la API siguen llegando al Worker.
+
+El texto debe coincidir con `android/app/src/main/java/com/example/PrivacyPolicy.kt`.
+`test/privacy.test.ts` compara la fecha, el contacto y cada título y párrafo con la app, además de
+comprobar la configuración de assets y las cabeceras. Si modificas la política, actualiza ambas
+copias; el workflow también se ejecuta al cambiar el texto de Android.
+
+La página usa el estilo del juego, admite móviles y zoom, permite abrir el correo de contacto y
+no incluye scripts, formularios ni recursos externos. `_headers` añade las cabeceras de seguridad
+y permite comprobar las actualizaciones de la página sin mantener una copia antigua en el navegador.
+
+Para publicarla se usa el despliegue habitual del backend (`npm run deploy`, o el workflow de
+GitHub al subir a `main`). Una vez desplegada, comprueba que la URL responde sin iniciar sesión y
+pon esa URL en el campo de política de privacidad de Play Console. La lectura dentro de la app
+sigue disponible sin conexión.
+
+Referencias: [Workers Static Assets](https://developers.cloudflare.com/workers/static-assets/)
+y [requisitos de privacidad de Google Play](https://support.google.com/googleplay/android-developer/answer/10144311?hl=es).
 
 ## Desarrollo
 

@@ -1,7 +1,7 @@
 # Backend (Cloudflare Worker): tests en cada push y PR que lo toque, y despliegue al hacer push a main.
 #
-# Se dispara también con los archivos de la app que lee test/parity.test.ts: si cambian los prompts
-# en Kotlin, este workflow avisa de que el backend se ha quedado atrás.
+# Se dispara también con los archivos de la app que leen los tests de paridad y privacidad:
+# si cambian los prompts o la política en Kotlin, avisa de que la copia pública se ha quedado atrás.
 #
 # El despliegue necesita dos secretos del repositorio (Settings → Secrets and variables → Actions):
 #   CLOUDFLARE_API_TOKEN   token con permisos "Workers Scripts: Edit" y "Workers R2 Storage: Edit"
@@ -19,6 +19,7 @@ on:
       - "android/app/src/main/java/com/example/BackgroundPrompts.kt"
       - "android/app/src/main/java/com/example/AiBackground.kt"
       - "android/app/src/main/java/com/example/Game.kt"
+      - "android/app/src/main/java/com/example/PrivacyPolicy.kt"
   pull_request:
     paths:
       - "backend/**"
@@ -27,6 +28,7 @@ on:
       - "android/app/src/main/java/com/example/BackgroundPrompts.kt"
       - "android/app/src/main/java/com/example/AiBackground.kt"
       - "android/app/src/main/java/com/example/Game.kt"
+      - "android/app/src/main/java/com/example/PrivacyPolicy.kt"
   workflow_dispatch:
 
 concurrency:
