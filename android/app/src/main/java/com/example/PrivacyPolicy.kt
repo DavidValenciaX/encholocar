@@ -31,8 +31,10 @@ object PrivacyPolicy {
             "Conexiones y registros técnicos",
             "El juego se conecta a nuestro servidor para descargar imágenes del nivel actual y preparar las de los " +
                 "siguientes niveles. Al hacerlo, el servicio recibe tu dirección IP y datos técnicos de la conexión, " +
-                "como el nivel solicitado, la fecha y el resultado de la petición. Cloudflare puede registrar estos datos, " +
-                "cabeceras de la conexión e información aproximada de ubicación derivada de ella. " +
+                "como el nivel y el tipo de imagen solicitados. Los usamos solo para entregarte la imagen en ese momento: " +
+                "no guardamos un registro de cada petición ni tu dirección IP. El servidor sí guarda avisos técnicos, " +
+                "como qué imagen se generó o qué proveedor falló, que no incluyen tu dirección IP ni datos de tu dispositivo. " +
+                "Cloudflare, que presta la red, trata la conexión para entregarla y protegerla de abusos. " +
                 "No pedimos permisos de ubicación, cámara, micrófono ni contactos.",
         ),
         Section(
@@ -56,8 +58,8 @@ object PrivacyPolicy {
             "Los archivos locales se conservan hasta que se sustituyen, borras los datos de Encholocar desde los ajustes " +
                 "de Android o desinstalas la app. Puedes gestionar las copias de seguridad desde los ajustes del sistema; " +
                 "borrar la app no elimina por sí solo una copia de seguridad.\n\n" +
-                "Los registros técnicos de Cloudflare pueden conservarse hasta siete días. Borrar los datos locales " +
-                "no elimina de inmediato esos registros del servidor. Las imágenes compartidas se conservan hasta que " +
+                "Los avisos técnicos del servidor se conservan hasta siete días y no contienen datos que te identifiquen. " +
+                "Las imágenes compartidas se conservan hasta que " +
                 "se actualizan o eliminan y no se guardan como imágenes personales de cada jugador.\n\n" +
                 "Si nos escribes por correo, utilizaremos tu dirección y el contenido del mensaje para atender tu consulta. " +
                 "Conservaremos esa correspondencia durante el tiempo necesario para responder y cumplir las obligaciones " +

@@ -49,6 +49,20 @@ describe("política pública de privacidad", () => {
     expect(page()).toContain("<!doctype html>");
   });
 
+  it("guarda solo los avisos propios del Worker, no el registro automático de cada petición", () => {
+    const jsonc = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+    const config = JSON.parse(jsonc.replace(/^\s*\/\/.*$/gm, ""));
+    // El registro automático de cada petición lleva la IP y las cabeceras del jugador; los
+    // console.log del Worker, solo qué imagen se generó y con qué proveedor.
+    expect(config.observability).toEqual({
+      enabled: true,
+      logs: { enabled: true, invocation_logs: false, persist: true },
+      traces: { enabled: false },
+    });
+    const text = normalize(policyKt);
+    expect(text).not.toContain("Cloudflare puede registrar estos datos");
+  });
+
   it("publica HTML en español con fecha responsable y correo de contacto", () => {
     const html = page();
     expect(html).toContain('<html lang="es">');

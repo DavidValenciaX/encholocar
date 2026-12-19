@@ -15,8 +15,21 @@
 		"not_found_handling": "none",
 		"run_worker_first": false
 	},
+	// Privacidad: no se guarda el registro automático de cada petición (lleva la IP, las cabeceras
+	// y la ubicación aproximada del jugador). Solo se guardan los console.log del Worker, que dicen
+	// qué imagen se generó y con qué proveedor; para ver peticiones en vivo, `npx wrangler tail`.
+	// Si cambias esto, revisa la política (PrivacyPolicy.kt y public/privacy/index.html) y la
+	// declaración de Seguridad de los datos de Google Play.
 	"observability": {
-		"enabled": true
+		"enabled": true,
+		"logs": {
+			"enabled": true,
+			"invocation_logs": false,
+			"persist": true
+		},
+		"traces": {
+			"enabled": false
+		}
 	},
 	// Workers AI: FLUX.2 klein, el primer modelo de la cadena. No necesita token: usa la cuenta.
 	"ai": {

@@ -26,9 +26,17 @@ class PrivacyPolicyTest {
     }
 
     @Test
-    fun `distingue borrar datos locales de los registros del servidor y las copias de Android`() {
-        listOf("copias de seguridad", "desinstalas", "hasta siete días", "no elimina de inmediato esos registros").forEach {
+    fun `distingue borrar datos locales de los avisos del servidor y las copias de Android`() {
+        listOf("copias de seguridad", "desinstalas", "hasta siete días", "no contienen datos que te identifiquen").forEach {
             assertTrue("La política debe explicar $it", it in text)
         }
+    }
+
+    @Test
+    fun `dice que el servidor no guarda la ip ni un registro de cada peticion`() {
+        listOf("no guardamos un registro de cada petición ni tu dirección IP", "no incluyen tu dirección IP").forEach {
+            assertTrue("La política debe explicar $it", it in text)
+        }
+        assertFalse(text, "Cloudflare puede registrar estos datos" in text)
     }
 }

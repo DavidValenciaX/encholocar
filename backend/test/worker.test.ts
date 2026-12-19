@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import worker, { providersFor, type Env } from "../src/worker";
 import { bytesToBase64 } from "../src/providers";
 import { FakeBucket, PNG } from "./fakes";
@@ -33,6 +33,34 @@ describe("Worker", () => {
     expect(bucket.objects.size).toBe(1);
     await worker.fetch(new Request("https://api.test/v1/stages/1/background"), e);
     expect(aiCalls()).toBe(1);
+  });
+
+  it("sus avisos no incluyen la IP, las cabeceras ni la ubicación del jugador", async () => {
+    const logs: string[] = [];
+    const spy = vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+      logs.push(args.map(String).join(" "));
+    });
+    try {
+      const { env: e } = env();
+      const req = new Request("https://api.test/v1/stages/7/textures/wood", {
+        headers: {
+          "cf-connecting-ip": "203.0.113.77",
+          "x-forwarded-for": "203.0.113.77",
+          "user-agent": "okhttp/9.9.9-prueba",
+          "cf-ipcountry": "ZZ",
+        },
+      });
+      expect((await worker.fetch(req, e)).status).toBe(200);
+    } finally {
+      spy.mockRestore();
+    }
+    // Sin avisos, el test no probaría nada: la generación siempre deja alguno.
+    expect(logs.length).toBeGreaterThan(0);
+    for (const line of logs) {
+      expect(line).not.toContain("203.0.113.77");
+      expect(line).not.toContain("okhttp");
+      expect(line).not.toContain("ZZ");
+    }
   });
 
   it("toma ADMIN_TOKEN de los secretos", async () => {
