@@ -1,4 +1,4 @@
-package com.example
+package io.github.davidvalenciax.encholocar
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image

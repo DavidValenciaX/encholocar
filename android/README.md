@@ -100,7 +100,7 @@ primer nivel. Abre una pantalla local que se puede leer sin conexión; el tiro s
 está abierta y continúa al volver. La pantalla conserva la partida y permite volver con su botón
 o con Atrás.
 
-El texto está en [`PrivacyPolicy.kt`](app/src/main/java/com/example/PrivacyPolicy.kt), con Oscar
+El texto está en [`PrivacyPolicy.kt`](app/src/main/java/io/github/davidvalenciax/encholocar/PrivacyPolicy.kt), con Oscar
 David Valencia como responsable y `davidvalencia0526@gmail.com` como contacto público. Si cambia
 el tratamiento de datos, actualiza el texto y su fecha. Los tests de `PrivacyPolicyTest`,
 `PrivacyScreenTest` y `EncholocarAppTest` cubren el contenido, la lectura, la navegación y la

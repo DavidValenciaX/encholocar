@@ -25,7 +25,7 @@ $SdkMgr  = Join-Path $Sdk "cmdline-tools\latest\bin\sdkmanager.bat"
 $AvdMgr  = Join-Path $Sdk "cmdline-tools\latest\bin\avdmanager.bat"
 $Avd     = "Encholocar_API36"
 $Image   = "system-images;android-36;google_apis_playstore;x86_64"
-$Package = "com.example"
+$Package = "io.github.davidvalenciax.encholocar"
 
 # Gradle busca el proyecto en la carpeta actual: se trabaja siempre desde la de este script
 # (android/), se llame desde donde se llame.
@@ -68,7 +68,7 @@ switch ($Cmd) {
   "build" { .\gradlew.bat assembleDebug }
   "test"  { .\gradlew.bat testDebugUnitTest }
   "cover" { .\gradlew.bat createDebugUnitTestCoverageReport }
-  "golden" { .\gradlew.bat testDebugUnitTest --tests "com.example.GoldenMasterTest" --tests "com.example.LevelPackTest" -Pgolden.record=true }
+  "golden" { .\gradlew.bat testDebugUnitTest --tests "io.github.davidvalenciax.encholocar.GoldenMasterTest" --tests "io.github.davidvalenciax.encholocar.LevelPackTest" -Pgolden.record=true }
   "shots" { .\gradlew.bat recordRoborazziDebug }
   "logs"  {
     $appPid = (& $Adb shell pidof $Package).Trim()

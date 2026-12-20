@@ -1,4 +1,4 @@
-package com.example
+package io.github.davidvalenciax.encholocar
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.GameColors
+import io.github.davidvalenciax.encholocar.ui.theme.GameColors
 
 /**
  * Se superpone a la partida sin desmontarla; el botón de volver permanece fuera del texto

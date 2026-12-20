@@ -1,4 +1,4 @@
-package com.example
+package io.github.davidvalenciax.encholocar
 
 /**
  * Estrellas de un nivel. Cada nivel da hasta tres, y se pueden conseguir por separado:

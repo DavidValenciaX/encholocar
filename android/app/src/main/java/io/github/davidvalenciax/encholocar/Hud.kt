@@ -1,4 +1,4 @@
-package com.example
+package io.github.davidvalenciax.encholocar
 
 /**
  * Lo que enseña el marcador del juego, sin nada de Android: qué dice cada aviso y cómo se

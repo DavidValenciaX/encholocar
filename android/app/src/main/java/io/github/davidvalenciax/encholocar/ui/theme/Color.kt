@@ -1,4 +1,4 @@
-package com.example.ui.theme
+package io.github.davidvalenciax.encholocar.ui.theme
 
 import androidx.compose.ui.graphics.Color
 

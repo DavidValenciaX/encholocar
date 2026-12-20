@@ -1,4 +1,4 @@
-package com.example
+package io.github.davidvalenciax.encholocar
 
 import android.content.Context
 import android.content.Intent
@@ -39,7 +39,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.core.view.drawToBitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import com.example.ui.theme.MyApplicationTheme
+import io.github.davidvalenciax.encholocar.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking

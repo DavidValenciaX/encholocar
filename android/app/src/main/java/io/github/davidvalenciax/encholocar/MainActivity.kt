@@ -1,4 +1,4 @@
-package com.example
+package io.github.davidvalenciax.encholocar
 
 import android.os.Bundle
 import android.util.Log
@@ -44,8 +44,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.GameColors
-import com.example.ui.theme.MyApplicationTheme
+import io.github.davidvalenciax.encholocar.ui.theme.GameColors
+import io.github.davidvalenciax.encholocar.ui.theme.MyApplicationTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import kotlinx.coroutines.CancellationException
@@ -191,7 +191,7 @@ class MainActivity : ComponentActivity() {
     enableEdgeToEdge()
     // Solo en debug: empezar en otro stage y/o forzar el modo dev (true: bocetos sin IA; false:
     // fondos con IA), p. ej.
-    //   adb shell am start -n com.example/.MainActivity --ei stage 4 --ez dev false
+    //   adb shell am start -n io.github.davidvalenciax.encholocar/.MainActivity --ei stage 4 --ez dev false
     val startStage = if (BuildConfig.DEBUG) intent.getIntExtra("stage", 1).coerceAtLeast(1) else 1
     val devExtra = if (intent.hasExtra("dev")) intent.getBooleanExtra("dev", false) else null
     val devMode = devModeFor(BuildConfig.DEBUG, BuildConfig.DEV_MODE, devExtra)

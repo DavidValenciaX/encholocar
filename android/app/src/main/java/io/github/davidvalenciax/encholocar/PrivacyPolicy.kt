@@ -1,4 +1,4 @@
-package com.example
+package io.github.davidvalenciax.encholocar
 
 /** Texto local de la política: se puede consultar sin conexión y sin pedir imágenes. */
 object PrivacyPolicy {

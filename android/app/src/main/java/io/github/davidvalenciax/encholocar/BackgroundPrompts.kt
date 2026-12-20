@@ -1,4 +1,4 @@
-package com.example
+package io.github.davidvalenciax.encholocar
 
 /**
  * Prompts para generar con IA el fondo de un stage y las texturas de los materiales. Sin

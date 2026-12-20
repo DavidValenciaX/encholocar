@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import policyKt from "../../android/app/src/main/java/com/example/PrivacyPolicy.kt?raw";
+import policyKt from "../../android/app/src/main/java/io/github/davidvalenciax/encholocar/PrivacyPolicy.kt?raw";
 
 const pagePath = new URL("../public/privacy/index.html", import.meta.url);
 const page = () => readFileSync(pagePath, "utf8");

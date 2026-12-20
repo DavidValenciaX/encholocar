@@ -1,4 +1,4 @@
-package com.example
+package io.github.davidvalenciax.encholocar
 
 import androidx.compose.ui.geometry.Offset
 import java.util.Locale

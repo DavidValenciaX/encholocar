@@ -47,7 +47,7 @@ Desde `android/`:
 ```powershell
 .\dev.ps1 test                      # toda la suite (desde la raíz: .\android\dev.ps1 test)
 .\gradlew.bat testDebugUnitTest     # lo mismo, directamente con Gradle
-.\gradlew.bat testDebugUnitTest --tests "com.example.PhysicsTest"   # una sola clase
+.\gradlew.bat testDebugUnitTest --tests "io.github.davidvalenciax.encholocar.PhysicsTest"   # una sola clase
 ```
 
 Los resultados quedan en `app/build/test-results/testDebugUnitTest/` (XML) y en
@@ -87,7 +87,7 @@ cualquier cambio del generador o de la física obliga a volver a grabarlos. Ese 
 
 ## Dónde va cada test
 
-Todos viven en `app/src/test/java/com/example/`, un archivo por pieza de la aplicación:
+Todos viven en `app/src/test/java/io/github/davidvalenciax/encholocar/`, un archivo por pieza de la aplicación:
 
 | Código | Tests | Qué cubren |
 | --- | --- | --- |
@@ -110,6 +110,7 @@ Todos viven en `app/src/test/java/com/example/`, un archivo por pieza de la apli
 | `LevelLoader.kt` | `LevelLoaderTest` | Que cada stage se calcula una vez, que los que ya nadie espera dejan de calcularse y que los que trae la app se leen. |
 | `LevelPack.kt` | `LevelPackTest` | Que los niveles precalculados del APK son los de `levelFor`, que se leen bit a bit igual que se escriben y que uno dañado o de otra versión se ignora. |
 | `AiBackground.kt` | `AiBackgroundTest` (backend falso en `FakeWorker.kt`) | Peticiones HTTP reales al backend falso, sus errores, regenerar con `ADMIN_TOKEN`, caché, peticiones compartidas. |
+| `app/build.gradle.kts` → `applicationId`, `namespace` | `BuildIdentityTest` | Que el ID de la app es el definitivo de Google Play (no se puede cambiar tras la primera subida) y que el código vive en ese mismo paquete. |
 | `MainActivity.kt` | `EncholocarAppTest` (incluye `EncholocarAppBackgroundTest` y `MainActivityTest`) | Interfaz: HUD, viento, intentos, estrellas, reto, mundo, game over, checkpoints, pasar de nivel, estado del fondo, modo dev. |
 
 Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `Test`.

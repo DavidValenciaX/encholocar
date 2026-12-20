@@ -32,7 +32,7 @@ Workers Static Assets. La URL es la del backend seguida de `/privacy/`; por ejem
 un dominio propio. Cloudflare sirve el HTML sin ejecutar el Worker ni llamar a los modelos o a R2.
 `/privacy` redirige a `/privacy/`; las rutas de la API siguen llegando al Worker.
 
-El texto debe coincidir con `android/app/src/main/java/com/example/PrivacyPolicy.kt`.
+El texto debe coincidir con `android/app/src/main/java/io/github/davidvalenciax/encholocar/PrivacyPolicy.kt`.
 `test/privacy.test.ts` compara la fecha, el contacto y cada título y párrafo con la app, además de
 comprobar la configuración de assets y las cabeceras. Si modificas la política, actualiza ambas
 copias; el workflow también se ejecuta al cambiar el texto de Android.

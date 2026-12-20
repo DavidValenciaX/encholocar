@@ -16,19 +16,19 @@ on:
       - "backend/**"
       - ".github/workflows/backend.yml"
       - "android/app/src/test/resources/golden/prompts.txt"
-      - "android/app/src/main/java/com/example/BackgroundPrompts.kt"
-      - "android/app/src/main/java/com/example/AiBackground.kt"
-      - "android/app/src/main/java/com/example/Game.kt"
-      - "android/app/src/main/java/com/example/PrivacyPolicy.kt"
+      - "android/app/src/main/java/io/github/davidvalenciax/encholocar/BackgroundPrompts.kt"
+      - "android/app/src/main/java/io/github/davidvalenciax/encholocar/AiBackground.kt"
+      - "android/app/src/main/java/io/github/davidvalenciax/encholocar/Game.kt"
+      - "android/app/src/main/java/io/github/davidvalenciax/encholocar/PrivacyPolicy.kt"
   pull_request:
     paths:
       - "backend/**"
       - ".github/workflows/backend.yml"
       - "android/app/src/test/resources/golden/prompts.txt"
-      - "android/app/src/main/java/com/example/BackgroundPrompts.kt"
-      - "android/app/src/main/java/com/example/AiBackground.kt"
-      - "android/app/src/main/java/com/example/Game.kt"
-      - "android/app/src/main/java/com/example/PrivacyPolicy.kt"
+      - "android/app/src/main/java/io/github/davidvalenciax/encholocar/BackgroundPrompts.kt"
+      - "android/app/src/main/java/io/github/davidvalenciax/encholocar/AiBackground.kt"
+      - "android/app/src/main/java/io/github/davidvalenciax/encholocar/Game.kt"
+      - "android/app/src/main/java/io/github/davidvalenciax/encholocar/PrivacyPolicy.kt"
   workflow_dispatch:
 
 concurrency:

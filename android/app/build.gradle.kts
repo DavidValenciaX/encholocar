@@ -11,11 +11,11 @@ plugins {
 }
 
 android {
-  namespace = "com.example"
+  namespace = "io.github.davidvalenciax.encholocar"
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
-    applicationId = "com.example"
+    applicationId = "io.github.davidvalenciax.encholocar"
     minSdk = 24
     targetSdk = 36
     versionCode = 1

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 // Archivos de la app: las fotos fijas de los prompts y las constantes que el backend copia.
 import goldenPrompts from "../../android/app/src/test/resources/golden/prompts.txt?raw";
-import aiBackgroundKt from "../../android/app/src/main/java/com/example/AiBackground.kt?raw";
-import gameKt from "../../android/app/src/main/java/com/example/Game.kt?raw";
+import aiBackgroundKt from "../../android/app/src/main/java/io/github/davidvalenciax/encholocar/AiBackground.kt?raw";
+import gameKt from "../../android/app/src/main/java/io/github/davidvalenciax/encholocar/Game.kt?raw";
 import { PROMPT_VERSION, TEXTURE_VERSION } from "../src/images";
 import { boothCount, boothIndex, MATERIALS, pieceCounts, scene, texture, textureName, themeFor, woodCount } from "../src/prompts";
 import { COUNTER_V } from "../src/sketch";

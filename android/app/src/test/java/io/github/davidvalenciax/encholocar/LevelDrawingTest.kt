@@ -1,4 +1,4 @@
-package com.example
+package io.github.davidvalenciax.encholocar
 
 import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Offset

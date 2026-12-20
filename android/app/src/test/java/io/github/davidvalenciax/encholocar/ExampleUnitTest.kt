@@ -1,4 +1,4 @@
-package com.example
+package io.github.davidvalenciax.encholocar
 
 import org.junit.Assert.*
 import org.junit.Test

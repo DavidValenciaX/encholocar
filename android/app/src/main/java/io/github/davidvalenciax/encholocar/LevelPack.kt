@@ -1,4 +1,4 @@
-package com.example
+package io.github.davidvalenciax.encholocar
 
 /**
  * Niveles precalculados que trae la app, para no tener que calcularlos en el móvil.

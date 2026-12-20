@@ -1,4 +1,4 @@
-package com.example
+package io.github.davidvalenciax.encholocar
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider

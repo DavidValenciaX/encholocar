@@ -1,4 +1,4 @@
-package com.example
+package io.github.davidvalenciax.encholocar
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -15,7 +15,7 @@ import java.security.MessageDigest
  * tiro o de un texto, el test dice qué claves cambiaron y cómo son ahora.
  *
  * Cuando el cambio es a propósito (un nivel nuevo, otra física), se vuelven a grabar con
- * `.\gradlew.bat testDebugUnitTest --tests "com.example.GoldenMasterTest" -Pgolden.record=true`
+ * `.\gradlew.bat testDebugUnitTest --tests "io.github.davidvalenciax.encholocar.GoldenMasterTest" -Pgolden.record=true`
  * y se revisa el diff de los archivos antes de subirlos.
  */
 internal object Golden {
