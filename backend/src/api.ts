@@ -1,6 +1,7 @@
 import { NoImageError } from "./chain";
 import { PROMPT_VERSION, TEXTURE_VERSION, type Image, type Images } from "./images";
 import { MATERIALS, type Material } from "./prompts";
+import type { Reports, Target } from "./reports";
 
 /**
  * Rutas del backend:
@@ -8,8 +9,15 @@ import { MATERIALS, type Material } from "./prompts";
  *   GET  /health                                               estado y versiones
  *   GET  /v1/stages/{stage}/background                         fondo del stage
  *   GET  /v1/stages/{stage}/textures/{material}                textura (wood, rubber, metal)
+ *   POST /v1/stages/{stage}/background/report                  reportar el fondo (cualquier jugador)
+ *   POST /v1/stages/{stage}/textures/{material}/report         reportar la textura
  *   POST /v1/admin/stages/{stage}/background/regenerate        regenerar fondo   (Bearer ADMIN_TOKEN)
  *   POST /v1/admin/stages/{stage}/textures/{material}/regenerate                 (Bearer ADMIN_TOKEN)
+ *   POST /v1/admin/stages/{stage}/background/dismiss           descartar sus reportes (Bearer ADMIN_TOKEN)
+ *   POST /v1/admin/stages/{stage}/textures/{material}/dismiss                    (Bearer ADMIN_TOKEN)
+ *   GET  /v1/admin/reports                                     imágenes reportadas   (Bearer ADMIN_TOKEN)
+ *
+ * Regenerar una imagen borra sus reportes: la que se reportó ya no existe.
  *
  * El cliente solo dice qué stage y qué material quiere: el prompt lo construye el servidor, así
  * que nadie puede usar este Worker para generar imágenes a su gusto. Como los fondos se repiten
@@ -18,6 +26,7 @@ import { MATERIALS, type Material } from "./prompts";
 
 export interface Deps {
   images: Images;
+  reports: Reports;
   /** Clave de las rutas de administración; vacía = administración desactivada. */
   adminToken: string;
 }
@@ -78,17 +87,22 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
   }
 
   const admin = parts[0] === "v1" && parts[1] === "admin";
+  if (admin && parts.length === 3 && parts[2] === "reports") {
+    return only("GET", async () => authorized(request, deps.adminToken) ?? json(200, { reports: await deps.reports.list() }));
+  }
   const rest = admin ? parts.slice(2) : parts[0] === "v1" ? parts.slice(1) : null;
   if (!rest || rest[0] !== "stages" || rest.length < 3) return json(404, { error: "No existe" });
 
   const stage = parseStage(rest[1]!);
   if (stage == null) return json(400, { error: `El stage debe ser un número entre 1 y ${MAX_STAGE}` });
 
-  // [kind, material?, "regenerate"?] tras /stages/{stage}/
+  // [kind, material?, acción?] tras /stages/{stage}/. Los jugadores solo pueden reportar; la
+  // administración, regenerar o descartar los reportes.
   const tail = rest.slice(2);
-  const regenerate = admin && tail[tail.length - 1] === "regenerate";
-  const target = regenerate ? tail.slice(0, -1) : tail;
-  if (admin !== regenerate) return json(404, { error: "No existe" });
+  const actions: readonly string[] = admin ? ["regenerate", "dismiss"] : ["report"];
+  const action = actions.includes(tail[tail.length - 1]!) ? tail[tail.length - 1]! : null;
+  const target = action ? tail.slice(0, -1) : tail;
+  if (admin && !action) return json(404, { error: "No existe" });
 
   let material: Material | null = null;
   if (target.length === 1 && target[0] === "background") {
@@ -99,16 +113,32 @@ export async function handle(request: Request, deps: Deps): Promise<Response> {
   } else {
     return json(404, { error: "No existe" });
   }
+  const subject: Target = { stage, material };
 
-  const { images } = deps;
-  if (!regenerate) {
+  const { images, reports } = deps;
+  if (!action) {
     return only("GET", () =>
       serve(() => (material ? images.texture(material, stage) : images.background(stage))),
     );
   }
-  return only("POST", () => {
+  if (action === "report") {
+    return only("POST", async () =>
+      (await reports.report(subject))
+        ? json(202, { ok: true })
+        : json(404, { error: "Esa imagen no existe" }),
+    );
+  }
+  return only("POST", async () => {
     const denied = authorized(request, deps.adminToken);
     if (denied) return denied;
-    return serve(() => (material ? images.regenerateTexture(material, stage) : images.regenerateBackground(stage)));
+    if (action === "dismiss") {
+      await reports.clear(subject);
+      return json(200, { ok: true });
+    }
+    const response = await serve(() =>
+      material ? images.regenerateTexture(material, stage) : images.regenerateBackground(stage),
+    );
+    if (response.ok) await reports.clear(subject);
+    return response;
   });
 }

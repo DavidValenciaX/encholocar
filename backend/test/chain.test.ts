@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { imageType, KEY_PLACEHOLDER, NoImageError, runChain, type Job } from "../src/chain";
-import { FakeProvider, JPEG, PNG } from "./fakes";
+import { approve, FakeProvider, FakeReviewer, JPEG, PNG, pngWith } from "./fakes";
 
 const job: Job = { prompt: "algo", sketch: null, square: true };
 
@@ -21,7 +21,7 @@ describe("cadena de modelos", () => {
   it("usa el primer modelo si devuelve una imagen, sin llamar a los demás", async () => {
     const first = new FakeProvider("A", () => PNG);
     const second = new FakeProvider("B", () => JPEG);
-    const result = await runChain([first, second], job);
+    const result = await runChain([first, second], job, approve());
     expect(result).toEqual({ bytes: PNG, contentType: "image/png", provider: "A" });
     expect(second.jobs).toHaveLength(0);
   });
@@ -29,7 +29,7 @@ describe("cadena de modelos", () => {
   it("si un modelo falla, pasa al siguiente sin reintentar", async () => {
     const failing = new FakeProvider("A", () => Promise.reject(new Error("sin saldo")));
     const backup = new FakeProvider("B", () => JPEG);
-    const result = await runChain([failing, backup], job);
+    const result = await runChain([failing, backup], job, approve());
     expect(result.provider).toBe("B");
     expect(result.contentType).toBe("image/jpeg");
     expect(failing.jobs).toHaveLength(1);
@@ -38,30 +38,78 @@ describe("cadena de modelos", () => {
   it("si un modelo devuelve algo que no es una imagen, pasa al siguiente", async () => {
     const junk = new FakeProvider("A", () => new TextEncoder().encode("<html>"));
     const backup = new FakeProvider("B", () => PNG);
-    expect((await runChain([junk, backup], job)).provider).toBe("B");
+    expect((await runChain([junk, backup], job, approve())).provider).toBe("B");
   });
 
   it("omite los modelos sin clave o con el marcador de .env", async () => {
     const empty = new FakeProvider("A", () => PNG, "");
     const placeholder = new FakeProvider("B", () => PNG, KEY_PLACEHOLDER);
     const real = new FakeProvider("C", () => PNG);
-    expect((await runChain([empty, placeholder, real], job)).provider).toBe("C");
+    expect((await runChain([empty, placeholder, real], job, approve())).provider).toBe("C");
     expect([empty.jobs.length, placeholder.jobs.length]).toEqual([0, 0]);
   });
 
   it("si ninguno devuelve imagen, lanza el último error", async () => {
     const a = new FakeProvider("A", () => Promise.reject(new Error("límite")));
     const b = new FakeProvider("B", () => Promise.reject(new Error("sin saldo")));
-    await expect(runChain([a, b], job)).rejects.toThrow(new NoImageError("B: sin saldo"));
+    await expect(runChain([a, b], job, approve())).rejects.toThrow(new NoImageError("B: sin saldo"));
   });
 
   it("sin ningún modelo configurado, lo dice", async () => {
-    await expect(runChain([new FakeProvider("A", () => PNG, "")], job)).rejects.toThrow(/ningún modelo/);
+    await expect(runChain([new FakeProvider("A", () => PNG, "")], job, approve())).rejects.toThrow(/ningún modelo/);
   });
 
   it("deja en el registro por qué se salta cada modelo", async () => {
     const log: string[] = [];
-    await runChain([new FakeProvider("A", () => PNG, ""), new FakeProvider("B", () => PNG)], job, (m) => log.push(m));
+    await runChain([new FakeProvider("A", () => PNG, ""), new FakeProvider("B", () => PNG)], job, approve(), (m) => log.push(m));
     expect(log).toEqual(["A: sin clave; se omite"]);
+  });
+});
+
+describe("revisión de cada imagen", () => {
+  it("revisa la imagen generada, con lo que se pidió, antes de darla por buena", async () => {
+    const reviewer = new FakeReviewer();
+    const result = await runChain([new FakeProvider("A", () => PNG)], job, reviewer);
+    expect(result.provider).toBe("A");
+    expect(reviewer.reviewed).toEqual([{ image: { bytes: PNG, contentType: "image/png", provider: "A" }, job }]);
+  });
+
+  it("si la revisión la rechaza, la descarta y prueba con el siguiente modelo", async () => {
+    const reviewer = new FakeReviewer((image) => ({ ok: image.provider !== "A", reason: "a person" }));
+    const first = new FakeProvider("A", () => pngWith(1));
+    const second = new FakeProvider("B", () => pngWith(2));
+    const result = await runChain([first, second], job, reviewer);
+    expect(result).toMatchObject({ provider: "B", bytes: pngWith(2) });
+    expect(reviewer.reviewed.map((r) => r.image.provider)).toEqual(["A", "B"]);
+  });
+
+  it("si todas se rechazan, no hay imagen y el error dice por qué", async () => {
+    const reviewer = new FakeReviewer(() => ({ ok: false, reason: "text on the wall" }));
+    await expect(runChain([new FakeProvider("A", () => PNG)], job, reviewer)).rejects.toThrow(
+      new NoImageError("A: rechazada por la revisión (text on the wall)"),
+    );
+  });
+
+  it("si la revisión no se puede hacer, la imagen tampoco se usa", async () => {
+    const reviewer = new FakeReviewer(() => Promise.reject(new Error("sin cuota")));
+    const backup = new FakeProvider("B", () => JPEG);
+    await expect(runChain([new FakeProvider("A", () => PNG)], job, reviewer)).rejects.toThrow(
+      new NoImageError("A: no se pudo revisar (sin cuota)"),
+    );
+    // Con otro modelo detrás, se prueba con él, que también pasa por la revisión
+    await expect(runChain([new FakeProvider("A", () => PNG), backup], job, reviewer)).rejects.toThrow(/B: no se pudo revisar/);
+  });
+
+  it("no revisa lo que no es una imagen", async () => {
+    const reviewer = new FakeReviewer();
+    await runChain([new FakeProvider("A", () => new TextEncoder().encode("<html>")), new FakeProvider("B", () => PNG)], job, reviewer);
+    expect(reviewer.reviewed.map((r) => r.image.provider)).toEqual(["B"]);
+  });
+
+  it("deja en el registro el motivo del rechazo", async () => {
+    const log: string[] = [];
+    const reviewer = new FakeReviewer((image) => ({ ok: image.provider === "B", reason: "a dog" }));
+    await runChain([new FakeProvider("A", () => PNG), new FakeProvider("B", () => PNG)], job, reviewer, (m) => log.push(m));
+    expect(log).toEqual(["A: rechazada por la revisión (a dog); paso al siguiente modelo"]);
   });
 });

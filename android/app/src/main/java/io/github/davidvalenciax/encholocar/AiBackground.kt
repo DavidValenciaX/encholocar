@@ -22,6 +22,7 @@ import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
 import org.json.JSONObject
 import java.io.File
 import java.nio.file.Files
@@ -90,6 +91,21 @@ object AiBackground {
     private fun textureFile(context: Context, material: Material, stage: Int) =
         File(context.filesDir, "$TEXTURE_DIR/${Sprites.cacheName(material, stage)}")
 
+    /** Archivo de caché del fondo del stage (sin [material]) o de la textura que usa. */
+    private fun imageFile(context: Context, stage: Int, material: Material?) =
+        material?.let { textureFile(context, it, stage) } ?: cacheFile(context, stage)
+
+    /**
+     * Marcador de una imagen que el jugador reportó ([report]): mientras exista, la imagen no se
+     * muestra ni se descarga. Va junto a su archivo de caché, así que una versión nueva de los
+     * prompts (otra carpeta) vuelve a mostrar imágenes nuevas.
+     */
+    private fun hiddenMarker(file: File) = File(file.path + ".hidden")
+
+    /** ¿Ocultó el jugador el fondo del stage (sin [material]) o esa textura? */
+    fun isHidden(context: Context, stage: Int, material: Material? = null) =
+        hiddenMarker(imageFile(context, stage, material)).exists()
+
     /**
      * Lee una imagen de la caché, o null si no se puede decodificar. Se leen los bytes y se cierra
      * el archivo antes de decodificar: con `decodeFile` el archivo puede quedar abierto (pasa en
@@ -100,9 +116,13 @@ object AiBackground {
         return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
     }
 
-    /** Devuelve el fondo guardado para este stage, o null si aún no existe. */
+    /**
+     * Devuelve el fondo guardado para este stage, o null si aún no existe. Si el jugador lo
+     * reportó, el boceto del puesto en su lugar ([sketch]).
+     */
     suspend fun loadCached(context: Context, stage: Int): ImageBitmap? = withContext(Dispatchers.IO) {
         val file = cacheFile(context, stage)
+        if (hiddenMarker(file).exists()) return@withContext sketch()
         if (!file.exists()) return@withContext null
         val image = decodeCached(file)
         if (image == null) Log.w(TAG, "El fondo guardado del stage $stage no se puede leer; se generará otro")
@@ -267,10 +287,10 @@ object AiBackground {
     suspend fun regenerate(context: Context, level: LevelSpec): ImageBitmap =
         shared(cacheFile(context, level.stage)) {
             download(cacheFile(context, level.stage), "admin/stages/${level.stage}/background/regenerate", admin = true)
-        }
+        }.also { unhide(cacheFile(context, level.stage)) }
 
     private fun cachedTexture(context: Context, material: Material, stage: Int): ImageBitmap? =
-        textureFile(context, material, stage).takeIf { it.exists() }
+        textureFile(context, material, stage).takeIf { it.exists() && !hiddenMarker(it).exists() }
             ?.let(::decodeCached)
 
     /** Texturas ya guardadas para el stage; las que falten van a null. No llama al backend. */
@@ -289,10 +309,12 @@ object AiBackground {
      * aquí. La goma y el metal (y la madera de un mismo tipo de puesto) los comparten varios
      * stages: si otro ya la está pidiendo, se espera a esa. Lanza el error si no la consigue.
      */
-    suspend fun texture(context: Context, material: Material, stage: Int): ImageBitmap =
-        cachedTexture(context, material, stage) ?: shared(textureFile(context, material, stage)) {
+    suspend fun texture(context: Context, material: Material, stage: Int): ImageBitmap {
+        check(!isHidden(context, stage, material)) { "${Sprites.cacheName(material, stage)}: oculta por un reporte" }
+        return cachedTexture(context, material, stage) ?: shared(textureFile(context, material, stage)) {
             cachedTexture(context, material, stage) ?: download(textureFile(context, material, stage), texturePath(material, stage))
         }
+    }
 
     /**
      * Consigue las texturas que le falten al stage y devuelve todas. No lanza errores (salvo la
@@ -318,7 +340,7 @@ object AiBackground {
     suspend fun regenerateTexture(context: Context, material: Material, stage: Int): ImageBitmap =
         shared(textureFile(context, material, stage)) {
             download(textureFile(context, material, stage), "admin/${texturePath(material, stage)}/regenerate", admin = true)
-        }
+        }.also { unhide(textureFile(context, material, stage)) }
 
     private fun configured(value: String) = value.isNotBlank() && value != KEY_PLACEHOLDER
 
@@ -327,15 +349,9 @@ object AiBackground {
      * guarda en [file] sin dejarla nunca a medias y la devuelve. Solo a través de [shared].
      */
     private suspend fun download(file: File, path: String, admin: Boolean = false): ImageBitmap = withContext(Dispatchers.IO) {
-        val cfg = config
-        check(configured(cfg.backendUrl)) { "BACKEND_URL no configurada en .env" }
-        val request = Request.Builder().url("${cfg.backendUrl.trimEnd('/')}/v1/$path")
-        if (admin) {
-            check(configured(cfg.adminToken)) { "ADMIN_TOKEN no configurada en .env" }
-            request.header("Authorization", "Bearer ${cfg.adminToken}").post(ByteArray(0).toRequestBody())
-        }
+        val request = request(path, admin = admin, post = admin)
         Log.d(TAG, "Pidiendo ${file.name} al backend ($path)")
-        val bytes = client.newCall(request.build()).execute().use { resp ->
+        val bytes = client.newCall(request).execute().use { resp ->
             if (!resp.isSuccessful) {
                 val text = resp.body?.string().orEmpty()
                 Log.e(TAG, "HTTP ${resp.code} del backend en $path: ${text.take(500)}")
@@ -348,6 +364,102 @@ object AiBackground {
         saveAtomically(file, bytes)
         Log.d(TAG, "${file.name}: lista (${bytes.size / 1024} KB)")
         image.asImageBitmap()
+    }
+
+    /**
+     * Petición al backend ([path] tras `/v1/`). Con [admin] lleva la clave de administración; con
+     * [post], un POST sin cuerpo. Lanza si falta la configuración, sin llamar a nadie.
+     */
+    private fun request(path: String, admin: Boolean, post: Boolean): Request {
+        val cfg = config
+        check(configured(cfg.backendUrl)) { "BACKEND_URL no configurada en .env" }
+        val request = Request.Builder().url("${cfg.backendUrl.trimEnd('/')}/v1/$path")
+        if (admin) {
+            check(configured(cfg.adminToken)) { "ADMIN_TOKEN no configurada en .env" }
+            request.header("Authorization", "Bearer ${cfg.adminToken}")
+        }
+        if (post) request.post(ByteArray(0).toRequestBody())
+        return request.build()
+    }
+
+    /** Ejecuta [request] y devuelve el texto de la respuesta; lanza el error del backend si no es 2xx. */
+    private fun text(request: Request): String = client.newCall(request).execute().use { resp: Response ->
+        val text = resp.body?.string().orEmpty()
+        if (!resp.isSuccessful) throw IllegalStateException("HTTP ${resp.code}: ${errorMessage(text)}")
+        text
+    }
+
+    private fun hide(file: File) {
+        file.parentFile?.mkdirs()
+        hiddenMarker(file).writeBytes(ByteArray(0))
+        file.delete()
+    }
+
+    private fun unhide(file: File) {
+        hiddenMarker(file).delete()
+    }
+
+    /**
+     * El jugador reporta [choice] en [stage] ([ImageReport]): [hideReported] y después [sendReport].
+     * Devuelve si el aviso llegó; la imagen queda oculta en cualquier caso.
+     */
+    suspend fun report(context: Context, stage: Int, choice: ImageReport.Choice): Boolean {
+        hideReported(context, stage, choice)
+        return sendReport(stage, choice)
+    }
+
+    /**
+     * Oculta [choice] de [stage] en este dispositivo, para siempre: el fondo pasa a ser el boceto
+     * del puesto y las texturas, el color liso de cada elemento, y no se vuelven a descargar. No
+     * llama a la red: el juego la quita al momento, sin esperar al aviso.
+     */
+    suspend fun hideReported(context: Context, stage: Int, choice: ImageReport.Choice) = withContext(Dispatchers.IO) {
+        val files = if (choice == ImageReport.Choice.BACKGROUND) listOf(cacheFile(context, stage))
+            else ImageReport.materials(choice).map { textureFile(context, it, stage) }
+        files.forEach(::hide)
+    }
+
+    /**
+     * Avisa al backend de que el jugador reportó [choice] en [stage], sin ningún dato del jugador.
+     * Devuelve si el aviso llegó. Que el backend no tenga esa imagen cuenta como llegado: no hay
+     * nada que revisar. Sin conexión devuelve false, sin lanzar.
+     */
+    suspend fun sendReport(stage: Int, choice: ImageReport.Choice): Boolean = withContext(Dispatchers.IO) {
+        ImageReport.paths(stage, choice).map { path ->
+            try {
+                client.newCall(request(path, admin = false, post = true)).execute().use { it.isSuccessful || it.code == 404 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "No se pudo enviar el reporte ($path): ${e.message}")
+                false
+            }
+        }.all { it }
+    }
+
+    /** Una imagen reportada por los jugadores, como la lista el backend (`GET /v1/admin/reports`). */
+    data class Report(val stage: Int, val material: Material?, val count: Int, val lastReported: String)
+
+    /** Imágenes reportadas, primero las de más reportes (pantalla de administración). */
+    suspend fun reports(): List<Report> = withContext(Dispatchers.IO) {
+        val list = JSONObject(text(request("admin/reports", admin = true, post = false))).getJSONArray("reports")
+        (0 until list.length()).map { i ->
+            val r = list.getJSONObject(i)
+            Report(
+                stage = r.getInt("stage"),
+                material = r.optString("material").takeIf { !r.isNull("material") && it.isNotEmpty() }
+                    ?.let { Material.valueOf(it.uppercase()) },
+                count = r.getInt("count"),
+                lastReported = r.optString("lastReported"),
+            )
+        }
+    }
+
+    /** Descarta los reportes de una imagen: la administración la revisó y está bien. */
+    suspend fun dismissReport(stage: Int, material: Material?) = withContext(Dispatchers.IO) {
+        val image = material?.let { texturePath(it, stage) } ?: "stages/$stage/background"
+        text(request("admin/$image/dismiss", admin = true, post = true))
+        Unit
     }
 
     /** El mensaje de un error del backend (`{"error": ..., "detail": ...}`), o el principio del texto. */

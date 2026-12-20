@@ -38,6 +38,18 @@ const val ADMIN_BUTTON = "Admin"
 const val ADMIN_TITLE = "Administración"
 const val NOT_GENERATED = "Sin generar"
 
+const val REPORTS_TITLE = "Imágenes reportadas"
+const val NO_REPORTS = "Ninguna imagen reportada"
+const val REPORT_GO = "Ver"
+const val REPORT_DISMISS = "Descartar"
+
+/** Una imagen reportada en la lista de la administración: cuál, cuántas veces y cuándo. */
+fun reportLabel(report: AiBackground.Report): String {
+    val what = report.material?.let { "textura de ${Sprites.label(it)}" } ?: "fondo"
+    val times = if (report.count == 1) "1 reporte" else "${report.count} reportes"
+    return "Stage ${report.stage} · $what · $times · último ${report.lastReported}"
+}
+
 /** Texto del botón de un fondo o textura: la primera vez se genera, después se regenera. */
 fun generateLabel(what: String, exists: Boolean) = (if (exists) "Regenerar " else "Generar ") + what
 
@@ -47,6 +59,9 @@ fun generateLabel(what: String, exists: Boolean) = (if (exists) "Regenerar " els
  * pide al backend la imagen que comparten todos los jugadores (la genera si aún no existe);
  * «Regenerar» le pide una nueva (gasta cuota, necesita ADMIN_TOKEN) y la anterior solo se sustituye
  * si llega la nueva.
+ *
+ * Arriba, las imágenes que han reportado los jugadores ([ImageReport]): se puede ir a su stage para
+ * verla y regenerarla (eso borra el reporte en el backend) o descartar el reporte si está bien.
  *
  * [onAssetsChanged] avisa de que cambió alguna imagen, para que el juego la recargue.
  */
@@ -70,6 +85,21 @@ fun AdminScreen(
     var busy by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val sketch = remember { AiBackground.sketch() }
+    // Imágenes reportadas: null mientras se piden. Se vuelven a pedir tras cada cambio
+    var reports by remember { mutableStateOf<List<AiBackground.Report>?>(null) }
+    var reportsError by remember { mutableStateOf<String?>(null) }
+    var reportsVersion by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(reportsVersion) {
+        try {
+            reports = AiBackground.reports()
+            reportsError = null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            reportsError = "⚠️ No se pudieron leer los reportes: ${e.message}"
+        }
+    }
 
     LaunchedEffect(stage) {
         level = null
@@ -98,6 +128,8 @@ fun AdminScreen(
                 }
                 generated = AiBackground.cachedStages(context)
                 onAssetsChanged()
+                // Regenerar borra los reportes de esa imagen en el backend
+                reportsVersion++
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -126,6 +158,33 @@ fun AdminScreen(
             }
             Text(Stars.worldLabel(stage), color = Color.LightGray, fontSize = 14.sp)
             Text(info ?: preparingLabel(stage), color = Color.LightGray, fontSize = 14.sp)
+
+            Text(REPORTS_TITLE, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            reportsError?.let { Text(it, color = Color(0xFFE74C3C), fontSize = 14.sp) }
+            reports?.let { list ->
+                if (list.isEmpty()) Text(NO_REPORTS, color = Color.LightGray, fontSize = 14.sp)
+                list.forEach { report ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(reportLabel(report), color = Color(0xFFF1C40F), fontSize = 14.sp, modifier = Modifier.weight(1f))
+                        TextButton(onClick = { stage = report.stage }) { Text(REPORT_GO) }
+                        TextButton(
+                            enabled = busy == null,
+                            onClick = {
+                                scope.launch {
+                                    try {
+                                        AiBackground.dismissReport(report.stage, report.material)
+                                        reportsVersion++
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        reportsError = "⚠️ No se pudo descartar: ${e.message}"
+                                    }
+                                }
+                            },
+                        ) { Text(REPORT_DISMISS) }
+                    }
+                }
+            }
 
             if (generated.isNotEmpty()) {
                 Text("Stages con fondo generado (${generated.size}):", color = Color.White, fontSize = 14.sp)

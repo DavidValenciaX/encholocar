@@ -14,6 +14,11 @@ nunca salen del servidor.
 | GET | `/v1/stages/{stage}/textures/{material}` | Textura: `wood`, `rubber` o `metal` |
 | POST | `/v1/admin/stages/{stage}/background/regenerate` | Regenera el fondo (`Authorization: Bearer <ADMIN_TOKEN>`) |
 | POST | `/v1/admin/stages/{stage}/textures/{material}/regenerate` | Regenera la textura (ídem) |
+| POST | `/v1/stages/{stage}/background/report` | Un jugador reporta el fondo (sin clave); `202`, o `404` si esa imagen no existe |
+| POST | `/v1/stages/{stage}/textures/{material}/report` | Un jugador reporta la textura |
+| GET | `/v1/admin/reports` | Imágenes reportadas, primero las de más reportes (`Bearer <ADMIN_TOKEN>`) |
+| POST | `/v1/admin/stages/{stage}/background/dismiss` | Descarta los reportes del fondo (ídem) |
+| POST | `/v1/admin/stages/{stage}/textures/{material}/dismiss` | Descarta los reportes de la textura (ídem) |
 
 - Si la imagen está en R2, se sirve tal cual. Si no, se genera (FLUX.2 klein en Workers AI y, de
   reserva, FLUX 3 de Black Forest Labs), se guarda y se sirve. Si ningún modelo puede, `502`.
@@ -23,6 +28,17 @@ nunca salen del servidor.
   comparten fondo; las texturas son 12. Generar todo lo que se puede pedir cuesta unos pocos
   dólares con Workers AI, pida quien pida lo que pida.
 - Regenerar sustituye la imagen solo si llega la nueva; si falla, se conserva la anterior.
+- **Ninguna imagen llega a los jugadores sin revisar.** Cada imagen nueva (también al regenerar)
+  la mira un modelo de visión de Workers AI (Llama 4 Scout, `src/review.ts`) con las reglas de un
+  juego para todos los públicos: nada sexual, violento, de odio o de drogas, y sin personas,
+  animales ni texto. Si la rechaza, se prueba con el siguiente modelo de imagen; si no se puede
+  revisar, la imagen tampoco se usa. FLUX 3 va además con `safety_tolerance: 0`, su moderación
+  más estricta.
+- **Reportes** (`src/reports.ts`): se guardan en R2 junto a la imagen (`reports/<clave>.json`),
+  con el recuento, el stage y el día del último; nada del jugador. Como mucho 100 por imagen, para
+  que reportar sin parar no escriba sin fin en R2. Un reporte no regenera nada: lo decide el
+  administrador desde la pantalla de administración de la app. Regenerar la imagen borra sus
+  reportes.
 
 ## Política de privacidad pública
 

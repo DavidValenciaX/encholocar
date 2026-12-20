@@ -1,6 +1,8 @@
+import type { Reviewer } from "./review";
+
 /**
  * Cadena de modelos de imagen con reserva, como `GenerationChain.kt` de la app: se prueban en
- * orden hasta que uno devuelve una imagen válida.
+ * orden hasta que uno devuelve una imagen válida que además pasa la revisión.
  */
 
 export const KEY_PLACEHOLDER = "PON_AQUI_TU_CLAVE";
@@ -42,10 +44,17 @@ export class NoImageError extends Error {}
  * Recorre [providers] en orden:
  *  - sin clave configurada: se omite;
  *  - si la petición falla (sin saldo, límite, red...): pasa al siguiente, sin reintentar;
- *  - si lo que llega no es una imagen: pasa al siguiente.
- * Si ninguno devuelve imagen, lanza [NoImageError] con el último error.
+ *  - si lo que llega no es una imagen: pasa al siguiente;
+ *  - si [reviewer] la rechaza, o no la puede revisar: la descarta y pasa al siguiente. Ninguna
+ *    imagen sale de aquí sin revisar.
+ * Si ninguno devuelve una imagen aprobada, lanza [NoImageError] con el último error.
  */
-export async function runChain(providers: Provider[], job: Job, log: (msg: string) => void = () => {}): Promise<Generated> {
+export async function runChain(
+  providers: Provider[],
+  job: Job,
+  reviewer: Reviewer,
+  log: (msg: string) => void = () => {},
+): Promise<Generated> {
   let lastError = "No hay ningún modelo de imagen configurado";
   for (const provider of providers) {
     if (!provider.key || provider.key === KEY_PLACEHOLDER) {
@@ -66,7 +75,20 @@ export async function runChain(providers: Provider[], job: Job, log: (msg: strin
       log(`${lastError}; paso al siguiente modelo`);
       continue;
     }
-    return { bytes, contentType, provider: provider.name };
+    const generated: Generated = { bytes, contentType, provider: provider.name };
+    let problem: string | null;
+    try {
+      const verdict = await reviewer.review(generated, job);
+      problem = verdict.ok ? null : `rechazada por la revisión (${verdict.reason})`;
+    } catch (e) {
+      problem = `no se pudo revisar (${e instanceof Error ? e.message : String(e)})`;
+    }
+    if (problem) {
+      lastError = `${provider.name}: ${problem}`;
+      log(`${lastError}; paso al siguiente modelo`);
+      continue;
+    }
+    return generated;
   }
   throw new NoImageError(lastError);
 }

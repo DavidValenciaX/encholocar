@@ -1,20 +1,27 @@
 import { describe, expect, it, vi } from "vitest";
-import worker, { providersFor, type Env } from "../src/worker";
-import { bytesToBase64 } from "../src/providers";
+import worker, { providersFor, reviewerFor, type Env } from "../src/worker";
+import { bytesToBase64, CLOUDFLARE_MODEL } from "../src/providers";
+import { REVIEW_MODEL } from "../src/review";
 import { FakeBucket, PNG } from "./fakes";
 
-/** Env del Worker con R2 en memoria y un Workers AI falso que cuenta las llamadas. */
-function env(extra: Partial<Env> = {}) {
+/**
+ * Env del Worker con R2 en memoria y un Workers AI falso que cuenta las llamadas: genera con el
+ * modelo de imagen y revisa con el de visión, que responde [verdict].
+ */
+function env(extra: Partial<Env> = {}, verdict: unknown = { ok: true, reason: "fine" }) {
   const bucket = new FakeBucket();
   let aiCalls = 0;
+  const models: string[] = [];
   const ai = {
-    run: async () => {
+    run: async (model: string) => {
+      models.push(model);
+      if (model === REVIEW_MODEL) return { response: verdict };
       aiCalls++;
       return { image: bytesToBase64(PNG) };
     },
   };
   const e = { IMAGES: bucket, AI: ai, ...extra } as unknown as Env;
-  return { env: e, bucket, aiCalls: () => aiCalls };
+  return { env: e, bucket, aiCalls: () => aiCalls, models };
 }
 
 describe("Worker", () => {
@@ -61,6 +68,37 @@ describe("Worker", () => {
       expect(line).not.toContain("okhttp");
       expect(line).not.toContain("ZZ");
     }
+  });
+
+  it("revisa cada imagen nueva con el modelo de visión del mismo binding, antes de guardarla", async () => {
+    const { env: e, models } = env();
+    expect(reviewerFor(e).name).toBe("Llama 4 Scout (Workers AI)");
+    await worker.fetch(new Request("https://api.test/v1/stages/3/background"), e);
+    expect(models).toEqual([CLOUDFLARE_MODEL, REVIEW_MODEL]);
+    // Ya guardada: se sirve sin generar ni revisar otra vez
+    await worker.fetch(new Request("https://api.test/v1/stages/3/background"), e);
+    expect(models).toHaveLength(2);
+  });
+
+  it("si la revisión rechaza la imagen, no la guarda ni la sirve", async () => {
+    const { env: e, bucket } = env({}, { ok: false, reason: "a person in the mural" });
+    const res = await worker.fetch(new Request("https://api.test/v1/stages/3/background"), e);
+    expect(res.status).toBe(502);
+    expect(JSON.stringify(await res.json())).toContain("a person in the mural");
+    expect(bucket.objects.size).toBe(0);
+  });
+
+  it("guarda los reportes en la misma R2 y la administración los ve", async () => {
+    const { env: e, bucket } = env({ ADMIN_TOKEN: "admin_test" });
+    await worker.fetch(new Request("https://api.test/v1/stages/2/background"), e);
+    const report = await worker.fetch(new Request("https://api.test/v1/stages/2/background/report", { method: "POST" }), e);
+    expect(report.status).toBe(202);
+    expect([...bucket.objects.keys()].some((k) => k.startsWith("reports/"))).toBe(true);
+    const list = await worker.fetch(
+      new Request("https://api.test/v1/admin/reports", { headers: { authorization: "Bearer admin_test" } }),
+      e,
+    );
+    expect(((await list.json()) as { reports: unknown[] }).reports).toHaveLength(1);
   });
 
   it("toma ADMIN_TOKEN de los secretos", async () => {

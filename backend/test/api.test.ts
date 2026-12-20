@@ -1,16 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { handle, MAX_STAGE } from "../src/api";
 import { backgroundKey, Images, PROMPT_VERSION, textureKey } from "../src/images";
+import { reportKey, Reports } from "../src/reports";
 import { scene, texture } from "../src/prompts";
-import { FakeBucket, FakeProvider, JPEG, PNG, pngWith } from "./fakes";
+import { approve, FakeBucket, FakeProvider, JPEG, PNG, pngWith } from "./fakes";
 
 const ADMIN = "admin_test";
 
 function setup(answer: () => Promise<Uint8Array> | Uint8Array = () => PNG, adminToken = ADMIN) {
   const bucket = new FakeBucket();
   const model = new FakeProvider("A", answer);
-  const images = new Images(bucket, [model]);
-  const call = (path: string, init?: RequestInit) => handle(new Request(`https://api.test${path}`, init), { images, adminToken });
+  const images = new Images(bucket, [model], approve());
+  const reports = new Reports(bucket, () => "2026-12-20");
+  const call = (path: string, init?: RequestInit) =>
+    handle(new Request(`https://api.test${path}`, init), { images, reports, adminToken });
   return { bucket, model, call };
 }
 
@@ -126,7 +129,81 @@ describe("API de administración", () => {
     expect((await setup().call("/v1/admin/stages/5/background/regenerate")).status).toBe(405);
   });
 
-  it("las rutas de administración sin /regenerate no existen", async () => {
+  it("las rutas de administración sin /regenerate ni /dismiss no existen", async () => {
     expect((await setup().call("/v1/admin/stages/5/background", post(ADMIN))).status).toBe(404);
+    expect((await setup().call("/v1/admin/stages/5/background/report", post(ADMIN))).status).toBe(404);
   });
 });
+
+describe("reportes de imágenes", () => {
+  const reported = async (call: (p: string, i?: RequestInit) => Promise<Response>) =>
+    (await (await call("/v1/admin/reports", { headers: { authorization: `Bearer ${ADMIN}` } })).json()) as {
+      reports: { image: string; stage: number; material: string | null; count: number }[];
+    };
+
+  it("cualquier jugador puede reportar un fondo o una textura que ya existe, sin clave", async () => {
+    const { call } = setup();
+    await call("/v1/stages/4/background");
+    await call("/v1/stages/4/textures/wood");
+    expect((await call("/v1/stages/4/background/report", post())).status).toBe(202);
+    expect((await call("/v1/stages/4/textures/wood/report", post())).status).toBe(202);
+    expect((await reported(call)).reports.map((r) => [r.image, r.material])).toEqual([
+      [backgroundKey(4), null],
+      [textureKey("wood", 4), "wood"],
+    ]);
+  });
+
+  it("reportar no genera ni regenera nada", async () => {
+    const { call, model } = setup();
+    await call("/v1/stages/4/background");
+    for (let i = 0; i < 3; i++) await call("/v1/stages/4/background/report", post());
+    expect(model.jobs).toHaveLength(1);
+  });
+
+  it("reportar una imagen que nadie ha generado responde 404 y no apunta nada", async () => {
+    const { call, bucket } = setup();
+    expect((await call("/v1/stages/9/background/report", post())).status).toBe(404);
+    expect(bucket.objects.size).toBe(0);
+  });
+
+  it("reportar solo con POST, y valida el stage y el material", async () => {
+    const { call } = setup();
+    expect((await call("/v1/stages/4/background/report")).status).toBe(405);
+    expect((await call("/v1/stages/0/background/report", post())).status).toBe(400);
+    expect((await call("/v1/stages/4/textures/oro/report", post())).status).toBe(400);
+    expect((await call("/v1/stages/4/report", post())).status).toBe(404);
+  });
+
+  it("la lista de reportes es de la administración: pide la clave", async () => {
+    const { call } = setup();
+    expect((await call("/v1/admin/reports")).status).toBe(401);
+    expect((await call("/v1/admin/reports", { headers: { authorization: "Bearer otra" } })).status).toBe(401);
+    expect((await call("/v1/admin/reports", post(ADMIN))).status).toBe(405);
+    const { call: sinToken } = setup(() => PNG, "");
+    expect((await sinToken("/v1/admin/reports")).status).toBe(403);
+  });
+
+  it("descartar un reporte lo quita de la lista y deja la imagen como estaba", async () => {
+    const { call, bucket } = setup();
+    await call("/v1/stages/4/background");
+    await call("/v1/stages/4/background/report", post());
+    expect((await call("/v1/admin/stages/4/background/dismiss", post())).status).toBe(401);
+    expect((await call("/v1/admin/stages/4/background/dismiss", post(ADMIN))).status).toBe(200);
+    expect((await reported(call)).reports).toEqual([]);
+    expect(bucket.objects.get(backgroundKey(4))!.bytes).toEqual(PNG);
+  });
+
+  it("regenerar una imagen reportada borra su reporte; si la regeneración falla, el reporte sigue", async () => {
+    let fail = false;
+    const { call, bucket } = setup(() => (fail ? Promise.reject(new Error("caído")) : PNG));
+    await call("/v1/stages/8/textures/metal");
+    await call("/v1/stages/8/textures/metal/report", post());
+    fail = true;
+    expect((await call("/v1/admin/stages/8/textures/metal/regenerate", post(ADMIN))).status).toBe(502);
+    expect(bucket.objects.has(reportKey(textureKey("metal", 8)))).toBe(true);
+    fail = false;
+    expect((await call("/v1/admin/stages/8/textures/metal/regenerate", post(ADMIN))).status).toBe(200);
+    expect((await reported(call)).reports).toEqual([]);
+  });
+});
+

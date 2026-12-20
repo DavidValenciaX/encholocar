@@ -653,4 +653,165 @@ class AiBackgroundTest {
         assertFalse("no debe decir que se cargó: $logs", logs.any { "cargado de caché" in it })
         assertTrue("avisa de que no se puede leer: $logs", logs.any { "no se puede leer" in it })
     }
+
+    // ---- Reportes ----
+
+    private fun report(choice: ImageReport.Choice, stage: Int = level.stage) =
+        runBlocking { AiBackground.report(context, stage, choice) }
+    private fun hidden(stage: Int = level.stage, material: Material? = null) = AiBackground.isHidden(context, stage, material)
+    private fun reportRequests() = worker.requests.filter { it.path!!.endsWith("/report") }
+
+    @Test
+    fun `reportar el fondo lo oculta al momento y avisa al backend, sin clave`() {
+        background()
+        assertFalse(hidden())
+        assertTrue(report(ImageReport.Choice.BACKGROUND))
+
+        assertTrue(hidden())
+        assertEquals(listOf("stages/${level.stage}/background"), worker.reported.toList())
+        val request = reportRequests().single()
+        assertEquals("POST", request.method)
+        assertNull(request.getHeader("Authorization"))
+        assertEquals("el cuerpo no lleva nada del jugador", 0L, request.bodySize)
+        // En su lugar se ve el boceto del puesto, y no se vuelve a pedir
+        val scenes = worker.scenes.get()
+        val shown = cached()!!
+        assertEquals(AiBackground.sketch().width, shown.width)
+        assertEquals(AiBackground.sketch().width, background().width)
+        assertEquals(scenes, worker.scenes.get())
+    }
+
+    @Test
+    fun `un fondo oculto no se descarga ni se adelanta, aunque no estuviera en cache`() {
+        report(ImageReport.Choice.BACKGROUND, stage = 9)
+        runBlocking { AiBackground.prepare(context, 9) }
+        assertEquals(0, worker.count("/v1/stages/9/background"))
+        assertTrue(hidden(9))
+    }
+
+    @Test
+    fun `reportar los materiales oculta las tres texturas y avisa de cada una`() {
+        textures(1)
+        assertTrue(cachedTextures(1).complete)
+        assertTrue(report(ImageReport.Choice.TEXTURES, stage = 1))
+
+        assertEquals(
+            listOf("stages/1/textures/wood", "stages/1/textures/rubber", "stages/1/textures/metal"),
+            worker.reported.toList(),
+        )
+        Material.entries.forEach { assertTrue(it.name, hidden(1, it)) }
+        val requested = worker.textures.get()
+        val again = textures(1)
+        Material.entries.forEach { assertNull("${it.name} se pinta en color liso", again[it]) }
+        assertEquals("no se vuelven a pedir", requested, worker.textures.get())
+        assertFalse("el fondo no se toca", hidden(1))
+    }
+
+    @Test
+    fun `ocultar el metal lo oculta en todos los niveles, porque es la misma imagen`() {
+        report(ImageReport.Choice.TEXTURES, stage = 1)
+        assertTrue(hidden(57, Material.METAL))
+        assertTrue(hidden(57, Material.RUBBER))
+        assertEquals("la madera depende del puesto", hidden(2, Material.WOOD), Sprites.cacheName(Material.WOOD, 2) == Sprites.cacheName(Material.WOOD, 1))
+    }
+
+    @Test
+    fun `reportar un nivel no oculta los fondos de los demas`() {
+        background(LevelManager.levelFor(5))
+        report(ImageReport.Choice.BACKGROUND)
+        assertFalse(hidden(5))
+        assertEquals(90, cached(5)!!.width)
+    }
+
+    @Test
+    fun `si el aviso no llega, la imagen queda oculta igual y lo dice`() {
+        background()
+        worker.reportFailure = MockResponse().setResponseCode(500)
+        assertFalse(report(ImageReport.Choice.BACKGROUND))
+        assertTrue(hidden())
+    }
+
+    @Test
+    fun `sin conexion con el backend tambien se oculta`() {
+        AiBackground.config = AiBackground.Config(backendUrl = "", adminToken = "")
+        assertFalse(report(ImageReport.Choice.BACKGROUND))
+        assertTrue(hidden())
+        assertTrue(worker.requests.isEmpty())
+    }
+
+    @Test
+    fun `una imagen que el backend no tiene cuenta como avisada - no hay nada que revisar`() {
+        worker.reportFailure = MockResponse().setResponseCode(404).setBody("""{"error":"Esa imagen no existe"}""")
+        assertTrue(report(ImageReport.Choice.TEXTURES, stage = 3))
+        assertTrue(hidden(3, Material.RUBBER))
+    }
+
+    @Test
+    fun `regenerar desde la administracion vuelve a mostrar el fondo y la textura ocultos`() {
+        background()
+        textures(level.stage)
+        report(ImageReport.Choice.BACKGROUND)
+        report(ImageReport.Choice.TEXTURES)
+
+        image(Color.RED)
+        regenerate()
+        assertFalse(hidden())
+        assertEquals(90, cached()!!.width)
+
+        runBlocking { AiBackground.regenerateTexture(context, Material.WOOD, level.stage) }
+        assertFalse(hidden(level.stage, Material.WOOD))
+        assertNotNull(cachedTextures(level.stage).wood)
+        assertTrue("las demás siguen ocultas", hidden(level.stage, Material.METAL))
+    }
+
+    @Test
+    fun `si regenerar falla, la imagen sigue oculta`() {
+        background()
+        report(ImageReport.Choice.BACKGROUND)
+        worker.fail()
+        failure { regenerate() }
+        assertTrue(hidden())
+    }
+
+    @Test
+    fun `la administracion lee la lista de reportes con su clave`() {
+        worker.reportList = """{"reports":[
+            {"image":"backgrounds/p12/theme_4.img","stage":4,"material":null,"count":3,"lastReported":"2026-12-20"},
+            {"image":"textures/p12_t2/wood_7.img","stage":8,"material":"wood","count":1,"lastReported":"2026-12-19"}
+        ]}"""
+        val reports = runBlocking { AiBackground.reports() }
+        assertEquals(
+            listOf(
+                AiBackground.Report(stage = 4, material = null, count = 3, lastReported = "2026-12-20"),
+                AiBackground.Report(stage = 8, material = Material.WOOD, count = 1, lastReported = "2026-12-19"),
+            ),
+            reports,
+        )
+        val request = worker.requests.single()
+        assertEquals("/v1/admin/reports", request.path)
+        assertEquals("Bearer admin_test", request.getHeader("Authorization"))
+    }
+
+    @Test
+    fun `sin reportes la lista esta vacia`() {
+        assertEquals(emptyList<AiBackground.Report>(), runBlocking { AiBackground.reports() })
+    }
+
+    @Test
+    fun `descartar un reporte lo envia con la clave de administracion`() {
+        runBlocking {
+            AiBackground.dismissReport(4, null)
+            AiBackground.dismissReport(8, Material.WOOD)
+        }
+        assertEquals(listOf("stages/4/background", "stages/8/textures/wood"), worker.dismissed.toList())
+        assertTrue(worker.requests.all { it.method == "POST" && it.getHeader("Authorization") == "Bearer admin_test" })
+    }
+
+    @Test
+    fun `sin ADMIN_TOKEN no se piden ni se descartan reportes`() {
+        AiBackground.config = AiBackground.Config(backendUrl = worker.server.url("/").toString(), adminToken = "")
+        assertTrue(failure { runBlocking { AiBackground.reports() } }.contains("ADMIN_TOKEN"))
+        assertTrue(failure { runBlocking { AiBackground.dismissReport(4, null) } }.contains("ADMIN_TOKEN"))
+        assertTrue(worker.requests.isEmpty())
+    }
 }

@@ -1,5 +1,6 @@
 import { runChain, type Generated, type Job, type Provider } from "./chain";
 import { scene, texture, textureName, themeStage, type Material } from "./prompts";
+import type { Reviewer } from "./review";
 import { sketchPng } from "./sketch";
 
 /**
@@ -14,6 +15,10 @@ export const TEXTURE_VERSION = 2;
 export interface Bucket {
   get(key: string): Promise<{ arrayBuffer(): Promise<ArrayBuffer>; httpMetadata?: { contentType?: string } } | null>;
   put(key: string, value: Uint8Array, options?: { httpMetadata?: { contentType?: string } }): Promise<unknown>;
+  /** Si existe la clave, sin leer su contenido; null si no. */
+  head(key: string): Promise<unknown | null>;
+  list(options: { prefix: string; cursor?: string }): Promise<{ objects: { key: string }[]; truncated: boolean; cursor?: string }>;
+  delete(key: string): Promise<unknown>;
 }
 
 export interface Image {
@@ -33,7 +38,7 @@ export const textureKey = (material: Material, stage: number) =>
 
 /**
  * Fondos y texturas compartidos por todos los jugadores: se sirven de R2 y, si aún no existen, se
- * generan una vez y se guardan.
+ * generan una vez, se revisan y se guardan. Lo que la revisión rechaza no se guarda.
  *
  * Si se pide a la vez una imagen que ya se está generando, se espera a esa misma petición en vez
  * de pagar otra. Ojo: eso vale dentro de una misma instancia del Worker; dos instancias distintas
@@ -45,6 +50,8 @@ export class Images {
   constructor(
     private readonly bucket: Bucket,
     private readonly providers: Provider[],
+    /** Revisa cada imagen nueva antes de guardarla (ver `review.ts`). */
+    private readonly reviewer: Reviewer,
     private readonly log: (msg: string) => void = () => {},
   ) {}
 
@@ -92,7 +99,7 @@ export class Images {
 
   /** Genera la imagen y la guarda. Solo a través de [shared]. */
   private async generate(key: string, job: Job): Promise<Image> {
-    const result: Generated = await runChain(this.providers, job, (msg) => this.log(`${key}: ${msg}`));
+    const result: Generated = await runChain(this.providers, job, this.reviewer, (msg) => this.log(`${key}: ${msg}`));
     this.log(`${key}: generada con ${result.provider} (${Math.round(result.bytes.length / 1024)} KB)`);
     await this.bucket.put(key, result.bytes, { httpMetadata: { contentType: result.contentType } });
     return { bytes: result.bytes, contentType: result.contentType };

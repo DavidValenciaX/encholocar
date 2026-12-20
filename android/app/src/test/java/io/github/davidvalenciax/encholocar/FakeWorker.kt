@@ -32,6 +32,13 @@ class FakeWorker {
     @Volatile var failure: MockResponse? = null
     /** Se ejecuta antes de responder cada petición de imagen: para retenerla. */
     @Volatile var beforeResponse: (RecordedRequest) -> Unit = {}
+    /** Imágenes reportadas y reportes descartados, como `stages/4/background` o `stages/4/textures/wood`. */
+    val reported = CopyOnWriteArrayList<String>()
+    val dismissed = CopyOnWriteArrayList<String>()
+    /** Si no es null, los reportes responden esto (para simular fallos). */
+    @Volatile var reportFailure: MockResponse? = null
+    /** Lo que responde `GET /v1/admin/reports`, como el backend: `{"reports": [...]}`. */
+    @Volatile var reportList: String = """{"reports":[]}"""
 
     private val adminToken = "admin_test"
 
@@ -40,14 +47,32 @@ class FakeWorker {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests += request
                 val path = request.path!!.substringBefore('?')
-                val admin = path.startsWith("/v1/admin/")
-                val route = Regex("^/v1/(?:admin/)?stages/(\\d+)/(background|textures/(wood|rubber|metal))(/regenerate)?$").find(path)
+                if (path == "/v1/admin/reports") {
+                    if (request.method != "GET") return error(405, "Método no permitido")
+                    if (request.getHeader("Authorization") != "Bearer $adminToken") return error(401, "No autorizado")
+                    return MockResponse().setHeader("Content-Type", "application/json").setBody(reportList)
+                }
+                val route = Regex("^/v1/(admin/)?stages/(\\d+)/(background|textures/(wood|rubber|metal))(?:/(regenerate|report|dismiss))?$").find(path)
                     ?: return error(404, "No existe")
-                val regenerate = route.groupValues[4].isNotEmpty()
-                if (admin != regenerate) return error(404, "No existe")
-                if (request.method != if (admin) "POST" else "GET") return error(405, "Método no permitido")
+                val admin = route.groupValues[1].isNotEmpty()
+                val action = route.groupValues[5]
+                val allowed = if (admin) listOf("regenerate", "dismiss") else listOf("", "report")
+                if (action !in allowed) return error(404, "No existe")
+                if (request.method != if (action.isEmpty()) "GET" else "POST") return error(405, "Método no permitido")
                 if (admin && request.getHeader("Authorization") != "Bearer $adminToken") return error(401, "No autorizado")
-                if (route.groupValues[2] == "background") scenes.incrementAndGet() else textures.incrementAndGet()
+                val target = "stages/${route.groupValues[2]}/${route.groupValues[3]}"
+                when (action) {
+                    "report" -> {
+                        reportFailure?.let { return it }
+                        reported += target
+                        return MockResponse().setResponseCode(202).setHeader("Content-Type", "application/json").setBody("""{"ok":true}""")
+                    }
+                    "dismiss" -> {
+                        dismissed += target
+                        return MockResponse().setHeader("Content-Type", "application/json").setBody("""{"ok":true}""")
+                    }
+                }
+                if (route.groupValues[3] == "background") scenes.incrementAndGet() else textures.incrementAndGet()
                 beforeResponse(request)
                 failure?.let { return it }
                 return MockResponse().setHeader("Content-Type", "image/png").setBody(Buffer().write(image(request)))

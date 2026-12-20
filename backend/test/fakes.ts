@@ -1,4 +1,5 @@
-import type { Job, Provider } from "../src/chain";
+import type { Generated, Job, Provider } from "../src/chain";
+import type { Reviewer, Verdict } from "../src/review";
 import type { Bucket } from "../src/images";
 
 export const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
@@ -26,6 +27,24 @@ export class FakeBucket implements Bucket {
     this.objects.set(key, { bytes: value, contentType: options?.httpMetadata?.contentType });
     return {};
   }
+
+  async head(key: string) {
+    return this.objects.has(key) ? {} : null;
+  }
+
+  /** Como R2: por orden de clave y en páginas de [pageSize], con un cursor para seguir. */
+  pageSize = 1000;
+  async list({ prefix, cursor }: { prefix: string; cursor?: string }) {
+    const keys = [...this.objects.keys()].filter((k) => k.startsWith(prefix)).sort();
+    const start = cursor ? Number(cursor) : 0;
+    const page = keys.slice(start, start + this.pageSize);
+    const truncated = start + this.pageSize < keys.length;
+    return { objects: page.map((key) => ({ key })), truncated, cursor: truncated ? String(start + this.pageSize) : undefined };
+  }
+
+  async delete(key: string) {
+    this.objects.delete(key);
+  }
 }
 
 /** Modelo falso: devuelve lo que diga [answer] y apunta cada petición. */
@@ -49,3 +68,20 @@ export function gate<T>() {
   const promise = new Promise<T>((r) => (open = r));
   return { promise, open };
 }
+
+/** Revisor falso: decide con [decide] y apunta qué imágenes revisó. */
+export class FakeReviewer implements Reviewer {
+  readonly reviewed: { image: Generated; job: Job }[] = [];
+  constructor(
+    private readonly decide: (image: Generated, job: Job) => Promise<Verdict> | Verdict = () => ({ ok: true, reason: "" }),
+    readonly name = "revisor falso",
+  ) {}
+
+  async review(image: Generated, job: Job) {
+    this.reviewed.push({ image, job });
+    return this.decide(image, job);
+  }
+}
+
+/** Revisor que lo aprueba todo, para los tests que no tratan de la revisión. */
+export const approve = () => new FakeReviewer();

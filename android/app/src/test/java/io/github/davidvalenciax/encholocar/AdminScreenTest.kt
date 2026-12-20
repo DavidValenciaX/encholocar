@@ -425,4 +425,74 @@ class AdminScreenTest {
         assertEquals("el juego lo toma de la caché", scenesBefore + 1, scenes.get())
         assertEquals("ni pide texturas", texturesBefore, textures.get())
     }
+
+    // ---- Imágenes reportadas ----
+
+    private val oneReport = """{"reports":[
+        {"image":"backgrounds/p12/theme_4.img","stage":4,"material":null,"count":3,"lastReported":"2026-12-20"}
+    ]}"""
+    private fun reportListRequests() = worker.count("/v1/admin/reports")
+
+    @Test
+    fun `cada reporte dice que imagen es, cuantas veces y cuando`() {
+        assertEquals(
+            "Stage 4 · fondo · 3 reportes · último 2026-12-20",
+            reportLabel(AiBackground.Report(4, null, 3, "2026-12-20")),
+        )
+        assertEquals(
+            "Stage 8 · textura de ${Sprites.label(Material.WOOD)} · 1 reporte · último 2026-12-19",
+            reportLabel(AiBackground.Report(8, Material.WOOD, 1, "2026-12-19")),
+        )
+    }
+
+    @Test
+    fun `sin reportes lo dice`() {
+        showAdmin()
+        rule.waitForText(NO_REPORTS)
+        rule.onNodeWithText(REPORTS_TITLE).assertExists()
+    }
+
+    @Test
+    fun `muestra las imagenes reportadas y lleva a su stage para revisarla`() {
+        worker.reportList = oneReport
+        showAdmin()
+        val label = reportLabel(AiBackground.Report(4, null, 3, "2026-12-20"))
+        rule.waitForText(label)
+
+        click(REPORT_GO)
+        rule.waitForText(Difficulty.summary(LevelManager.levelFor(4)))
+        rule.onNodeWithText("Stage 4").assertIsDisplayed()
+        assertEquals("ver no genera nada", 0, scenes.get() + textures.get())
+    }
+
+    @Test
+    fun `descartar un reporte lo envia y lo quita de la lista`() {
+        worker.reportList = oneReport
+        showAdmin()
+        rule.waitForText(reportLabel(AiBackground.Report(4, null, 3, "2026-12-20")))
+
+        worker.reportList = """{"reports":[]}"""
+        click(REPORT_DISMISS)
+        rule.waitForText(NO_REPORTS)
+        assertEquals(listOf("stages/4/background"), worker.dismissed.toList())
+        assertEquals(0, scenes.get() + textures.get())
+    }
+
+    @Test
+    fun `regenerar una imagen vuelve a leer los reportes, que el backend ya borro`() {
+        showAdmin()
+        rule.waitForText(NO_REPORTS)
+        val before = reportListRequests()
+        click("Generar fondo")
+        rule.waitUntil(20_000) { reportListRequests() > before }
+    }
+
+    @Test
+    fun `si no se pueden leer los reportes lo avisa y lo demas sigue funcionando`() {
+        worker.reportList = "esto no es JSON"
+        showAdmin()
+        rule.waitForText("No se pudieron leer los reportes", substring = true)
+        click("Generar fondo")
+        rule.waitForText("Regenerar fondo")
+    }
 }

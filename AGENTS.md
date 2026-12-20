@@ -103,13 +103,15 @@ Todos viven en `app/src/test/java/io/github/davidvalenciax/encholocar/`, un arch
 | Todo el juego | `GoldenMasterTest` (ayudantes en `Golden.kt`) | Fotos fijas del comportamiento actual: niveles, candidatas, mundos, trayectorias, medidas, curva de dificultad, figuras, textos, viento y prompts. |
 | `BackgroundPrompts.kt` | `BackgroundPromptsTest` | Prompt del puesto vacío y de cada textura, temas sin personas ni animales, combinaciones sin repetir. |
 | `MainActivity.kt` → `SparkAnimation` | `SparkAnimationTest` (en `EncholocarAppTest.kt`) | Que las chispas siempre terminan apagándose. |
-| `AdminScreen.kt` | `AdminScreenTest` | Pantalla de administración: repaso de stages, generar y regenerar fondos y texturas, fallos, y su botón en el juego. |
+| `AdminScreen.kt` | `AdminScreenTest` | Pantalla de administración: repaso de stages, generar y regenerar fondos y texturas, fallos, imágenes reportadas (ir a su stage, descartar) y su botón en el juego. |
+| `ImageReport.kt` | `ImageReportTest` | Textos y opciones de reportar una imagen, y las rutas del backend de cada una. |
+| `ReportScreen.kt` | `ReportScreenTest` (reportar desde el juego en `EncholocarAppTest` y `EncholocarAppBackgroundTest`) | Pantalla para elegir el fondo o los materiales, volver con su botón o Atrás, letra grande y barras del sistema. |
 | `PrivacyPolicy.kt`, `PrivacyScreen.kt` | `PrivacyPolicyTest`, `PrivacyScreenTest` (acceso desde el juego en `EncholocarAppTest`) | Responsable y contacto, datos y proveedores, lectura sin conexión, desplazamiento, Atrás, letra grande y conservar la partida al consultar la política. |
 | `Sprites.kt` | `SpritesTest` | Material de cada elemento, textura que toca a cada stage, nombres de caché, sombra y escala del mosaico. |
 | `LevelDrawing.kt` | `LevelDrawingTest` | Que cada elemento se pinta justo donde lo tiene la física, con y sin texturas. |
 | `LevelLoader.kt` | `LevelLoaderTest` | Que cada stage se calcula una vez, que los que ya nadie espera dejan de calcularse y que los que trae la app se leen. |
 | `LevelPack.kt` | `LevelPackTest` | Que los niveles precalculados del APK son los de `levelFor`, que se leen bit a bit igual que se escriben y que uno dañado o de otra versión se ignora. |
-| `AiBackground.kt` | `AiBackgroundTest` (backend falso en `FakeWorker.kt`) | Peticiones HTTP reales al backend falso, sus errores, regenerar con `ADMIN_TOKEN`, caché, peticiones compartidas. |
+| `AiBackground.kt` | `AiBackgroundTest` (backend falso en `FakeWorker.kt`) | Peticiones HTTP reales al backend falso, sus errores, regenerar con `ADMIN_TOKEN`, caché, peticiones compartidas, ocultar y reportar imágenes, lista de reportes. |
 | `app/build.gradle.kts` → `applicationId`, `namespace` | `BuildIdentityTest` | Que el ID de la app es el definitivo de Google Play (no se puede cambiar tras la primera subida) y que el código vive en ese mismo paquete. |
 | `MainActivity.kt` | `EncholocarAppTest` (incluye `EncholocarAppBackgroundTest` y `MainActivityTest`) | Interfaz: HUD, viento, intentos, estrellas, reto, mundo, game over, checkpoints, pasar de nivel, estado del fondo, modo dev. |
 
@@ -332,6 +334,16 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
 - **Todo stage debe poder ganarse.** Cualquier cambio en niveles o física tiene que seguir pasando
   `LevelReachabilityTest`.
 
+- **Reportar imágenes** (lo exige la política de contenido generado por IA de Google Play). El
+  menú de la esquina lleva «🚩 Reportar imagen» con un nivel en pantalla y fuera del modo dev. El
+  jugador elige el fondo o los materiales (`ImageReport`); `AiBackground.hideReported` la oculta
+  al momento en su dispositivo (un marcador `.hidden` junto al archivo de caché: el fondo pasa a
+  ser el boceto y las texturas, color liso, y no se vuelven a descargar) y `sendReport` avisa al
+  backend sin ningún dato del jugador. Regenerar la imagen desde la administración la vuelve a
+  mostrar. Una imagen nueva del juego debe poder reportarse.
+- **Ninguna imagen sin revisar.** El backend revisa cada imagen nueva con un modelo de visión
+  antes de guardarla (ver «Backend»). Si cambias qué se pinta (otro tipo de asset, otros temas),
+  revisa también las reglas de `backend/src/review.ts`.
 - **Interfaz del juego.** El marcador y los avisos se pintan con las piezas de `HudViews.kt` y
   los colores de `GameColors`; sus textos salen de `Hud`. Al jugador se le habla de «nivel» (en el
   código sigue siendo `stage`), sin Toasts (los avisos pasajeros van en `GameBanner`) y sin
@@ -348,10 +360,12 @@ GitHub lo ejecuta `.github/workflows/backend.yml`, que además despliega al hace
 | --- | --- | --- |
 | `prompts.ts` | `prompts.test.ts`, `parity.test.ts` | Temas, ciclo de ambientación, texturas por material; paridad con la app. |
 | `sketch.ts`, `png.ts` | `sketch.test.ts` | Boceto del puesto y PNG válido (se decodifica y se comprueba cada CRC). |
-| `chain.ts` | `chain.test.ts` | Orden de modelos, claves vacías, reserva, respuestas que no son imagen. |
+| `chain.ts` | `chain.test.ts` | Orden de modelos, claves vacías, reserva, respuestas que no son imagen, revisión de cada imagen. |
+| `review.ts` | `review.test.ts` | Reglas de la revisión, petición al modelo de visión, lectura del veredicto, fallos. |
+| `reports.ts` | `reports.test.ts` | Reportes en R2: recuento, límite por imagen, imágenes que no existen, lista y descartar. |
 | `providers.ts` | `providers.test.ts` | Formulario de Workers AI y API asíncrona de BFL, con dobles. |
 | `images.ts` | `images.test.ts` | Claves de R2, servir lo guardado, generar una vez, regenerar sin perder la anterior. |
-| `api.ts` | `api.test.ts` | Rutas, validación, códigos de error, autorización de la administración. |
+| `api.ts` | `api.test.ts` | Rutas, validación, códigos de error, autorización de la administración, reportes. |
 | `worker.ts` | `worker.test.ts` | Bindings y secretos del entorno. |
 | `public/privacy/index.html`, `public/_headers`, `wrangler.jsonc` | `privacy.test.ts` | Política pública, paridad del texto con `PrivacyPolicy.kt`, HTML sin recursos externos, cabeceras y entrega como asset estático sin ejecutar el Worker. |
 
@@ -370,6 +384,13 @@ GitHub lo ejecuta `.github/workflows/backend.yml`, que además despliega al hace
 - **Cada imagen se genera una vez.** Las peticiones simultáneas de una misma imagen se juntan
   dentro de una instancia del Worker (`Images.shared`); entre instancias distintas puede colarse
   una generación de más, que es un coste aceptado.
+- **Ninguna imagen llega a los jugadores sin revisar.** `runChain` pasa cada imagen por el
+  revisor (`review.ts`, Llama 4 Scout en Workers AI) antes de darla por buena: si la rechaza o no
+  puede revisarla, se descarta y se prueba con el siguiente modelo. `Images` lo recibe como
+  parámetro obligatorio, así que no hay forma de generar sin revisar. BFL va con
+  `safety_tolerance: 0`.
+- **Un reporte nunca genera.** Las rutas de reporte solo apuntan en R2 (como mucho
+  `MAX_REPORTS` por imagen); regenerar o descartar es cosa de la administración.
 - **La administración pide `ADMIN_TOKEN`.** Sin ese secreto, las rutas `/v1/admin/...` responden
   403.
 

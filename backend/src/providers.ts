@@ -12,6 +12,12 @@ export const CLOUDFLARE_SKETCH = { w: 288, h: 512 } as const;
 export const BFL_SKETCH = { w: 576, h: 1024 } as const;
 export const SCENE_SIZE = { w: 576, h: 1024 } as const;
 export const TEXTURE_SIZE = 512;
+/**
+ * Moderación de BFL, de 0 (la más estricta) a 6: revisa el prompt, el boceto y la imagen. Las
+ * imágenes son para un juego de todos los públicos, así que va al mínimo. Si bloquea algo, la tarea
+ * acaba en "Request Moderated" o "Content Moderated" y cuenta como un fallo más del modelo.
+ */
+export const BFL_SAFETY_TOLERANCE = 0;
 
 /** Lo que usamos del binding de Workers AI. */
 export interface AiRunner {
@@ -104,6 +110,7 @@ export function bflProvider(apiKey: string | undefined, opts: BflOptions = {}): 
         prompt: job.prompt,
         aspect_ratio: job.square ? "1:1" : "9:16",
         resolution: "1k",
+        safety_tolerance: BFL_SAFETY_TOLERANCE,
       };
       if (job.sketch) body.images = [bytesToBase64(await job.sketch(BFL_SKETCH.w, BFL_SKETCH.h))];
       const submitted = await json(

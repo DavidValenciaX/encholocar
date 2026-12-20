@@ -39,4 +39,26 @@ class PrivacyPolicyTest {
         }
         assertFalse(text, "Cloudflare puede registrar estos datos" in text)
     }
+
+    @Test
+    fun `explica la revision automatica de cada imagen nueva`() {
+        listOf("revisa automáticamente", "contenido inapropiado").forEach {
+            assertTrue("La política debe explicar $it", it in text)
+        }
+    }
+
+    @Test
+    fun `explica que guarda un reporte, que se oculta la imagen y hasta cuando se conserva`() {
+        val section = PrivacyPolicy.sections.single { it.title == "Reportes de imágenes" }.body
+        listOf(
+            ImageReport.OPEN, "qué imagen es", "número de avisos", "día del último",
+            "sin tu dirección IP ni datos de tu dispositivo", "se oculta en tu dispositivo",
+        ).forEach { assertTrue("La sección de reportes debe explicar $it", it in section) }
+        assertTrue(text, "Los reportes de imágenes se conservan hasta que revisamos la imagen" in text)
+    }
+
+    @Test
+    fun `la fecha de actualizacion es la del cambio de los reportes`() {
+        assertTrue(PrivacyPolicy.UPDATED, "20 de diciembre de 2026" in PrivacyPolicy.UPDATED)
+    }
 }

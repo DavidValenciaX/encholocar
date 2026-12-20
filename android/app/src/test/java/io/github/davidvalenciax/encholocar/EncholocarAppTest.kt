@@ -259,6 +259,67 @@ class EncholocarAppTest {
     }
 
     @Test
+    fun `reportar una imagen solo se ofrece con un nivel en pantalla y fuera del modo dev`() {
+        val stage = 25_001
+        var devMode by mutableStateOf(false)
+        val gate = CompletableDeferred<Unit>()
+        rule.setContent {
+            MyApplicationTheme {
+                // Al abrir la compuerta llega un nivel ya conocido: calcular el 25 001 tardaría
+                EncholocarApp(stage, devMode, loadLevel = { gate.await(); LevelManager.levelFor(1) })
+            }
+        }
+        rule.waitForText(preparingLabel(stage))
+        rule.onNodeWithText(ImageReport.OPEN).assertDoesNotExist()
+
+        gate.complete(Unit)
+        rule.waitForText("Nivel 1")
+        rule.onNodeWithText(ImageReport.OPEN).assertIsDisplayed()
+
+        devMode = true
+        rule.waitForIdle()
+        rule.onNodeWithText(ImageReport.OPEN).assertDoesNotExist()
+    }
+
+    @Test
+    fun `la pantalla de reportar tapa el menu y se cierra sin enviar nada`() {
+        launch()
+        rule.onNodeWithText(ImageReport.OPEN).performClick()
+        rule.onNodeWithText(ImageReport.TITLE).assertIsDisplayed()
+        rule.onNodeWithText(PrivacyPolicy.OPEN).assertDoesNotExist()
+        rule.onNodeWithText(ImageReport.CANCEL).performClick()
+
+        rule.onNodeWithText(ImageReport.TITLE).assertDoesNotExist()
+        rule.onNodeWithText("Nivel 1").assertIsDisplayed()
+        val context: Context = ApplicationProvider.getApplicationContext()
+        assertFalse(AiBackground.isHidden(context, 1))
+    }
+
+    @Test
+    fun `reportar pausa el tiro y al volver este continua`() {
+        launch()
+        val world = rule.worldFor(1)
+        rule.mainClock.autoAdvance = false
+        try {
+            rule.weakShot(world)
+            repeat(3) {
+                rule.waitForIdle()
+                rule.mainClock.advanceTimeByFrame()
+            }
+            rule.onNodeWithText(ImageReport.OPEN).performClick()
+            rule.mainClock.advanceTimeByFrame()
+            rule.mainClock.advanceTimeBy(20_000)
+            rule.waitForIdle()
+            rule.onNodeWithContentDescription("Intentos: 3").assertExists()
+            rule.onNodeWithText(ImageReport.CANCEL).performClick()
+            rule.mainClock.advanceTimeByFrame()
+        } finally {
+            rule.mainClock.autoAdvance = true
+        }
+        rule.waitForDescription("Intentos: 2")
+    }
+
+    @Test
     fun `la politica se puede abrir aunque el primer nivel siga cargando`() {
         val stage = 25_001
         rule.setContent { MyApplicationTheme { EncholocarApp(stage, loadLevel = gatedLoader) } }
@@ -1247,6 +1308,60 @@ class EncholocarAppBackgroundTest {
         rule.onNodeWithText(Hud.PAINTING).assertDoesNotExist() // no se espera a los modelos
         assertEquals("cada stage, una sola vez: solo el 5 es nuevo", 5, scenes.get())
         assertEquals("cada textura, una sola vez", filesFor(1..5).size - 5, textures.get())
+    }
+
+    /** Abre la pantalla de reportar y elige [choice]. */
+    private fun reportFromGame(choice: ImageReport.Choice) {
+        rule.onNodeWithText(ImageReport.OPEN).performClick()
+        rule.onNodeWithText(choice.label).performClick()
+    }
+
+    @Test
+    fun `reportar el fondo lo quita al momento, avisa al backend y da las gracias`() {
+        rule.setContent { MyApplicationTheme { EncholocarApp() } }
+        waitForBackground()
+
+        reportFromGame(ImageReport.Choice.BACKGROUND)
+        rule.waitForText(ImageReport.SENT)
+
+        assertEquals(listOf("stages/1/background"), worker.reported.toList())
+        assertTrue(AiBackground.isHidden(context, 1))
+        rule.onNodeWithText("Nivel 1").assertIsDisplayed()
+        rule.onNodeWithText(Hud.PAINTING).assertDoesNotExist()
+        assertEquals("no se vuelve a pedir", 1, worker.count("/v1/stages/1/background"))
+        // El aviso se va solo
+        rule.mainClock.advanceTimeBy(Hud.BANNER_MILLIS + 1_000)
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(ImageReport.SENT).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun `reportar los materiales los oculta todos y no los vuelve a pedir`() {
+        rule.setContent { MyApplicationTheme { EncholocarApp() } }
+        waitForBackground()
+        // Las de este stage y las de los que se adelantan: luego no se pide ninguna más
+        ahead(1).forEach(::waitForPrepared)
+        val requested = textures.get()
+
+        reportFromGame(ImageReport.Choice.TEXTURES)
+        rule.waitForText(ImageReport.SENT)
+
+        Material.entries.forEach { assertTrue(it.name, AiBackground.isHidden(context, 1, it)) }
+        assertEquals(3, worker.reported.size)
+        assertFalse("el fondo sigue", AiBackground.isHidden(context, 1))
+        assertEquals("el juego no vuelve a pedir las texturas ocultas", requested, textures.get())
+    }
+
+    @Test
+    fun `si el aviso no llega, la imagen queda oculta y se avisa con amabilidad`() {
+        worker.reportFailure = okhttp3.mockwebserver.MockResponse().setResponseCode(500)
+        rule.setContent { MyApplicationTheme { EncholocarApp() } }
+        waitForBackground()
+
+        reportFromGame(ImageReport.Choice.BACKGROUND)
+        rule.waitForText(ImageReport.NOT_SENT)
+
+        assertTrue(AiBackground.isHidden(context, 1))
+        rule.onNodeWithText("HTTP", substring = true).assertDoesNotExist()
     }
 
     @Test

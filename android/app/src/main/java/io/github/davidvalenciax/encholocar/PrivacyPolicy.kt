@@ -6,7 +6,7 @@ object PrivacyPolicy {
     const val OPEN = "Privacidad"
     const val TITLE = "Política de privacidad"
     const val CLOSE = "Volver al juego"
-    const val UPDATED = "Última actualización: 19 de diciembre de 2026"
+    const val UPDATED = "Última actualización: 20 de diciembre de 2026"
     const val RESPONSIBLE = "Oscar David Valencia"
     const val CONTACT_EMAIL = "davidvalencia0526@gmail.com"
 
@@ -44,8 +44,19 @@ object PrivacyPolicy {
                 "Black Forest Labs puede generar imágenes como proveedor de reserva. Las imágenes se comparten entre " +
                 "jugadores y se crean a partir de descripciones y bocetos preparados por el juego. " +
                 "No enviamos a los modelos fotos, textos personales ni el historial de tiros del jugador.\n\n" +
+                "Antes de guardarse y mostrarse, cada imagen nueva la revisa automáticamente un modelo de visión de " +
+                "Cloudflare para descartar contenido inapropiado. Ese modelo solo recibe la imagen y lo que debería " +
+                "mostrar, sin ningún dato del jugador.\n\n" +
                 "Los servicios de Cloudflare utilizan infraestructura internacional, por lo que pueden tratar datos " +
                 "en países distintos al tuyo.",
+        ),
+        Section(
+            "Reportes de imágenes",
+            "Con el botón Reportar imagen puedes avisarnos de una imagen ofensiva o inapropiada. El aviso solo dice " +
+                "qué imagen es: el nivel y si es el fondo o los materiales de los obstáculos. En el servidor guardamos, " +
+                "junto a esa imagen, el número de avisos que ha recibido y el día del último, sin tu dirección IP ni " +
+                "datos de tu dispositivo. La imagen se oculta en tu dispositivo al momento. Revisamos los avisos para " +
+                "sustituir las imágenes que no deban estar en el juego.",
         ),
         Section(
             "Finalidad y protección de los datos",
@@ -60,6 +71,7 @@ object PrivacyPolicy {
                 "de Android o desinstalas la app. Puedes gestionar las copias de seguridad desde los ajustes del sistema; " +
                 "borrar la app no elimina por sí solo una copia de seguridad.\n\n" +
                 "Los avisos técnicos del servidor se conservan hasta siete días y no contienen datos que te identifiquen. " +
+                "Los reportes de imágenes se conservan hasta que revisamos la imagen. " +
                 "Las imágenes compartidas se conservan hasta que " +
                 "se actualizan o eliminan y no se guardan como imágenes personales de cada jugador.\n\n" +
                 "Si nos escribes por correo, utilizaremos tu dirección y el contenido del mensaje para atender tu consulta. " +

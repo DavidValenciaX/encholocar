@@ -52,6 +52,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -230,6 +231,11 @@ fun EncholocarApp(
     var level by remember { mutableStateOf(LevelManager.cached(targetStage)) }
     var adminOpen by remember { mutableStateOf(false) }
     var privacyOpen by rememberSaveable { mutableStateOf(false) }
+    var reportOpen by rememberSaveable { mutableStateOf(false) }
+    // Aviso tras reportar una imagen ([ImageReport.result]); se va solo
+    var reportMessage by remember { mutableStateOf<String?>(null) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     // Sube al salir de la administración si cambió algún fondo o textura: el juego los recarga
     var assetsVersion by remember { mutableIntStateOf(0) }
     var assetsChanged by remember { mutableStateOf(false) }
@@ -249,7 +255,7 @@ fun EncholocarApp(
     if (shown == null) {
         LoadingScreen(preparingLabel(targetStage))
     } else {
-        GameScreen(shown, targetStage, progress, devMode, debug = admin, assetsVersion, paused = privacyOpen) {
+        GameScreen(shown, targetStage, progress, devMode, debug = admin, assetsVersion, paused = privacyOpen || reportOpen) {
             targetStage = it.coerceAtLeast(1)
         }
     }
@@ -267,19 +273,45 @@ fun EncholocarApp(
         }
     }
 
-    if (!adminOpen && !privacyOpen) {
-        // Accesible también en release y mientras se prepara el primer nivel.
+    if (!adminOpen && !privacyOpen && !reportOpen) {
+        // Accesible también en release y mientras se prepara el primer nivel. Reportar solo tiene
+        // sentido con un nivel en pantalla y sus imágenes (en modo dev no hay ninguna)
         Box(Modifier.fillMaxSize().systemBarsPadding().padding(8.dp), contentAlignment = Alignment.BottomEnd) {
             CornerMenu(
                 buildList {
                     if (admin) add(CornerAction(ADMIN_ICON, ADMIN_BUTTON) { adminOpen = true })
+                    if (shown != null && !devMode) add(CornerAction(ImageReport.ICON, ImageReport.OPEN) { reportOpen = true })
                     add(CornerAction(PrivacyPolicy.ICON, PrivacyPolicy.OPEN) { privacyOpen = true })
                 },
             )
         }
     }
 
+    LaunchedEffect(reportMessage) {
+        if (reportMessage != null) {
+            delay(Hud.BANNER_MILLIS)
+            reportMessage = null
+        }
+    }
+    GameBanner(reportMessage, Modifier.fillMaxWidth().wrapContentWidth().statusBarsPadding().padding(top = 132.dp))
+
     if (privacyOpen) PrivacyScreen(onClose = { privacyOpen = false })
+
+    if (reportOpen) {
+        ReportScreen(
+            onChoose = { choice ->
+                reportOpen = false
+                val stage = (shown ?: return@ReportScreen).stage
+                // Se oculta al momento y el juego la quita; el aviso al backend va después
+                scope.launch {
+                    AiBackground.hideReported(context, stage, choice)
+                    assetsVersion++
+                    reportMessage = ImageReport.result(AiBackground.sendReport(stage, choice))
+                }
+            },
+            onClose = { reportOpen = false },
+        )
+    }
 }
 
 /** La partida ([Progress]) se guarda con la actividad como una lista de números. */

@@ -3,6 +3,7 @@ import type { Job } from "../src/chain";
 import {
   base64ToBytes,
   bflProvider,
+  BFL_SAFETY_TOLERANCE,
   BFL_SKETCH,
   bytesToBase64,
   cloudflareProvider,
@@ -106,7 +107,7 @@ describe("FLUX 3 de Black Forest Labs", () => {
     expect(bytes).toEqual(PNG);
     const submit = requests[0]!;
     expect(submit.key).toBe("bfl_test");
-    expect(submit.body).toMatchObject({ prompt: "un puesto", aspect_ratio: "9:16", resolution: "1k" });
+    expect(submit.body).toMatchObject({ prompt: "un puesto", aspect_ratio: "9:16", resolution: "1k", safety_tolerance: 0 });
     expect((submit.body!.images as string[])).toHaveLength(1);
     expect(sketchSizes).toEqual([`${BFL_SKETCH.w}x${BFL_SKETCH.h}`]);
     expect(requests.filter((r) => r.url === "https://poll/1")).toHaveLength(3);
@@ -116,7 +117,7 @@ describe("FLUX 3 de Black Forest Labs", () => {
   it("las texturas van 1:1 y sin imágenes de referencia", async () => {
     const { doFetch, requests } = fakeBfl(["Ready"]);
     await bflProvider("bfl_test", { fetch: doFetch, ...noWait }).request(textureJob);
-    expect(requests[0]!.body).toEqual({ prompt: "madera", aspect_ratio: "1:1", resolution: "1k" });
+    expect(requests[0]!.body).toEqual({ prompt: "madera", aspect_ratio: "1:1", resolution: "1k", safety_tolerance: 0 });
   });
 
   it("da el detalle del error de la API", async () => {
@@ -125,6 +126,21 @@ describe("FLUX 3 de Black Forest Labs", () => {
     await expect(bflProvider("bfl_test", { fetch: doFetch, ...noWait }).request(textureJob)).rejects.toThrow(
       "HTTP 402: Insufficient credits",
     );
+  });
+
+  it("pide la moderación más estricta de BFL, en lo que entra y en lo que sale", async () => {
+    expect(BFL_SAFETY_TOLERANCE).toBe(0);
+    const { doFetch, requests } = fakeBfl(["Ready"]);
+    await bflProvider("bfl_test", { fetch: doFetch, ...noWait }).request(scene);
+    expect(requests[0]!.body!.safety_tolerance).toBe(BFL_SAFETY_TOLERANCE);
+  });
+
+  it("una imagen que la moderación de BFL bloquea cuenta como fallo y no se usa", async () => {
+    for (const status of ["Request Moderated", "Content Moderated"]) {
+      const { doFetch, requests } = fakeBfl([status]);
+      await expect(bflProvider("bfl_test", { fetch: doFetch, ...noWait }).request(textureJob)).rejects.toThrow(status);
+      expect(requests.some((r) => r.url === "https://cdn/img")).toBe(false);
+    }
   });
 
   it("falla si la tarea acaba con otro estado", async () => {
