@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -29,6 +30,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -162,6 +164,31 @@ fun InfoChip(modifier: Modifier = Modifier, content: @Composable RowScope.() -> 
 @Composable
 private fun ChipText(text: String, color: Color = GameColors.Text, bold: Boolean = false) =
     Text(text, color = color, fontSize = 13.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium)
+
+/** Una entrada del [CornerMenu]: [icon] es decorativo, el lector de pantalla solo lee [label]. */
+data class CornerAction(val icon: String, val label: String, val onClick: () -> Unit)
+
+/**
+ * Menú de la esquina (privacidad y, en debug, administración). Todas las entradas salen de aquí,
+ * con el mismo icono a la izquierda, la misma letra y el mismo ancho, para que se vean iguales.
+ */
+@Composable
+fun CornerMenu(actions: List<CornerAction>, modifier: Modifier = Modifier) {
+    Column(modifier.width(IntrinsicSize.Max).panel()) {
+        actions.forEach { action ->
+            TextButton(onClick = action.onClick, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(action.icon, fontSize = 13.sp, modifier = Modifier.clearAndSetSemantics {})
+                    ChipText(action.label)
+                }
+            }
+        }
+    }
+}
 
 /**
  * El reto del nivel. Mientras la bola vuela ([bounces] no nulo) lleva al lado los rebotes del

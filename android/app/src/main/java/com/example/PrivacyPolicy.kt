@@ -2,6 +2,7 @@ package com.example
 
 /** Texto local de la política: se puede consultar sin conexión y sin pedir imágenes. */
 object PrivacyPolicy {
+    const val ICON = "🔒"
     const val OPEN = "Privacidad"
     const val TITLE = "Política de privacidad"
     const val CLOSE = "Volver al juego"

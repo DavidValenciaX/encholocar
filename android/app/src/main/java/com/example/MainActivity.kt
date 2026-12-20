@@ -270,19 +270,12 @@ fun EncholocarApp(
     if (!adminOpen && !privacyOpen) {
         // Accesible también en release y mientras se prepara el primer nivel.
         Box(Modifier.fillMaxSize().systemBarsPadding().padding(8.dp), contentAlignment = Alignment.BottomEnd) {
-            Column(
-                Modifier.clip(RoundedCornerShape(12.dp)).background(GameColors.Panel),
-                horizontalAlignment = Alignment.End,
-            ) {
-                if (admin) {
-                    TextButton(onClick = { adminOpen = true }) {
-                        Text(ADMIN_BUTTON, color = GameColors.TextMuted, fontSize = 13.sp)
-                    }
-                }
-                TextButton(onClick = { privacyOpen = true }) {
-                    Text(PrivacyPolicy.OPEN, color = GameColors.Text, fontSize = 13.sp)
-                }
-            }
+            CornerMenu(
+                buildList {
+                    if (admin) add(CornerAction(ADMIN_ICON, ADMIN_BUTTON) { adminOpen = true })
+                    add(CornerAction(PrivacyPolicy.ICON, PrivacyPolicy.OPEN) { privacyOpen = true })
+                },
+            )
         }
     }
 

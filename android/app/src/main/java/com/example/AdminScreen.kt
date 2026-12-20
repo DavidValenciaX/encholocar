@@ -33,7 +33,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-const val ADMIN_BUTTON = "🛠️ Admin"
+const val ADMIN_ICON = "🛠️"
+const val ADMIN_BUTTON = "Admin"
 const val ADMIN_TITLE = "Administración"
 const val NOT_GENERATED = "Sin generar"
 

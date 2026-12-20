@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -52,6 +53,35 @@ class HudViewsTest {
     }
 
     private fun capture(name: String) = rule.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+
+    @Test
+    fun `las entradas del menu de la esquina se ven iguales y solo se lee su nombre`() {
+        val opened = mutableListOf<String>()
+        show {
+            Box(Modifier.fillMaxSize().padding(8.dp), contentAlignment = androidx.compose.ui.Alignment.BottomEnd) {
+                CornerMenu(
+                    listOf(
+                        CornerAction(ADMIN_ICON, ADMIN_BUTTON) { opened += "admin" },
+                        CornerAction(PrivacyPolicy.ICON, PrivacyPolicy.OPEN) { opened += "privacidad" },
+                    ),
+                )
+            }
+        }
+
+        val admin = rule.onNodeWithText(ADMIN_BUTTON).assertIsDisplayed().getBoundsInRoot()
+        val privacy = rule.onNodeWithText(PrivacyPolicy.OPEN).assertIsDisplayed().getBoundsInRoot()
+        // El mismo ancho, alineadas a la izquierda: no una más estrecha y desplazada
+        assertEquals(admin.left, privacy.left)
+        assertEquals(admin.right, privacy.right)
+        // Los iconos son decorativos
+        rule.onNodeWithText(ADMIN_ICON).assertDoesNotExist()
+        rule.onNodeWithText(PrivacyPolicy.ICON).assertDoesNotExist()
+        capture("menu_esquina")
+
+        rule.onNodeWithText(PrivacyPolicy.OPEN).performClick()
+        rule.onNodeWithText(ADMIN_BUTTON).performClick()
+        assertEquals(listOf("privacidad", "admin"), opened)
+    }
 
     @Test
     fun `la barra dice el nivel, el mundo, las estrellas y los intentos`() {
