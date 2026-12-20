@@ -267,7 +267,7 @@ fun EncholocarApp(
         }
     }
 
-    if (!adminOpen) {
+    if (!adminOpen && !privacyOpen) {
         // Accesible también en release y mientras se prepara el primer nivel.
         Box(Modifier.fillMaxSize().systemBarsPadding().padding(8.dp), contentAlignment = Alignment.BottomEnd) {
             Column(

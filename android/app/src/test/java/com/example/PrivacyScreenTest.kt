@@ -1,7 +1,10 @@
 package com.example
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.isDialog
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -10,6 +13,7 @@ import androidx.test.espresso.Espresso
 import com.example.ui.theme.MyApplicationTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,12 +31,12 @@ class PrivacyScreenTest {
 
     private var closed = 0
 
-    private fun show(fontScale: Float = 1f) {
-        // El diálogo toma la densidad de su propia ventana, por eso se cambia la del sistema.
+    private fun show(fontScale: Float = 1f, insets: WindowInsets? = null) {
         RuntimeEnvironment.setFontScale(fontScale)
         rule.setContent {
             MyApplicationTheme(darkTheme = true, dynamicColor = false) {
-                PrivacyScreen(onClose = { closed++ })
+                if (insets == null) PrivacyScreen(onClose = { closed++ })
+                else PrivacyScreen(insets = insets, onClose = { closed++ })
             }
         }
     }
@@ -45,7 +49,7 @@ class PrivacyScreenTest {
         rule.onNodeWithText(PrivacyPolicy.UPDATED).assertIsDisplayed()
         rule.onNodeWithText(PrivacyPolicy.RESPONSIBLE, substring = true).assertIsDisplayed()
         rule.onNodeWithText(PrivacyPolicy.sections.first().body).assertIsDisplayed()
-        rule.onNode(isDialog()).captureRoboImage("build/outputs/roborazzi/privacidad.png")
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/privacidad.png")
     }
 
     @Test
@@ -57,6 +61,19 @@ class PrivacyScreenTest {
             rule.onNodeWithText(section.body).performScrollTo().assertIsDisplayed()
             rule.onNodeWithText(PrivacyPolicy.CLOSE).assertIsDisplayed()
         }
+        rule.onNodeWithText(PrivacyPolicy.CLOSE).performClick()
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun `el boton de volver queda por encima de la barra de navegacion y el titulo bajo la de estado`() {
+        show(insets = WindowInsets(top = 24.dp, bottom = 48.dp))
+
+        val screen = rule.onRoot().getBoundsInRoot()
+        val close = rule.onNodeWithText(PrivacyPolicy.CLOSE).getBoundsInRoot()
+        val title = rule.onNodeWithText(PrivacyPolicy.TITLE).getBoundsInRoot()
+        assertTrue("botón ${close.bottom} con pantalla ${screen.bottom}", close.bottom <= screen.bottom - 48.dp)
+        assertTrue("título en ${title.top}", title.top >= 24.dp)
         rule.onNodeWithText(PrivacyPolicy.CLOSE).performClick()
         assertEquals(1, closed)
     }
@@ -79,7 +96,7 @@ class PrivacyScreenTest {
         rule.onNodeWithText(PrivacyPolicy.sections.last().title).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(PrivacyPolicy.sections.last().body).performScrollTo().assertIsDisplayed()
         rule.onNodeWithText(PrivacyPolicy.CLOSE).assertIsDisplayed()
-        rule.onNode(isDialog()).captureRoboImage("build/outputs/roborazzi/privacidad_letra_grande.png")
+        rule.onRoot().captureRoboImage("build/outputs/roborazzi/privacidad_letra_grande.png")
         rule.onNodeWithText(PrivacyPolicy.CLOSE).performClick()
         assertEquals(1, closed)
     }

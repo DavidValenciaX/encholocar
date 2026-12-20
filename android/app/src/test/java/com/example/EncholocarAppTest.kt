@@ -230,6 +230,8 @@ class EncholocarAppTest {
 
         rule.onNodeWithText("Privacidad").assertIsDisplayed().performClick()
         rule.onNodeWithText("Política de privacidad").assertIsDisplayed()
+        // La política tapa toda la pantalla: su propio botón no queda debajo
+        rule.onNodeWithText("Privacidad").assertDoesNotExist()
         rule.onNodeWithText("Volver al juego").performClick()
 
         rule.onNodeWithText("Política de privacidad").assertDoesNotExist()
