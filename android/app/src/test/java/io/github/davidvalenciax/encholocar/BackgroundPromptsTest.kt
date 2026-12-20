@@ -8,11 +8,20 @@ import org.junit.Test
 
 /** Prompts que se envían a los modelos de imagen ([BackgroundPrompts]): el fondo y las texturas. */
 class BackgroundPromptsTest {
+    /** Stages que recorren todas las piezas de las tres listas (puestos, murales y luces). */
+    private val allPieces = 1..BackgroundPrompts.pieceCounts.max()
+
+    @Test
+    fun `hay murales para muchos niveles sin repetir`() {
+        val (booths, murals, lights) = BackgroundPrompts.pieceCounts
+        assertEquals("un mural no vuelve hasta pasados 61 niveles", 61, murals)
+        assertEquals("la ambientación completa se repite cada 4270 niveles", 4270, booths * murals * lights)
+    }
+
     @Test
     fun `los murales no piden personas ni animales, que el modelo repite para llenar la pared`() {
         val banned = Regex("\\b(figures?|people|faces?|characters?|animals?|crowd|cowboys?|clowns?|pirates?)\\b")
-        // 70 stages recorren todas las piezas de las tres listas (10 puestos, 31 murales, 7 luces)
-        for (stage in 1..70) {
+        for (stage in allPieces) {
             val theme = BackgroundPrompts.themeFor(stage)
             listOf(theme.booth, theme.mural).forEach {
                 assertTrue("stage $stage pide '${banned.find(it)?.value}': $it", banned.find(it) == null)
@@ -56,7 +65,7 @@ class BackgroundPromptsTest {
         themes.map { it.mural }.toSet().forEach {
             assertTrue("el mural debe nombrar un motivo en singular (one ...): $it", Regex("\\bone\\b").containsMatchIn(it))
         }
-        themes.take(70).forEach {
+        themes.take(allPieces.last).forEach {
             assertTrue("comillas romperían el JSON: $it", '"' !in it.booth && '"' !in it.mural)
         }
     }
@@ -64,13 +73,13 @@ class BackgroundPromptsTest {
     @Test
     fun `la ambientacion acepta cualquier stage sin fallar`() {
         // mod() y no %: un stage 0 o negativo no debe dar índice negativo
-        for (stage in listOf(0, -5, 1, 2170, 2171, 100_000)) {
+        for (stage in listOf(0, -5, 1, 4270, 4271, 100_000)) {
             BackgroundPrompts.themeFor(stage)
             BackgroundPrompts.scene(stage)
             Material.entries.forEach { BackgroundPrompts.texture(it, stage) }
             assertTrue(BackgroundPrompts.boothIndex(stage) in 0 until BackgroundPrompts.boothCount)
         }
-        assertEquals(BackgroundPrompts.themeFor(1), BackgroundPrompts.themeFor(2171))
+        assertEquals(BackgroundPrompts.themeFor(1), BackgroundPrompts.themeFor(4271))
     }
 
     // ---- Fondo: el puesto vacío ----
@@ -95,7 +104,7 @@ class BackgroundPromptsTest {
         // El agujero y los obstáculos los dibuja el juego. Nombrarlos, aunque sea para prohibirlos,
         // hace que el modelo los pinte: no deben aparecer en el prompt de ningún stage
         val gameWords = Regex("\\b(holes?|targets?|planks?|shelf|shelves|pegs?|knobs?|bumpers?|hoops?|rings?|balls?|blocks?|ramps?)\\b")
-        for (stage in 1..70) {
+        for (stage in allPieces) {
             val scene = BackgroundPrompts.scene(stage)
             assertTrue("stage $stage nombra '${gameWords.find(scene)?.value}'", gameWords.find(scene) == null)
             assertTrue("stage $stage: pared despejada", "nothing attached to it or standing in front of it" in scene)

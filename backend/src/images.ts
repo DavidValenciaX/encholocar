@@ -8,7 +8,7 @@ import { sketchPng } from "./sketch";
  * la app (lo vigila `test/parity.test.ts`). Subirlas hace que se generen imágenes nuevas: las
  * viejas se quedan en R2 con otra clave y nadie las vuelve a pedir.
  */
-export const PROMPT_VERSION = 12;
+export const PROMPT_VERSION = 13;
 export const TEXTURE_VERSION = 2;
 
 /** Lo que usamos de R2 (el binding real lo cumple). */

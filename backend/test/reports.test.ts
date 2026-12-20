@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { backgroundKey, textureKey } from "../src/images";
 import { CURRENT_PREFIXES, imageKey, MAX_REPORTS, reportKey, Reports } from "../src/reports";
 import { FakeBucket, PNG } from "./fakes";
+import { THEME_CYCLE } from "../src/prompts";
 
 /** R2 con el fondo del stage 1 y las texturas de madera y metal del stage 3 ya generados. */
 function setup(day = "2026-12-20") {
@@ -89,7 +90,7 @@ describe("reportes de imágenes", () => {
   it("descartar olvida los reportes de esa imagen y no toca la imagen", async () => {
     const { bucket, reports } = setup();
     await reports.report({ stage: 1, material: null });
-    await reports.clear({ stage: 1 + 2170, material: null });
+    await reports.clear({ stage: 1 + THEME_CYCLE, material: null });
     expect(await reports.list()).toEqual([]);
     expect(bucket.objects.has(backgroundKey(1))).toBe(true);
   });

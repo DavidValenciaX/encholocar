@@ -10,7 +10,7 @@ describe("prompts", () => {
   });
 
   it("la ambientación se repite exactamente cada THEME_CYCLE stages, y no antes", () => {
-    expect(THEME_CYCLE).toBe(2170);
+    expect(THEME_CYCLE).toBe(4270);
     expect(themeFor(1 + THEME_CYCLE)).toEqual(themeFor(1));
     expect(scene(57 + THEME_CYCLE)).toBe(scene(57));
     const seen = new Set<string>();

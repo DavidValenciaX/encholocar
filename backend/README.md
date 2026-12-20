@@ -24,7 +24,7 @@ nunca salen del servidor.
   reserva, FLUX 3 de Black Forest Labs), se guarda y se sirve. Si ningún modelo puede, `502`.
 - El cliente solo elige stage y material: **el prompt lo construye el servidor**, así que nadie
   puede usar el Worker para generar otras imágenes.
-- **Coste acotado.** La ambientación se repite cada 2170 stages, y los stages que la comparten
+- **Coste acotado.** La ambientación se repite cada 4270 stages, y los stages que la comparten
   comparten fondo; las texturas son 12. Generar todo lo que se puede pedir cuesta unos pocos
   dólares con Workers AI, pida quien pida lo que pida.
 - Regenerar sustituye la imagen solo si llega la nueva; si falla, se conserva la anterior.

@@ -379,7 +379,7 @@ GitHub lo ejecuta `.github/workflows/backend.yml`, que además despliega al hace
 - **El cliente no elige el prompt.** Las rutas solo aceptan stage y material; el servidor
   construye el texto. Así nadie usa el Worker para generar otras imágenes.
 - **Coste acotado.** Los fondos se guardan por ambientación (`themeStage`, que se repite cada
-  `THEME_CYCLE` = 2170 stages) y las texturas por material y puesto: hay un número finito de
+  `THEME_CYCLE` = 4270 stages) y las texturas por material y puesto: hay un número finito de
   imágenes posibles. Una ruta nueva que genere imágenes debe conservar esa propiedad.
 - **Cada imagen se genera una vez.** Las peticiones simultáneas de una misma imagen se juntan
   dentro de una instancia del Worker (`Images.shared`); entre instancias distintas puede colarse

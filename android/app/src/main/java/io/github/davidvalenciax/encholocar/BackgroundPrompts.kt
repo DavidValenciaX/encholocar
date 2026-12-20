@@ -18,8 +18,8 @@ object BackgroundPrompts {
 
     /*
      * La ambientación se compone de tres piezas independientes que se recorren en ciclo. Los
-     * tamaños de las listas (10, 31 y 7) no comparten divisores, así que la combinación completa
-     * no se repite hasta el stage 10 * 31 * 7 + 1 = 2171, y un mismo mural tarda 31 stages en volver.
+     * tamaños de las listas (10, 61 y 7) no comparten divisores, así que la combinación completa
+     * no se repite hasta el stage 10 * 61 * 7 + 1 = 4271, y un mismo mural tarda 61 stages en volver.
      * AL AÑADIR PIEZAS hay que mantener tamaños sin divisores comunes (lo comprueba un test).
      */
 
@@ -75,6 +75,36 @@ object BackgroundPrompts {
         "one paddle steamer on a wide river at sunset",
         "a pumpkin field at harvest time with one old wooden cart",
         "one airship floating above a city of domes and towers",
+        "a bamboo forest with one stone lantern beside a mossy path",
+        "one ancient stone temple half hidden in a misty jungle",
+        "one ice castle glittering on a frozen lake under a pale winter sky",
+        "a meadow of red poppies with one old stone well",
+        "a sea of sand dunes under a huge full moon with one lone palm tree",
+        "one white chapel with a blue dome on a cliff above a turquoise sea",
+        "a quiet canal between old houses with one empty gondola moored by a stone bridge",
+        "one giant treehouse in the branches of an old oak tree",
+        "salt flats mirroring the sunset sky with one distant mountain",
+        "one roller coaster silhouetted against an orange sunset sky",
+        "one alpine chalet with flower boxes in a green summer meadow",
+        "one red torii gate standing in calm shallow sea water at sunrise",
+        "one glowing cave full of giant purple crystals",
+        "one floating island with a waterfall pouring down into the clouds",
+        "one ancient stone circle on a windswept green moor",
+        "a lily pond with one wooden rowboat tied to a small pier",
+        "one gingerbread house in a forest of candy trees",
+        "an orange grove with one whitewashed villa",
+        "one ancient pyramid under a starry desert sky",
+        "one palace with Moorish arches reflected in a long garden pool",
+        "one old watermill with a wooden wheel beside a rushing stream",
+        "one natural stone arch on a red desert plateau",
+        "one Victorian glass greenhouse full of tropical plants",
+        "one geyser erupting in a steaming volcanic valley",
+        "one old bell tower above snowy rooftops at twilight",
+        "one swirling galaxy above a quiet desert mesa",
+        "one rainbow over a green valley after the rain",
+        "one old shipwreck resting on a white sandy beach",
+        "one big burst of fireworks over a calm bay at night",
+        "one cable car gliding between two snowy peaks",
     )
 
     /** Hora del día y luz del puesto. */
