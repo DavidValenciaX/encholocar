@@ -95,7 +95,21 @@ object PrivacyPolicy {
             "Puedes solicitar información sobre el tratamiento de tus datos y ejercer los derechos de acceso, " +
                 "rectificación, supresión u otros que reconozca la legislación aplicable escribiendo a $CONTACT_EMAIL. " +
                 "Para atender una solicitud, podemos pedir la información mínima necesaria para verificarla y localizar " +
-                "los datos a los que se refiere. No necesitas crear una cuenta para consultar esta política o contactarnos.",
+                "los datos a los que se refiere. No necesitas crear una cuenta para consultar esta política o contactarnos.\n\n" +
+                "Tratamos los datos conforme a la Ley 1581 de 2012 de Colombia y sus normas reglamentarias, entre ellas " +
+                "el Decreto 1377 de 2013, hoy incluido en el Decreto 1074 de 2015. Como titular puedes conocer, actualizar " +
+                "y rectificar tus datos, ser informado del uso que les damos, revocar tu autorización o pedir que los " +
+                "suprimamos, y acceder a ellos gratis.\n\n" +
+                "Para hacer una consulta o un reclamo, escríbenos a $CONTACT_EMAIL con tu identificación, la descripción " +
+                "de lo que pides y dónde quieres recibir la respuesta. Respondemos las consultas en un máximo de " +
+                "10 días hábiles desde que las recibimos; si no es posible, te diremos el motivo y la fecha de respuesta, " +
+                "que no pasará de otros 5 días hábiles. Los reclamos, por ejemplo para corregir o suprimir datos, los " +
+                "atendemos en un máximo de 15 días hábiles, prorrogables hasta 8 días hábiles más si te avisamos del " +
+                "motivo. Si un reclamo llega incompleto, te pediremos lo que falta en los 5 días siguientes; si pasan " +
+                "dos meses sin que lo completes, entenderemos que has desistido.\n\n" +
+                "Si no estás conforme con la respuesta, después de haber hecho tu consulta o reclamo ante nosotros " +
+                "puedes presentar una queja ante la Superintendencia de Industria y Comercio (SIC), la autoridad de " +
+                "protección de datos personales en Colombia.",
         ),
         Section(
             "Actualizaciones de esta política",

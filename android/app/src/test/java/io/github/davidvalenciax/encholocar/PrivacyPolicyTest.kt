@@ -69,7 +69,19 @@ class PrivacyPolicyTest {
     }
 
     @Test
-    fun `la fecha de actualizacion es la del cambio de los menores`() {
+    fun `cita la ley colombiana y explica los plazos de consultas y reclamos`() {
+        val section = PrivacyPolicy.sections.single { it.title == "Tus opciones y derechos" }.body
+        listOf(
+            "Ley 1581 de 2012", "Decreto 1377 de 2013", "Decreto 1074 de 2015",
+            "conocer, actualizar y rectificar", "revocar", "gratis",
+            "10 días hábiles", "otros 5 días hábiles", "15 días hábiles", "8 días hábiles más",
+            "incompleto", "en los 5 días siguientes", "dos meses", "desistido",
+            "Superintendencia de Industria y Comercio", PrivacyPolicy.CONTACT_EMAIL,
+        ).forEach { assertTrue("La sección de derechos debe explicar $it: $section", it in section) }
+    }
+
+    @Test
+    fun `la fecha de actualizacion es la del ultimo cambio`() {
         assertTrue(PrivacyPolicy.UPDATED, "21 de diciembre de 2026" in PrivacyPolicy.UPDATED)
     }
 }
