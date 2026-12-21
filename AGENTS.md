@@ -332,6 +332,13 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
 - **Listas de temas** (`BOOTHS`, `MURALS`, `LIGHTS`): sus tamaños deben ser coprimos entre sí para
   que las combinaciones no se repitan pronto. Los murales tienen un único motivo y no incluyen
   personas ni animales.
+- **Para todas las edades, también niños.** El juego se publica para todos los públicos (política
+  de Familias de Google Play). Ningún puesto, mural, luz ni madera nombra nada que dé miedo, ni
+  siquiera de Halloween (`BackgroundPromptsTest` y `prompts.test.ts` lo vigilan), y la revisión de
+  imágenes (`review.ts`) rechaza todo lo que pueda asustar a un niño pequeño. La política de
+  privacidad tiene su sección «Niños y menores de edad»: un SDK, un permiso o un dato nuevo que
+  recoja algo del jugador obliga a revisarla. Los anuncios, si llegan, solo con un SDK certificado
+  para Familias y con el trato de menor en cada petición.
 - **Todo stage debe poder ganarse.** Cualquier cambio en niveles o física tiene que seguir pasando
   `LevelReachabilityTest`.
 

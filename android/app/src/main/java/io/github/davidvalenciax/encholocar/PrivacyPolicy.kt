@@ -6,7 +6,7 @@ object PrivacyPolicy {
     const val OPEN = "Privacidad"
     const val TITLE = "Política de privacidad"
     const val CLOSE = "Volver al juego"
-    const val UPDATED = "Última actualización: 20 de diciembre de 2026"
+    const val UPDATED = "Última actualización: 21 de diciembre de 2026"
     const val RESPONSIBLE = "Oscar David Valencia"
     const val CONTACT_EMAIL = "davidvalencia0526@gmail.com"
 
@@ -57,6 +57,18 @@ object PrivacyPolicy {
                 "junto a esa imagen, el número de avisos que ha recibido y el día del último, sin tu dirección IP ni " +
                 "datos de tu dispositivo. La imagen se oculta en tu dispositivo al momento. Revisamos los avisos para " +
                 "sustituir las imágenes que no deban estar en el juego.",
+        ),
+        Section(
+            "Niños y menores de edad",
+            "Encholocar está pensado para jugadores de todas las edades, también niños. No pedimos a nadie su nombre, " +
+                "su edad, su correo ni otros datos personales: no hay cuentas, chat ni forma de compartir información con " +
+                "otros jugadores, y la app no incluye anuncios ni herramientas de analítica.\n\n" +
+                "Desde el juego solo llega al servidor lo descrito en esta política: la dirección IP y los datos técnicos " +
+                "de cada conexión, que usamos para entregar las imágenes y no guardamos, y los reportes de imágenes, que " +
+                "no dicen quién los envía. No creamos perfiles de ningún jugador. Cada imagen nueva se revisa antes de " +
+                "mostrarse para que sea apta para todas las edades, y cualquiera puede reportar una que no lo sea.\n\n" +
+                "Si eres madre, padre o tutor y crees que un menor nos ha enviado datos personales, por ejemplo en un " +
+                "correo, escríbenos a $CONTACT_EMAIL y los borraremos.",
         ),
         Section(
             "Finalidad y protección de los datos",

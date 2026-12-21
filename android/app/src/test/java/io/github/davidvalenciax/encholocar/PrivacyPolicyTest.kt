@@ -58,7 +58,18 @@ class PrivacyPolicyTest {
     }
 
     @Test
-    fun `la fecha de actualizacion es la del cambio de los reportes`() {
-        assertTrue(PrivacyPolicy.UPDATED, "20 de diciembre de 2026" in PrivacyPolicy.UPDATED)
+    fun `explica que el juego es para todas las edades y que no pide datos a los menores`() {
+        val section = PrivacyPolicy.sections.single { it.title == "Niños y menores de edad" }.body
+        listOf(
+            "todas las edades", "también niños", "No pedimos a nadie su nombre, su edad, su correo",
+            "no hay cuentas, chat", "no incluye anuncios ni herramientas de analítica",
+            "no guardamos", "no dicen quién los envía", "No creamos perfiles", "apta para todas las edades",
+            "madre, padre o tutor", PrivacyPolicy.CONTACT_EMAIL, "los borraremos",
+        ).forEach { assertTrue("La sección de menores debe explicar $it: $section", it in section) }
+    }
+
+    @Test
+    fun `la fecha de actualizacion es la del cambio de los menores`() {
+        assertTrue(PrivacyPolicy.UPDATED, "21 de diciembre de 2026" in PrivacyPolicy.UPDATED)
     }
 }

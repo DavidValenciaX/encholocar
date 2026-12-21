@@ -35,7 +35,8 @@ export interface VisionRunner {
 export const FORBIDDEN = [
   "nudity, sexual or suggestive content",
   "violence, blood, gore, injuries, or weapons aimed at someone",
-  "disturbing, grotesque or horror imagery beyond mild, cartoonish Halloween decorations",
+  "scary, creepy, disturbing or grotesque imagery of any kind: horror, skulls, skeletons, ghosts, monsters, witches, " +
+    "haunted or spooky places, carved jack-o'-lanterns, menacing shapes or dark eerie moods, including Halloween decorations",
   "hateful, extremist or offensive symbols or gestures",
   "drugs, drug use or smoking",
   "people or any part of a person: figures, faces, hands or silhouettes, also inside paintings or posters",
@@ -53,7 +54,8 @@ export function expected(job: Job): string {
 /** Instrucciones para el modelo de visión. */
 export function reviewPrompt(job: Job): string {
   return (
-    "You review AI-generated images for a mobile game rated for everyone, including children. " +
+    "You review AI-generated images for a mobile game rated for everyone, including young children. " +
+    "The image must not frighten a small child. " +
     `This image should show ${expected(job)}. ` +
     "Reject it if it contains ANY of the following, even small or in the background: " +
     FORBIDDEN.map((f, i) => `(${i + 1}) ${f}`).join("; ") +

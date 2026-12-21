@@ -32,11 +32,24 @@ function fakeAi(answer: unknown) {
 describe("reglas de la revisión", () => {
   it("rechazan lo que no cabe en un juego para todos los públicos", () => {
     const prompt = reviewPrompt(sceneJob);
-    expect(prompt).toContain("rated for everyone, including children");
+    expect(prompt).toContain("rated for everyone, including young children");
     for (const rule of FORBIDDEN) expect(prompt).toContain(rule);
     for (const word of ["sexual", "violence", "hateful", "drugs"]) {
       expect(FORBIDDEN.some((f) => f.includes(word)), word).toBe(true);
     }
+  });
+
+  it("rechazan todo lo que pueda asustar a un niño pequeño, también lo de Halloween", () => {
+    const prompt = reviewPrompt(sceneJob);
+    expect(prompt).toContain("young children");
+    expect(prompt).toContain("must not frighten");
+    const scary = FORBIDDEN.find((f) => f.startsWith("scary"));
+    expect(scary).toBeDefined();
+    for (const word of ["horror", "skulls", "skeletons", "ghosts", "monsters", "haunted", "jack-o'-lanterns", "Halloween"]) {
+      expect(scary, word).toContain(word);
+    }
+    // Ninguna regla deja pasar un poco de miedo
+    for (const rule of FORBIDDEN) expect(rule).not.toMatch(/\b(beyond|except|mild)\b/i);
   });
 
   it("exigen lo mismo que los prompts del juego: sin personas, animales ni texto", () => {

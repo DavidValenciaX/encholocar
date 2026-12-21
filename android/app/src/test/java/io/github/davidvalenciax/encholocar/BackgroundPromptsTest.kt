@@ -37,6 +37,17 @@ class BackgroundPromptsTest {
     }
 
     @Test
+    fun `ningun puesto, mural, luz ni madera da miedo porque el juego es para todas las edades`() {
+        // La revisión de imágenes rechaza todo lo que asuste (backend/src/review.ts): si el prompt
+        // lo pide, se generaría y descartaría la imagen una y otra vez
+        val scary = Regex("(?i)\\b(spooky|haunted|halloween|horror|creepy|eerie|ghosts?|skulls?|skeletons?|witch(es)?|monsters?|zombies?|vampires?|graveyards?|cemetery|twisted|carved pumpkins?|jack-o)\\b")
+        for (stage in allPieces) {
+            val prompts = listOf(BackgroundPrompts.scene(stage)) + Material.entries.map { BackgroundPrompts.texture(it, stage) }
+            prompts.forEach { assertTrue("stage $stage pide '${scary.find(it)?.value}': $it", scary.find(it) == null) }
+        }
+    }
+
+    @Test
     fun `la ambientacion de cada stage es fija y no se repite en miles de stages`() {
         val (booths, murals, lights) = BackgroundPrompts.pieceCounts
         fun gcd(a: Int, b: Int): Int = if (b == 0) a else gcd(b, a % b)

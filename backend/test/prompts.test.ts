@@ -25,6 +25,15 @@ describe("prompts", () => {
     expect(themeStage(2 * THEME_CYCLE + 5)).toBe(5);
   });
 
+  it("ningún puesto, mural, luz ni madera da miedo: el juego es para todas las edades", () => {
+    const scary =
+      /\b(spooky|haunted|halloween|horror|creepy|eerie|ghosts?|skulls?|skeletons?|witch(es)?|monsters?|zombies?|vampires?|graveyards?|cemetery|twisted|carved pumpkins?|jack-o)\b/i;
+    for (let s = 1; s <= Math.max(...pieceCounts); s++) {
+      expect(scene(s)).not.toMatch(scary);
+      for (const material of ["wood", "rubber", "metal"] as const) expect(texture(material, s)).not.toMatch(scary);
+    }
+  });
+
   it("el prompt del fondo no nombra elementos del juego", () => {
     for (let s = 1; s <= 50; s++) {
       expect(scene(s)).not.toMatch(/\b(hole|plank|peg|bumper|portal|ball)s?\b/i);
