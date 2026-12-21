@@ -9,6 +9,8 @@ object PrivacyPolicy {
     const val UPDATED = "Última actualización: 21 de diciembre de 2026"
     const val RESPONSIBLE = "Oscar David Valencia"
     const val CONTACT_EMAIL = "davidvalencia0526@gmail.com"
+    const val ADDRESS = "Bogotá D.C., Colombia"
+    const val PHONE = "+57 317 374 3023"
 
     data class Section(val title: String, val body: String)
 
@@ -16,8 +18,8 @@ object PrivacyPolicy {
         Section(
             "Responsable y contacto",
             "Encholocar es un juego desarrollado por $RESPONSIBLE, responsable del tratamiento de los datos " +
-                "descrito en esta política. Para consultas sobre privacidad y solicitudes relacionadas con tus datos, " +
-                "puedes escribir a $CONTACT_EMAIL.",
+                "descrito en esta política, con domicilio y dirección en $ADDRESS, y teléfono $PHONE. Para consultas " +
+                "sobre privacidad y solicitudes relacionadas con tus datos, puedes escribir a $CONTACT_EMAIL.",
         ),
         Section(
             "Datos de partida y almacenamiento local",
@@ -25,8 +27,8 @@ object PrivacyPolicy {
                 "Los fondos y las texturas descargados se guardan en el almacenamiento interno de la app para reutilizarlos. " +
                 "Las peticiones de imágenes incluyen el número de nivel y el tipo de imagen, pero no el detalle de tus " +
                 "tiros ni tus estrellas.\n\n" +
-                "Android puede incluir archivos de la app en copias de seguridad o transferencias entre dispositivos, " +
-                "según la configuración de tu dispositivo y de tu cuenta de Google.",
+                "Los archivos de la app no se incluyen en las copias de seguridad de Android ni en las transferencias " +
+                "entre dispositivos: si cambias de móvil, las imágenes se vuelven a descargar.",
         ),
         Section(
             "Conexiones y registros técnicos",
@@ -65,7 +67,9 @@ object PrivacyPolicy {
                 "otros jugadores, y la app no incluye anuncios ni herramientas de analítica.\n\n" +
                 "Desde el juego solo llega al servidor lo descrito en esta política: la dirección IP y los datos técnicos " +
                 "de cada conexión, que usamos para entregar las imágenes y no guardamos, y los reportes de imágenes, que " +
-                "no dicen quién los envía. No creamos perfiles de ningún jugador. Cada imagen nueva se revisa antes de " +
+                "no dicen quién los envía. No creamos perfiles de ningún jugador. La dirección IP solo sirve al funcionamiento interno del servicio (entregar " +
+                "las imágenes, mantener el servidor y protegerlo de abusos): no la usamos para identificar, contactar ni " +
+                "crear perfiles de nadie, ni para mostrar publicidad, ni la compartimos con otros fines. Cada imagen nueva se revisa antes de " +
                 "mostrarse para que sea apta para todas las edades, y cualquiera puede reportar una que no lo sea.\n\n" +
                 "Si eres madre, padre o tutor y crees que un menor nos ha enviado datos personales, por ejemplo en un " +
                 "correo, escríbenos a $CONTACT_EMAIL y los borraremos.",
@@ -80,8 +84,7 @@ object PrivacyPolicy {
         Section(
             "Conservación y eliminación",
             "Los archivos locales se conservan hasta que se sustituyen, borras los datos de Encholocar desde los ajustes " +
-                "de Android o desinstalas la app. Puedes gestionar las copias de seguridad desde los ajustes del sistema; " +
-                "borrar la app no elimina por sí solo una copia de seguridad.\n\n" +
+                "de Android o desinstalas la app.\n\n" +
                 "Los avisos técnicos del servidor se conservan hasta siete días y no contienen datos que te identifiquen. " +
                 "Los reportes de imágenes se conservan hasta que revisamos la imagen. " +
                 "Las imágenes compartidas se conservan hasta que " +
@@ -100,6 +103,11 @@ object PrivacyPolicy {
                 "el Decreto 1377 de 2013, hoy incluido en el Decreto 1074 de 2015. Como titular puedes conocer, actualizar " +
                 "y rectificar tus datos, ser informado del uso que les damos, revocar tu autorización o pedir que los " +
                 "suprimamos, y acceder a ellos gratis.\n\n" +
+                "Para entregarte las imágenes hace falta tratar tu dirección IP en el momento de cada conexión. Al " +
+                "descargar y usar el juego autorizas ese tratamiento, tal como lo describe esta política, mediante una " +
+                "conducta inequívoca, como permite el Decreto 1377 de 2013. Si el jugador es un niño, niña o adolescente, " +
+                "esa autorización la da su madre, padre o representante legal. Puedes revocarla en cualquier momento " +
+                "desinstalando el juego: desde entonces no llega ningún dato tuyo a nuestro servidor.\n\n" +
                 "Para hacer una consulta o un reclamo, escríbenos a $CONTACT_EMAIL con tu identificación, la descripción " +
                 "de lo que pides y dónde quieres recibir la respuesta. Respondemos las consultas en un máximo de " +
                 "10 días hábiles desde que las recibimos; si no es posible, te diremos el motivo y la fecha de respuesta, " +
@@ -112,8 +120,11 @@ object PrivacyPolicy {
                 "protección de datos personales en Colombia.",
         ),
         Section(
-            "Actualizaciones de esta política",
-            "Actualizaremos este texto cuando cambie el tratamiento de datos del juego. La fecha de actualización " +
+            "Vigencia y actualizaciones",
+            "Esta política está vigente desde el 21 de diciembre de 2026. Los datos descritos se tratan mientras el " +
+                "juego esté disponible, con los plazos de conservación indicados en esta política, y la base de datos " +
+                "tiene la misma vigencia.\n\n" +
+                "Actualizaremos este texto cuando cambie el tratamiento de datos del juego. La fecha de actualización " +
                 "aparece al principio. Puedes consultar la política desde el botón Privacidad del juego, también sin conexión.",
         ),
     )

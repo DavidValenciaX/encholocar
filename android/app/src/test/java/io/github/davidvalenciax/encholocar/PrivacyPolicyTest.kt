@@ -26,10 +26,59 @@ class PrivacyPolicyTest {
     }
 
     @Test
-    fun `distingue borrar datos locales de los avisos del servidor y las copias de Android`() {
-        listOf("copias de seguridad", "desinstalas", "hasta siete días", "no contienen datos que te identifiquen").forEach {
+    fun `identifica al responsable con domicilio direccion y telefono como pide el Decreto 1377`() {
+        val section = PrivacyPolicy.sections.single { it.title == "Responsable y contacto" }.body
+        listOf(
+            PrivacyPolicy.RESPONSIBLE, "domicilio y dirección en", PrivacyPolicy.ADDRESS,
+            "teléfono", PrivacyPolicy.PHONE, PrivacyPolicy.CONTACT_EMAIL,
+        ).forEach { assertTrue("La sección del responsable debe incluir $it: $section", it in section) }
+        assertTrue(PrivacyPolicy.ADDRESS, "Bogotá" in PrivacyPolicy.ADDRESS && "Colombia" in PrivacyPolicy.ADDRESS)
+        assertTrue(PrivacyPolicy.PHONE, PrivacyPolicy.PHONE.startsWith("+57 "))
+    }
+
+    @Test
+    fun `distingue borrar datos locales de los avisos del servidor`() {
+        listOf("desinstalas", "hasta siete días", "no contienen datos que te identifiquen").forEach {
             assertTrue("La política debe explicar $it", it in text)
         }
+    }
+
+    @Test
+    fun `dice que la app no entra en las copias de seguridad de Android`() {
+        // Lo garantizan el manifiesto y data_extraction_rules.xml (ver BackupRulesTest)
+        listOf(
+            "no se incluyen en las copias de seguridad de Android ni en las transferencias entre dispositivos",
+            "se vuelven a descargar",
+        ).forEach { assertTrue("La política debe explicar $it", it in text) }
+        assertFalse(text, "Android puede incluir archivos de la app en copias de seguridad" in text)
+        assertFalse(text, "borrar la app no elimina por sí solo una copia de seguridad" in text)
+    }
+
+    @Test
+    fun `explica que la ip solo sirve al funcionamiento interno del servicio`() {
+        val section = PrivacyPolicy.sections.single { it.title == "Niños y menores de edad" }.body
+        listOf(
+            "funcionamiento interno del servicio", "no la usamos para identificar, contactar ni crear perfiles",
+            "ni para mostrar publicidad", "ni la compartimos con otros fines",
+        ).forEach { assertTrue("La sección de menores debe explicar $it: $section", it in section) }
+    }
+
+    @Test
+    fun `explica como se da y se revoca la autorizacion, tambien la de los menores`() {
+        val section = PrivacyPolicy.sections.single { it.title == "Tus opciones y derechos" }.body
+        listOf(
+            "conducta inequívoca", "madre, padre o representante legal", "Puedes revocarla",
+            "desinstalando el juego",
+        ).forEach { assertTrue("La sección de derechos debe explicar $it: $section", it in section) }
+    }
+
+    @Test
+    fun `dice desde cuando esta vigente la politica y cuanto dura la base de datos`() {
+        val section = PrivacyPolicy.sections.single { it.title == "Vigencia y actualizaciones" }.body
+        listOf(
+            "vigente desde el 21 de diciembre de 2026", "mientras el juego esté disponible",
+            "plazos de conservación",
+        ).forEach { assertTrue("La sección de vigencia debe explicar $it: $section", it in section) }
     }
 
     @Test
