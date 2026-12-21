@@ -63,6 +63,9 @@ tasks.withType<Test>().configureEach {
   timeout.set(Duration.ofMinutes(20))
   // -Pgolden.record=true vuelve a grabar las fotos fijas de GoldenMasterTest
   systemProperty("golden.record", providers.gradleProperty("golden.record").getOrElse("false"))
+  // -PthreadTrap.sample=true vigila durante cada test con Compose qué hilos miden la pantalla
+  // fuera del principal (ver ThreadTrap en los tests)
+  systemProperty("threadTrap.sample", providers.gradleProperty("threadTrap.sample").getOrElse("false"))
   // Robolectric carga las clases con su propio cargador: sin esto JaCoCo no ve lo que ejecutan
   // los tests de interfaz.
   extensions.configure<JacocoTaskExtension> {

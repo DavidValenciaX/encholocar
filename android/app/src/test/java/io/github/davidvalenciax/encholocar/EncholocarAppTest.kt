@@ -52,6 +52,8 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
+import org.junit.runners.model.Statement
+import org.junit.runner.Description
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -95,6 +97,14 @@ private fun ComposeTestRule.waitForDescription(description: String, substring: B
  */
 class SnapshotNotificationsRule : ExternalResource() {
     private var handle: ObserverHandle? = null
+
+    // Lleva también la trampa del fallo intermitente de hilos de Compose ([ThreadTrap])
+    override fun apply(base: Statement, description: Description): Statement {
+        val trapped = object : Statement() {
+            override fun evaluate() = ThreadTrap.guard("${description.className}.${description.methodName}") { base.evaluate() }
+        }
+        return super.apply(trapped, description)
+    }
 
     override fun before() {
         // Un mensaje por cambio, sin agrupar: así uno perdido no deja mudos a los siguientes

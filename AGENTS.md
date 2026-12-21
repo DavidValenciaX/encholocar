@@ -103,6 +103,7 @@ Todos viven en `app/src/test/java/io/github/davidvalenciax/encholocar/`, un arch
 | Todo el juego | `GoldenMasterTest` (ayudantes en `Golden.kt`) | Fotos fijas del comportamiento actual: niveles, candidatas, mundos, trayectorias, medidas, curva de dificultad, figuras, textos, viento y prompts. |
 | `BackgroundPrompts.kt` | `BackgroundPromptsTest` | Prompt del puesto vacío y de cada textura, temas sin personas ni animales, combinaciones sin repetir. |
 | `MainActivity.kt` → `SparkAnimation` | `SparkAnimationTest` (en `EncholocarAppTest.kt`) | Que las chispas siempre terminan apagándose. |
+| Tests con Compose → `ThreadTrap` (en los tests, la usa `SnapshotNotificationsRule`) | `ThreadTrapTest` | Trampa del fallo intermitente «Detected multithreaded access to SnapshotStateObserver»: vuelca la pila del otro hilo al saltar y, con `-PthreadTrap.sample=true`, vigila qué hilos miden la pantalla fuera del principal. Lo apunta en `app/build/thread-trap.txt`. |
 | `AdminScreen.kt` | `AdminScreenTest` | Pantalla de administración: repaso de stages, generar y regenerar fondos y texturas, fallos, imágenes reportadas (ir a su stage, descartar) y su botón en el juego. |
 | `ImageReport.kt` | `ImageReportTest` | Textos y opciones de reportar una imagen, y las rutas del backend de cada una. |
 | `ReportScreen.kt` | `ReportScreenTest` (reportar desde el juego en `EncholocarAppTest` y `EncholocarAppBackgroundTest`) | Pantalla para elegir el fondo o los materiales, volver con su botón o Atrás, letra grande y barras del sistema. |
