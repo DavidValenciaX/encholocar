@@ -123,6 +123,14 @@ class HudTest {
     }
 
     @Test
+    fun `el boton del recompensado dice que es un anuncio y lo que da a cambio`() {
+        assertEquals("🎬 Ver un anuncio y seguir con 3 intentos", Hud.CONTINUE_WITH_AD)
+        assertTrue("anuncio" in Hud.CONTINUE_WITH_AD.lowercase())
+        assertTrue("$ATTEMPTS intentos" in Hud.CONTINUE_WITH_AD)
+        assertFalse("stage" in Hud.CONTINUE_WITH_AD.lowercase())
+    }
+
+    @Test
     fun `la racha solo se celebra desde dos seguidos`() {
         assertNull(Hud.streakLabel(0))
         assertNull(Hud.streakLabel(1))

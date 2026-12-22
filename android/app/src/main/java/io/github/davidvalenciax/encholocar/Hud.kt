@@ -91,4 +91,10 @@ object Hud {
     fun starsKept(total: Int) = "Tus ★ $total se conservan"
 
     fun retry(checkpoint: Int) = "Reintentar desde el nivel $checkpoint"
+
+    /**
+     * Botón del anuncio recompensado al quedarse sin intentos: dice que es un anuncio y qué da a
+     * cambio, como piden las normas de AdMob y de Familias. Se ofrece una vez por nivel.
+     */
+    const val CONTINUE_WITH_AD = "🎬 Ver un anuncio y seguir con $ATTEMPTS intentos"
 }

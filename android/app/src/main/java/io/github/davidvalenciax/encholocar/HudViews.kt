@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +31,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -327,9 +330,13 @@ fun WinCard(stars: Int, checklist: List<Hud.StarLine>, streak: Int, onNext: () -
     PrimaryButton(Hud.NEXT_LEVEL, onNext)
 }
 
-/** Tarjeta de game over: a qué checkpoint se vuelve y que las estrellas no se pierden. */
+/**
+ * Tarjeta de game over: a qué checkpoint se vuelve y que las estrellas no se pierden. Con
+ * [onContinue], ofrece además ver un anuncio para seguir en este nivel ([Hud.CONTINUE_WITH_AD]):
+ * un botón secundario, debajo, que dice claramente que es un anuncio.
+ */
 @Composable
-fun GameOverCard(checkpoint: Int, starsTotal: Int, onRetry: () -> Unit) = ResultCard {
+fun GameOverCard(checkpoint: Int, starsTotal: Int, onContinue: (() -> Unit)? = null, onRetry: () -> Unit) = ResultCard {
     Text(Hud.GAME_OVER_TITLE, color = GameColors.Danger, fontSize = 30.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
     Text(Hud.backToCheckpoint(checkpoint), color = GameColors.Text, fontSize = 16.sp, textAlign = TextAlign.Center)
@@ -337,6 +344,16 @@ fun GameOverCard(checkpoint: Int, starsTotal: Int, onRetry: () -> Unit) = Result
     Text(Hud.starsKept(starsTotal), color = GameColors.TextMuted, fontSize = 14.sp, textAlign = TextAlign.Center)
     Spacer(Modifier.height(22.dp))
     PrimaryButton(Hud.retry(checkpoint), onRetry)
+    if (onContinue != null) {
+        Spacer(Modifier.height(10.dp))
+        OutlinedButton(
+            onClick = onContinue,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, GameColors.Outline),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = GameColors.Text),
+        ) { Text(Hud.CONTINUE_WITH_AD, fontSize = 15.sp, textAlign = TextAlign.Center) }
+    }
 }
 
 /** Pantalla mientras llega el primer nivel. */

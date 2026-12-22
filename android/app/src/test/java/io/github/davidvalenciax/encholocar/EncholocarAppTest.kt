@@ -32,6 +32,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -159,20 +160,49 @@ private fun ComposeTestRule.worldFor(stage: Int): World {
  * El dedo se apoya en la bola (si se apoya lejos, la app ignora el gesto) y el arrastre empieza en
  * pasos de 3 px, como un dedo real. El tiro sale según dónde se suelta.
  * Con [release] a false se mantiene el dedo apoyado para comprobar el indicador de apuntado.
+ * [at] es dónde empieza el nivel en la pantalla, si no arriba del todo (con banner).
  */
-private fun ComposeTestRule.shoot(world: World, vel: Offset, release: Boolean = true) {
+private fun ComposeTestRule.shoot(world: World, vel: Offset, release: Boolean = true, at: Offset = Offset.Zero) {
     val drag = Offset(-vel.x / Physics.DRAG_TO_VELOCITY, -vel.y / Physics.DRAG_TO_VELOCITY)
+    val start = world.start + at
     onRoot().performTouchInput {
         val length = drag.getDistance()
-        down(world.start)
+        down(start)
         var moved = 3f
         while (moved < minOf(length, world.ballRadius * 2.5f)) {
-            moveTo(world.start + drag * (moved / length))
+            moveTo(start + drag * (moved / length))
             moved += 3f
         }
-        moveTo(world.start + drag)
+        moveTo(start + drag)
         if (release) up()
     }
+}
+
+/**
+ * El mundo cuando hay banner: el nivel ocupa la pantalla menos la franja de arriba. Devuelve
+ * también dónde empieza, para [shoot].
+ */
+private fun ComposeTestRule.worldBelowBanner(stage: Int): Pair<World, Offset> {
+    waitForIdle()
+    val root = onRoot().fetchSemanticsNode().size
+    val banner = onNodeWithTag(AdMobAds.BANNER_TAG).fetchSemanticsNode().boundsInRoot
+    return World.of(LevelManager.levelFor(stage), root.width.toFloat(), root.height - banner.bottom) to Offset(0f, banner.bottom)
+}
+
+/** Gana el nivel [stage] en pantalla y pulsa «Siguiente nivel». */
+private fun ComposeTestRule.winAndAdvance(stage: Int) {
+    val world = worldFor(stage)
+    shoot(world, robustWinningShot(world))
+    waitForText(Hud.WIN_TITLE)
+    onNodeWithText(Hud.NEXT_LEVEL).performClick()
+    waitForText("Nivel ${stage + 1}")
+}
+
+/** Falla los intentos que quedan con tiros flojos hasta el game over. */
+private fun ComposeTestRule.loseAllAttempts(world: World) {
+    repeat(ATTEMPTS - 1) { weakShot(world); waitForDescription("Intentos: ${ATTEMPTS - 1 - it}") }
+    weakShot(world)
+    waitForText(Hud.GAME_OVER_TITLE)
 }
 
 /** Tiro flojo hacia arriba: nunca llega al agujero y acaba cayendo. */
@@ -229,8 +259,8 @@ class EncholocarAppTest {
     }
 
     /** Abre la app y espera a que el nivel esté calculado y en pantalla. */
-    private fun launch(startStage: Int = 1, devMode: Boolean = false, admin: Boolean = false) {
-        rule.setContent { MyApplicationTheme { EncholocarApp(startStage, devMode, admin) } }
+    private fun launch(startStage: Int = 1, devMode: Boolean = false, admin: Boolean = false, ads: GameAds = NoAds) {
+        rule.setContent { MyApplicationTheme { EncholocarApp(startStage, devMode, admin, ads = ads) } }
         rule.waitForText("Nivel $startStage")
     }
 
@@ -728,6 +758,115 @@ class EncholocarAppTest {
         // Y después se sigue pudiendo jugar con normalidad
         rule.weakShot(world)
         rule.waitForDescription("Intentos: 2")
+    }
+
+    @Test
+    fun `con anuncios el banner va arriba, el nivel ocupa el resto y se juega igual`() {
+        launch(ads = FakeAds(hasBanner = true))
+
+        val banner = rule.onNodeWithTag(AdMobAds.BANNER_TAG).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertEquals(0f, banner.top)
+        assertEquals(with(rule.density) { FakeAds.BANNER_HEIGHT.toPx() }, banner.height, 0.5f)
+        val title = rule.onNodeWithText("Nivel 1").fetchSemanticsNode().boundsInRoot
+        assertTrue("el marcador va debajo del banner", title.top >= banner.bottom)
+
+        // La bola sale donde la coloca el nivel encogido, no donde iría sin banner
+        val (world, at) = rule.worldBelowBanner(1)
+        rule.shoot(world, robustWinningShot(world), at = at)
+        rule.waitForText(Hud.WIN_TITLE)
+    }
+
+    @Test
+    fun `sin anuncios no hay franja de banner`() {
+        launch()
+        rule.onNodeWithTag(AdMobAds.BANNER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `el banner se vacia mientras la politica o reportar tapan el juego, sin mover el nivel`() {
+        launch(ads = FakeAds(hasBanner = true))
+        rule.onNodeWithText(FakeAds.BANNER_TEXT).assertIsDisplayed()
+
+        rule.onNodeWithText(PrivacyPolicy.OPEN).performClick()
+        rule.onNodeWithText(FakeAds.BANNER_TEXT).assertDoesNotExist()
+        rule.onNodeWithTag(AdMobAds.BANNER_TAG).assertExists() // la franja sigue, vacía
+        rule.onNodeWithText(PrivacyPolicy.CLOSE).performClick()
+        rule.onNodeWithText(FakeAds.BANNER_TEXT).assertIsDisplayed()
+
+        rule.onNodeWithText(ImageReport.OPEN).performClick()
+        rule.onNodeWithText(FakeAds.BANNER_TEXT).assertDoesNotExist()
+        rule.onNodeWithText(ImageReport.CANCEL).performClick()
+        rule.onNodeWithText(FakeAds.BANNER_TEXT).assertIsDisplayed()
+    }
+
+    @Test
+    fun `el primer intersticial sale al pasar al nivel 4, y si no hay ninguno cargado se pasa igual`() {
+        val ads = FakeAds(interstitialReady = false)
+        launch(ads = ads)
+
+        rule.winAndAdvance(1)
+        rule.winAndAdvance(2)
+        assertEquals("los primeros niveles no tienen intersticial", 0, ads.interstitials)
+
+        // Al pasar al 4 tocaba, pero no había ninguno cargado: se llega igual y se reintenta
+        rule.winAndAdvance(3)
+        assertEquals(0, ads.interstitials)
+        rule.onNodeWithContentDescription("Intentos: 3").assertIsDisplayed()
+
+        ads.interstitialReady = true
+        rule.winAndAdvance(4)
+        assertEquals(1, ads.interstitials)
+    }
+
+    @Test
+    fun `tras un game over se puede ver un anuncio y seguir en el mismo nivel, una sola vez`() {
+        val ads = FakeAds(rewardedReady = true)
+        launch(ads = ads)
+        val world = rule.worldFor(1)
+        rule.loseAllAttempts(world)
+
+        rule.onNodeWithText(Hud.CONTINUE_WITH_AD).assertIsDisplayed().performClick()
+
+        assertEquals(1, ads.rewardedShown)
+        rule.waitForDescription("Intentos: $ATTEMPTS")
+        rule.onNodeWithText(Hud.GAME_OVER_TITLE).assertDoesNotExist()
+        rule.onNodeWithText("Nivel 1").assertIsDisplayed()
+
+        // Al volver a perder ya no se ofrece: queda volver al checkpoint
+        rule.loseAllAttempts(world)
+        rule.onNodeWithText(Hud.CONTINUE_WITH_AD).assertDoesNotExist()
+        rule.onNodeWithText(Hud.retry(1)).performClick()
+        rule.waitForDescription("Intentos: $ATTEMPTS")
+
+        // Reiniciar el nivel vuelve a ofrecerlo
+        rule.loseAllAttempts(world)
+        rule.onNodeWithText(Hud.CONTINUE_WITH_AD).assertIsDisplayed()
+    }
+
+    @Test
+    fun `si se cierra el recompensado antes de tiempo se sigue sin intentos`() {
+        val ads = FakeAds(rewardedReady = true, rewards = false)
+        launch(ads = ads)
+        rule.loseAllAttempts(rule.worldFor(1))
+
+        rule.onNodeWithText(Hud.CONTINUE_WITH_AD).performClick()
+
+        assertEquals(1, ads.rewardedShown)
+        rule.onNodeWithText(Hud.GAME_OVER_TITLE).assertIsDisplayed()
+        rule.onNodeWithContentDescription("Intentos: 0").assertIsDisplayed()
+    }
+
+    @Test
+    fun `sin recompensado cargado no se ofrece seguir con un anuncio`() {
+        val ads = FakeAds(rewardedReady = false)
+        launch(ads = ads)
+        rule.loseAllAttempts(rule.worldFor(1))
+
+        rule.onNodeWithText(Hud.CONTINUE_WITH_AD).assertDoesNotExist()
+
+        // Si llega mientras se mira la tarjeta, aparece el botón
+        ads.rewardedReady = true
+        rule.waitForText(Hud.CONTINUE_WITH_AD)
     }
 
     @Test
@@ -1414,8 +1553,34 @@ class MainActivityTest {
     @get:Rule(order = 1) val snapshots = SnapshotNotificationsRule()
     @get:Rule(order = 2) val rule = createEmptyComposeRule()
     private val context: Context = ApplicationProvider.getApplicationContext()
+    private val realAds = adsFor
+    private var adsCreated = 0
 
-    @Before fun setUp() = disableAi()
+    @Before
+    fun setUp() {
+        disableAi()
+        // Nunca el SDK de AdMob en un test: anuncios falsos, sin banner para que el nivel ocupe
+        // toda la pantalla como en el resto de tests
+        adsFor = { adsCreated++; FakeAds() }
+    }
+
+    @After
+    fun tearDown() {
+        adsFor = realAds
+    }
+
+    @Test
+    fun `fuera del modo dev la actividad pone anuncios y en modo dev no`() {
+        ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java).putExtra("dev", true)).use {
+            rule.waitForText(DEV_MODE_STATUS)
+        }
+        assertEquals("en modo dev no se crean anuncios", 0, adsCreated)
+
+        ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java).putExtra("dev", false)).use {
+            rule.waitForText("Nivel 1")
+        }
+        assertEquals(1, adsCreated)
+    }
 
     @Test
     fun `la actividad arranca en el stage 1`() {

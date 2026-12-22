@@ -201,6 +201,29 @@ class HudViewsTest {
     }
 
     @Test
+    fun `la tarjeta de game over solo ofrece el anuncio recompensado si se le pasa`() {
+        var continues = 0
+        var retries = 0
+        show { GameOverCard(checkpoint = 1, starsTotal = 3, onContinue = { continues++ }) { retries++ } }
+
+        rule.onNodeWithText(Hud.CONTINUE_WITH_AD).assertIsDisplayed()
+        capture("tarjeta_game_over_anuncio")
+        rule.onNodeWithText(Hud.CONTINUE_WITH_AD).performClick()
+        assertEquals(1, continues)
+        assertEquals("reintentar sigue siendo otro botón", 0, retries)
+        rule.onNodeWithText(Hud.retry(1)).performClick()
+        assertEquals(1, retries)
+    }
+
+    @Test
+    fun `sin recompensado la tarjeta de game over no habla de anuncios`() {
+        show { GameOverCard(checkpoint = 6, starsTotal = 12) {} }
+
+        rule.onNodeWithText(Hud.retry(6)).assertIsDisplayed()
+        rule.onNodeWithText(Hud.CONTINUE_WITH_AD).assertDoesNotExist()
+    }
+
+    @Test
     fun `la pantalla de carga dice que nivel se prepara`() {
         show { LoadingScreen(preparingLabel(3)) }
 

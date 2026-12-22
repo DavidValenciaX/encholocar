@@ -111,10 +111,34 @@ class PrivacyPolicyTest {
         val section = PrivacyPolicy.sections.single { it.title == "Niños y menores de edad" }.body
         listOf(
             "todas las edades", "también niños", "No pedimos a nadie su nombre, su edad, su correo",
-            "no hay cuentas, chat", "no incluye anuncios ni herramientas de analítica",
+            "no hay cuentas, chat", "no incluye herramientas de analítica", "dirigidos a menores",
+            "no son personalizados",
             "no guardamos", "no dicen quién los envía", "No creamos perfiles", "apta para todas las edades",
             "madre, padre o tutor", PrivacyPolicy.CONTACT_EMAIL, "los borraremos",
         ).forEach { assertTrue("La sección de menores debe explicar $it: $section", it in section) }
+    }
+
+    @Test
+    fun `explica los anuncios, a quien van dirigidos y que datos recibe Google`() {
+        val section = PrivacyPolicy.sections.single { it.title == "Anuncios" }.body
+        listOf(
+            "Google AdMob", "franja fija en la parte de arriba", "pantalla completa al pasar de nivel",
+            "solo si eliges verlo", "dirigidas a menores", "edad de consentimiento", "aptos para todos los públicos",
+            "no muestra anuncios personalizados ni de remarketing", "identificador de publicidad",
+            "dirección IP", "No le enviamos el nivel, las estrellas", "policies.google.com/privacy", "países distintos",
+        ).forEach { assertTrue("La sección de anuncios debe explicar $it: $section", it in section) }
+        // Lo que dice la sección lo garantiza el código (AdsTest, AdMobTest)
+        assertTrue(Ads.AUDIENCE.childDirected && Ads.AUDIENCE.underAgeOfConsent)
+        assertTrue(Ads.AUDIENCE.maxContentRating == "G")
+    }
+
+    @Test
+    fun `ya no dice que la app no tenga anuncios`() {
+        listOf("no incluye anuncios", "no utiliza herramientas de analítica publicitaria").forEach {
+            assertFalse("La política no debe decir $it", it in text)
+        }
+        val rights = PrivacyPolicy.sections.single { it.title == "Tus opciones y derechos" }.body
+        assertTrue(rights, "ni a Google para los anuncios" in rights)
     }
 
     @Test

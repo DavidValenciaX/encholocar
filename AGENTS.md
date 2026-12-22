@@ -113,9 +113,11 @@ Todos viven en `app/src/test/java/io/github/davidvalenciax/encholocar/`, un arch
 | `LevelLoader.kt` | `LevelLoaderTest` | Que cada stage se calcula una vez, que los que ya nadie espera dejan de calcularse y que los que trae la app se leen. |
 | `LevelPack.kt` | `LevelPackTest` | Que los niveles precalculados del APK son los de `levelFor`, que se leen bit a bit igual que se escriben y que uno dañado o de otra versión se ignora. |
 | `AiBackground.kt` | `AiBackgroundTest` (backend falso en `FakeWorker.kt`) | Peticiones HTTP reales al backend falso, sus errores, regenerar con `ADMIN_TOKEN`, caché, peticiones compartidas, ocultar y reportar imágenes, lista de reportes. |
+| `Ads.kt` | `AdsTest` | Bloques de AdMob (de prueba en debug, los del `.env` en release), audiencia de menores y ritmo de los intersticiales. |
+| `AdMob.kt` | `AdMobTest` (anuncios falsos en `FakeAds.kt`) | Configuración de cada petición (menores, clasificación G), App ID del manifiesto, permisos de publicidad quitados y `NoAds`. |
 | `AndroidManifest.xml` → `allowBackup`, `res/xml/data_extraction_rules.xml` | `BackupRulesTest` | Que la app no entra en las copias de seguridad de Android ni en las transferencias entre dispositivos, como dice la política de privacidad. |
 | `app/build.gradle.kts` → `applicationId`, `namespace` | `BuildIdentityTest` | Que el ID de la app es el definitivo de Google Play (no se puede cambiar tras la primera subida) y que el código vive en ese mismo paquete. |
-| `MainActivity.kt` | `EncholocarAppTest` (incluye `EncholocarAppBackgroundTest` y `MainActivityTest`) | Interfaz: HUD, viento, intentos, estrellas, reto, mundo, game over, checkpoints, pasar de nivel, estado del fondo, modo dev. |
+| `MainActivity.kt` | `EncholocarAppTest` (incluye `EncholocarAppBackgroundTest` y `MainActivityTest`) | Interfaz: HUD, viento, intentos, estrellas, reto, mundo, game over, checkpoints, pasar de nivel, estado del fondo, modo dev, banner, intersticial y recompensado. |
 
 Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `Test`.
 
@@ -124,6 +126,10 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
 - **Lógica sin Android.** Las reglas del juego (`Game.kt`, `Difficulty.kt`, `Stars.kt`, `Effects.kt`, `Hud.kt`, `BackgroundPrompts.kt`)
   no dependen de Android y se prueban con JUnit puro, que es rápido. La
   lógica nueva va ahí siempre que se pueda; los composables solo pintan y recogen gestos.
+- **Nunca se cargan anuncios de verdad en un test.** `EncholocarApp` recibe los anuncios
+  (`GameAds`) y por defecto no lleva ninguno (`NoAds`); los tests le pasan `FakeAds`. Los que
+  arrancan `MainActivity` cambian `adsFor` por `FakeAds` en su `@Before` y lo restauran en el
+  `@After` (ver `MainActivityTest`): si no, la actividad cargaría el SDK de AdMob.
 - **Nunca se llama al backend real en un test.** Generar cuesta dinero y hace el test inestable. El
   backend se simula con `FakeWorker` (un `MockWebServer` con sus mismas rutas y errores), que
   apunta `AiBackground.config` a su URL. En las clases que
@@ -338,8 +344,8 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   siquiera de Halloween (`BackgroundPromptsTest` y `prompts.test.ts` lo vigilan), y la revisión de
   imágenes (`review.ts`) rechaza todo lo que pueda asustar a un niño pequeño. La política de
   privacidad tiene su sección «Niños y menores de edad»: un SDK, un permiso o un dato nuevo que
-  recoja algo del jugador obliga a revisarla. Los anuncios, si llegan, solo con un SDK certificado
-  para Familias y con el trato de menor en cada petición.
+  recoja algo del jugador obliga a revisarla. Los anuncios van con AdMob (certificado para Familias)
+  y con el trato de menor en cada petición (ver «Anuncios»).
 - **Todo stage debe poder ganarse.** Cualquier cambio en niveles o física tiene que seguir pasando
   `LevelReachabilityTest`.
 
@@ -358,6 +364,30 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   código sigue siendo `stage`), sin Toasts (los avisos pasajeros van en `GameBanner`) y sin
   detalles internos de la IA: solo «Pintando el puesto…» mientras se genera y un error amable si
   falla; el mensaje técnico, solo en builds debug.
+
+- **Anuncios** (`Ads.kt`, `AdMob.kt`). Tres formatos de AdMob: un banner fijo arriba (lejos del
+  tirachinas, que está abajo, para que no se pulse sin querer), un intersticial al pasar de nivel
+  y un recompensado opcional en la tarjeta de game over que devuelve los intentos del nivel, una
+  vez por nivel (`Hud.CONTINUE_WITH_AD`).
+  - **Para menores en cada petición.** `AdMobSdk.requestConfiguration` marca todas como dirigidas
+    a menores y por debajo de la edad de consentimiento, con clasificación máxima G
+    (`Ads.AUDIENCE`): sin anuncios personalizados ni formulario de consentimiento. El manifiesto
+    quita el permiso `AD_ID` y los de las APIs de publicidad de Android que añade el SDK.
+  - **Ritmo.** Ningún intersticial antes del stage `FIRST_INTERSTITIAL_STAGE`; después, como mucho
+    uno cada `INTERSTITIAL_EVERY` niveles y `INTERSTITIAL_GAP_MS` (`Ads.Pacing`, que se guarda con
+    la actividad). Ver un recompensado también cuenta como anuncio visto.
+  - **El banner reserva su franja** aunque no cargue, para que el nivel no se mueva; el nivel
+    ocupa el resto de la pantalla. Mientras la política, reportar o la administración tapan el
+    juego, la franja se queda vacía: un anuncio oculto que sigue contando impresiones va contra las
+    normas de AdMob.
+  - **IDs.** Los builds debug usan siempre los bloques de prueba de Google (`Ads.TEST_UNITS`;
+    pulsar anuncios reales propios está prohibido). En release, `ADMOB_*` del `.env`; uno que no
+    tenga forma de ID de AdMob apaga su formato. El App ID va en el manifiesto con
+    `manifestPlaceholders` (`app/build.gradle.kts`). En modo dev no hay anuncios.
+  - **Versión del SDK.** `play-services-ads` 25.6.0 o posterior está compilado con Kotlin 2.4:
+    para subirlo hay que subir antes `kotlin` en `gradle/libs.versions.toml`.
+  - Cambiar qué datos recibe Google, los formatos o la audiencia obliga a revisar la sección
+    «Anuncios» de la política de privacidad.
 
 ## Backend (`backend/`)
 

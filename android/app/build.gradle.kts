@@ -95,9 +95,31 @@ val adminToken: String = run {
   props.getProperty("ADMIN_TOKEN", "")
 }
 
+/**
+ * App ID de AdMob, que va en el manifiesto (sin él, el SDK de anuncios cierra la app al arrancar).
+ * Los builds debug llevan siempre el de prueba de Google, igual que sus bloques de anuncios
+ * ([Ads.unitsFor]): así nadie pulsa por error anuncios reales propios, que AdMob sanciona. En
+ * release va ADMOB_APP_ID del .env si tiene forma de App ID; si no, el de prueba, y como sin
+ * bloques válidos no se pide ningún anuncio, la app funciona sin anuncios.
+ */
+val ADMOB_TEST_APP_ID = "ca-app-pub-3940256099942544~3347511713"
+val admobAppId: String = run {
+  val props = Properties()
+  listOf(".env.example", ".env").map { rootProject.file(it) }.filter { it.exists() }
+    .forEach { file -> file.reader().use { props.load(it) } }
+  props.getProperty("ADMOB_APP_ID", "").trim().takeIf { Regex("ca-app-pub-\\d{16}~\\d{10}").matches(it) }
+    ?: ADMOB_TEST_APP_ID
+}
+
 android.buildTypes {
-  getByName("debug") { buildConfigField("String", "ADMIN_TOKEN", "\"${adminToken.replace("\\", "\\\\").replace("\"", "\\\"")}\"") }
-  getByName("release") { buildConfigField("String", "ADMIN_TOKEN", "\"\"") }
+  getByName("debug") {
+    buildConfigField("String", "ADMIN_TOKEN", "\"${adminToken.replace("\\", "\\\\").replace("\"", "\\\"")}\"")
+    manifestPlaceholders["admobAppId"] = ADMOB_TEST_APP_ID
+  }
+  getByName("release") {
+    buildConfigField("String", "ADMIN_TOKEN", "\"\"")
+    manifestPlaceholders["admobAppId"] = admobAppId
+  }
 }
 
 // Some unused dependencies are commented out below instead of being removed.
@@ -133,6 +155,7 @@ dependencies {
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  implementation(libs.play.services.ads)
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)

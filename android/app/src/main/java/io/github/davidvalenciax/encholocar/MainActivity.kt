@@ -1,6 +1,7 @@
 package io.github.davidvalenciax.encholocar
 
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -186,7 +187,26 @@ suspend fun loadLevelInBackground(stage: Int): LevelSpec = levelLoader.load(stag
 /** Aviso del estado del fondo: [text], con ruedita si aún se está generando ([busy]). */
 private data class BgStatus(val text: String, val busy: Boolean = false, val error: Boolean = false)
 
+/**
+ * Los anuncios de la actividad. En los tests que arrancan la actividad de verdad se cambia por
+ * uno sin anuncios ([NoAds]), para no cargar el SDK de AdMob ni pedir anuncios.
+ */
+internal var adsFor: (MainActivity) -> GameAds = { activity ->
+  val units = Ads.unitsFor(
+    BuildConfig.DEBUG,
+    Ads.Units(BuildConfig.ADMOB_APP_ID, BuildConfig.ADMOB_BANNER_ID, BuildConfig.ADMOB_INTERSTITIAL_ID, BuildConfig.ADMOB_REWARDED_ID),
+  )
+  if (units.any) AdMobAds(activity, units) else NoAds
+}
+
 class MainActivity : ComponentActivity() {
+  private var ads: GameAds = NoAds
+
+  override fun onDestroy() {
+    (ads as? AdMobAds)?.destroy()
+    super.onDestroy()
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
@@ -196,10 +216,12 @@ class MainActivity : ComponentActivity() {
     val startStage = if (BuildConfig.DEBUG) intent.getIntExtra("stage", 1).coerceAtLeast(1) else 1
     val devExtra = if (intent.hasExtra("dev")) intent.getBooleanExtra("dev", false) else null
     val devMode = devModeFor(BuildConfig.DEBUG, BuildConfig.DEV_MODE, devExtra)
+    // En modo dev no hay anuncios: se trabaja en los niveles sin interrupciones
+    ads = if (devMode) NoAds else adsFor(this)
     setContent {
       // Tema oscuro fijo: el juego tiene su propia paleta ([GameColors]), no la del sistema
       MyApplicationTheme(darkTheme = true, dynamicColor = false) {
-        EncholocarApp(startStage, devMode, admin = BuildConfig.DEBUG)
+        EncholocarApp(startStage, devMode, admin = BuildConfig.DEBUG, ads = ads)
       }
     }
   }
@@ -215,6 +237,9 @@ class MainActivity : ComponentActivity() {
  *
  * El nivel de cada stage se pide con [loadLevel], que no bloquea: mientras llega se sigue viendo
  * (y jugando) el stage anterior. [loadLevel] solo se sustituye en los tests.
+ *
+ * [ads]: el banner de arriba, el intersticial al pasar de nivel (cuando lo permite [Ads.Pacing],
+ * con la hora de [now]) y el recompensado para seguir tras quedarse sin intentos.
  */
 @Composable
 fun EncholocarApp(
@@ -222,6 +247,8 @@ fun EncholocarApp(
     devMode: Boolean = false,
     admin: Boolean = false,
     loadLevel: suspend (Int) -> LevelSpec = ::loadLevelInBackground,
+    ads: GameAds = NoAds,
+    now: () -> Long = SystemClock::elapsedRealtime,
 ) {
     // Stage pedido; el que se ve es el de `level`, que va detrás mientras se calcula el nuevo.
     // Se guardan con la actividad: si Android la recrea (cambio de tema o de idioma, la app
@@ -232,6 +259,8 @@ fun EncholocarApp(
     var adminOpen by remember { mutableStateOf(false) }
     var privacyOpen by rememberSaveable { mutableStateOf(false) }
     var reportOpen by rememberSaveable { mutableStateOf(false) }
+    // Cuándo salió el último anuncio a pantalla completa: también sobrevive a recrear la actividad
+    var pacing by rememberSaveable(stateSaver = PacingSaver) { mutableStateOf(Ads.Pacing()) }
     // Aviso tras reportar una imagen ([ImageReport.result]); se va solo
     var reportMessage by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -252,11 +281,50 @@ fun EncholocarApp(
     }
 
     val shown = level
-    if (shown == null) {
-        LoadingScreen(preparingLabel(targetStage))
-    } else {
-        GameScreen(shown, targetStage, progress, devMode, debug = admin, assetsVersion, paused = privacyOpen || reportOpen) {
-            targetStage = it.coerceAtLeast(1)
+    val overlay = adminOpen || privacyOpen || reportOpen
+    // Al superar un nivel: si toca, un intersticial antes de ir al siguiente
+    fun advance(next: Int) {
+        pacing = pacing.won()
+        if (!pacing.interstitialDue(next, now())) {
+            targetStage = next
+            return
+        }
+        ads.showInterstitial { seen ->
+            if (seen) pacing = pacing.shown(now())
+            targetStage = next
+        }
+    }
+    // El banner va arriba, lejos del tirachinas (abajo), y el nivel ocupa el resto de la pantalla
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
+        if (ads.hasBanner) ads.Banner(visible = !overlay, Modifier.statusBarsPadding())
+        Box(
+            Modifier.weight(1f).fillMaxWidth()
+                .then(if (ads.hasBanner) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)
+        ) {
+            if (shown == null) {
+                LoadingScreen(preparingLabel(targetStage))
+            } else {
+                GameScreen(
+                    shown, targetStage, progress, devMode, debug = admin, assetsVersion, paused = privacyOpen || reportOpen,
+                    canContinue = ads.rewardedReady,
+                    watchAdToContinue = { done ->
+                        ads.showRewarded { rewarded ->
+                            if (rewarded) pacing = pacing.shown(now())
+                            done(rewarded)
+                        }
+                    },
+                    advance = ::advance,
+                ) {
+                    targetStage = it.coerceAtLeast(1)
+                }
+            }
+            LaunchedEffect(reportMessage) {
+                if (reportMessage != null) {
+                    delay(Hud.BANNER_MILLIS)
+                    reportMessage = null
+                }
+            }
+            GameBanner(reportMessage, Modifier.fillMaxWidth().wrapContentWidth().statusBarsPadding().padding(top = 132.dp))
         }
     }
 
@@ -273,7 +341,7 @@ fun EncholocarApp(
         }
     }
 
-    if (!adminOpen && !privacyOpen && !reportOpen) {
+    if (!overlay) {
         // Accesible también en release y mientras se prepara el primer nivel. Reportar solo tiene
         // sentido con un nivel en pantalla y sus imágenes (en modo dev no hay ninguna)
         Box(Modifier.fillMaxSize().systemBarsPadding().padding(8.dp), contentAlignment = Alignment.BottomEnd) {
@@ -286,14 +354,6 @@ fun EncholocarApp(
             )
         }
     }
-
-    LaunchedEffect(reportMessage) {
-        if (reportMessage != null) {
-            delay(Hud.BANNER_MILLIS)
-            reportMessage = null
-        }
-    }
-    GameBanner(reportMessage, Modifier.fillMaxWidth().wrapContentWidth().statusBarsPadding().padding(top = 132.dp))
 
     if (privacyOpen) PrivacyScreen(onClose = { privacyOpen = false })
 
@@ -317,9 +377,15 @@ fun EncholocarApp(
 /** La partida ([Progress]) se guarda con la actividad como una lista de números. */
 private val ProgressSaver = Saver<Progress, IntArray>(save = { it.toArray() }, restore = { Progress.fromArray(it) })
 
+private val PacingSaver = Saver<Ads.Pacing, LongArray>(save = { it.toArray() }, restore = { Ads.Pacing.fromArray(it) })
+
 /**
  * El juego en el nivel [level]. [targetStage] es el stage pedido con [goTo], si aún no ha llegado.
  * [progress] es la partida, que vive por encima para que no se pierda mientras se carga un nivel.
+ *
+ * Al ganar, [advance] lleva al nivel siguiente (con un intersticial si toca). Al quedarse sin
+ * intentos, si [canContinue] se ofrece una vez por nivel ver un anuncio ([watchAdToContinue]),
+ * que si se ve entero devuelve los intentos sin volver al checkpoint.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -331,6 +397,9 @@ private fun GameScreen(
     debug: Boolean,
     assetsVersion: Int,
     paused: Boolean,
+    canContinue: Boolean,
+    watchAdToContinue: (done: (rewarded: Boolean) -> Unit) -> Unit,
+    advance: (Int) -> Unit,
     goTo: (Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -369,6 +438,8 @@ private fun GameScreen(
     var attemptsLeft by rememberSaveable { mutableIntStateOf(ATTEMPTS) }
     // Solo se enseña en modo dev, donde fallar no gasta intentos: tiros fallados en este nivel
     var misses by rememberSaveable { mutableIntStateOf(0) }
+    // Si ya se siguió en este nivel viendo un anuncio: solo se ofrece una vez
+    var continued by rememberSaveable { mutableStateOf(false) }
     val wonStars = Stars.earned(misses, wonBounces, level.challenge)
     val checklist = Hud.starChecklist(misses, wonBounces, level.challenge)
     var background by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -389,6 +460,7 @@ private fun GameScreen(
             gameState = GameState.WAITING
             attemptsLeft = ATTEMPTS
             misses = 0
+            continued = false
             if (stage == checkpointFor(stage) && stage > lastCheckpointBanner) {
                 lastCheckpointBanner = stage
                 banner = Hud.checkpointBanner(stage)
@@ -658,12 +730,26 @@ private fun GameScreen(
         }
 
         if (gameState == GameState.LEVEL_CLEARED) {
-            WinCard(wonStars, checklist, progress.streak) { goTo(stage + 1) }
+            WinCard(wonStars, checklist, progress.streak) { advance(stage + 1) }
         }
 
         if (gameState == GameState.GAME_OVER) {
             val checkpoint = checkpointFor(stage)
-            GameOverCard(checkpoint, progress.total) {
+            val onContinue = if (canContinue && !continued && !devMode) {
+                {
+                    watchAdToContinue { rewarded ->
+                        // Se sigue en este nivel, con los fallos que lleva (la estrella de «a la
+                        // primera» ya no se puede ganar) y el reloj donde estaba
+                        if (rewarded && gameState == GameState.GAME_OVER) {
+                            continued = true
+                            attemptsLeft = ATTEMPTS
+                            ball = Ball(world.start, Offset.Zero)
+                            gameState = GameState.WAITING
+                        }
+                    }
+                }
+            } else null
+            GameOverCard(checkpoint, progress.total, onContinue) {
                 // Cambiar de stage ya reinicia el nivel; en el mismo stage hay que pedirlo
                 if (checkpoint == stage) runId++ else goTo(checkpoint)
             }
