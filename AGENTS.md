@@ -115,6 +115,7 @@ Todos viven en `app/src/test/java/io/github/davidvalenciax/encholocar/`, un arch
 | `AiBackground.kt` | `AiBackgroundTest` (backend falso en `FakeWorker.kt`) | Peticiones HTTP reales al backend falso, sus errores, regenerar con `ADMIN_TOKEN`, caché, peticiones compartidas, ocultar y reportar imágenes, lista de reportes. |
 | `Ads.kt` | `AdsTest` | Bloques de AdMob (de prueba en debug, los del `.env` en release), audiencia de menores y ritmo de los intersticiales. |
 | `AdMob.kt` | `AdMobTest` (anuncios falsos en `FakeAds.kt`) | Configuración de cada petición (menores, clasificación G), App ID del manifiesto, permisos de publicidad quitados y `NoAds`. |
+| `GameSave.kt` | `GameSaveTest` (cerrar y volver a abrir, en `MainActivityTest`) | Partida que se conserva al cerrar la app: ida y vuelta, datos dañados, nivel en el que se sigue. |
 | `AndroidManifest.xml` → `allowBackup`, `res/xml/data_extraction_rules.xml` | `BackupRulesTest` | Que la app no entra en las copias de seguridad de Android ni en las transferencias entre dispositivos, como dice la política de privacidad. |
 | `app/build.gradle.kts` → `applicationId`, `namespace` | `BuildIdentityTest` | Que el ID de la app es el definitivo de Google Play (no se puede cambiar tras la primera subida) y que el código vive en ese mismo paquete. |
 | `MainActivity.kt` | `EncholocarAppTest` (incluye `EncholocarAppBackgroundTest` y `MainActivityTest`) | Interfaz: HUD, viento, intentos, estrellas, reto, mundo, game over, checkpoints, pasar de nivel, estado del fondo, modo dev, banner, intersticial y recompensado. |
@@ -294,6 +295,12 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   guardan con `rememberSaveable`. Un nivel solo vuelve a empezar al llegar a él o al reiniciarlo,
   no al recrear la actividad ni al cambiar el tamaño de la pantalla. Un estado nuevo que deba
   durar toda la partida o todo el nivel también se guarda así.
+- **Y a que se cierre la app.** El stage, las estrellas y la racha se guardan además en el
+  dispositivo (`GameSave`) cada vez que cambian, y al abrir se sigue ahí: tras ganar, en el nivel
+  siguiente; tras un game over, en el checkpoint (`SavedGame.resumeStage`). Los intentos del nivel a
+  medias no se guardan. El modo dev y el extra `stage` ni leen ni escriben la partida. Si cambia
+  qué se guarda, sube la versión del texto en `SavedGame` sin perder las partidas anteriores, y
+  revisa «Datos de partida y almacenamiento local» en la política.
 - **La caché de imágenes nunca queda a medias.** Se escribe con `AiBackground.saveAtomically`
   (temporal y luego se mueve encima). Toda petición de imagen, también las de la administración,
   pasa por `AiBackground.shared`, para que nadie pague dos veces la misma.

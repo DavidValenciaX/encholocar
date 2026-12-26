@@ -6,7 +6,7 @@ object PrivacyPolicy {
     const val OPEN = "Privacidad"
     const val TITLE = "Política de privacidad"
     const val CLOSE = "Volver al juego"
-    const val UPDATED = "Última actualización: 21 de diciembre de 2026"
+    const val UPDATED = "Última actualización: 26 de diciembre de 2026"
     const val RESPONSIBLE = "Oscar David Valencia"
     const val CONTACT_EMAIL = "davidvalencia0526@gmail.com"
     const val ADDRESS = "Bogotá D.C., Colombia"
@@ -23,12 +23,13 @@ object PrivacyPolicy {
         ),
         Section(
             "Datos de partida y almacenamiento local",
-            "El estado de la partida, como el nivel, las estrellas y los intentos, se mantiene en tu dispositivo. " +
+            "La partida (el nivel por el que vas, las estrellas y la racha) se guarda solo en tu dispositivo, para " +
+                "seguir donde lo dejaste al volver a abrir el juego. " +
                 "Los fondos y las texturas descargados se guardan en el almacenamiento interno de la app para reutilizarlos. " +
                 "Las peticiones de imágenes incluyen el número de nivel y el tipo de imagen, pero no el detalle de tus " +
                 "tiros ni tus estrellas.\n\n" +
                 "Los archivos de la app no se incluyen en las copias de seguridad de Android ni en las transferencias " +
-                "entre dispositivos: si cambias de móvil, las imágenes se vuelven a descargar.",
+                "entre dispositivos: si cambias de móvil, la partida empieza de cero y las imágenes se vuelven a descargar.",
         ),
         Section(
             "Conexiones y registros técnicos",
@@ -62,9 +63,13 @@ object PrivacyPolicy {
                 "consentimiento, y solo admiten anuncios aptos para todos los públicos. Por eso Google no muestra " +
                 "anuncios personalizados ni de remarketing. La app tampoco tiene acceso al identificador de publicidad " +
                 "del dispositivo: le quitamos ese permiso.\n\n" +
-                "Para elegir y entregar los anuncios, contar cuándo se ven o se pulsan y prevenir el fraude, el SDK de " +
-                "Google Mobile Ads envía a Google tu dirección IP y datos técnicos del dispositivo y de la app, como el " +
-                "modelo, la versión de Android y el idioma. No le enviamos el nivel, las estrellas ni ningún otro dato " +
+                "Para elegir y entregar los anuncios, contar cuándo se ven o se pulsan, analizar su funcionamiento y " +
+                "prevenir el fraude, el SDK de Google Mobile Ads recopila y envía a Google: tu dirección IP, con la que " +
+                "puede estimar tu ubicación aproximada; el uso de la app y de los anuncios, como cuándo la abres, los " +
+                "toques y los vídeos que ves; datos de rendimiento y de fallos de la app y del SDK; datos técnicos, " +
+                "como el modelo, la versión de Android y el idioma; y un identificador de la instalación llamado " +
+                "app set ID, que no es el de publicidad, además de otros identificadores del dispositivo cuando " +
+                "corresponda. No le enviamos el nivel, las estrellas ni ningún otro dato " +
                 "de tu partida. Google trata estos datos según su propia política de privacidad " +
                 "(policies.google.com/privacy) y puede hacerlo en países distintos al tuyo.",
         ),
@@ -80,13 +85,13 @@ object PrivacyPolicy {
             "Niños y menores de edad",
             "Encholocar está pensado para jugadores de todas las edades, también niños. No pedimos a nadie su nombre, " +
                 "su edad, su correo ni otros datos personales: no hay cuentas, chat ni forma de compartir información con " +
-                "otros jugadores, y la app no incluye herramientas de analítica. Los anuncios que muestra van marcados como " +
+                "otros jugadores, y la app no incluye herramientas de analítica propias. Los anuncios que muestra van marcados como " +
                 "dirigidos a menores: no son personalizados y solo son aptos para todos los públicos.\n\n" +
                 "Desde el juego solo llega al servidor lo descrito en esta política: la dirección IP y los datos técnicos " +
                 "de cada conexión, que usamos para entregar las imágenes y no guardamos, y los reportes de imágenes, que " +
-                "no dicen quién los envía. No creamos perfiles de ningún jugador. La dirección IP solo sirve al funcionamiento interno del servicio (entregar " +
+                "no dicen quién los envía. No creamos perfiles de ningún jugador. La dirección IP que recibe nuestro servidor solo sirve al funcionamiento interno del servicio (entregar " +
                 "las imágenes, mantener el servidor y protegerlo de abusos): no la usamos para identificar, contactar ni " +
-                "crear perfiles de nadie, ni para mostrar publicidad, ni la compartimos con otros fines. Cada imagen nueva se revisa antes de " +
+                "crear perfiles de nadie, ni para mostrar publicidad, ni la compartimos con otros fines. Lo que recibe Google para los anuncios se explica en Anuncios. Cada imagen nueva se revisa antes de " +
                 "mostrarse para que sea apta para todas las edades, y cualquiera puede reportar una que no lo sea.\n\n" +
                 "Si eres madre, padre o tutor y crees que un menor nos ha enviado datos personales, por ejemplo en un " +
                 "correo, escríbenos a $CONTACT_EMAIL y los borraremos.",
@@ -94,7 +99,7 @@ object PrivacyPolicy {
         Section(
             "Finalidad y protección de los datos",
             "Utilizamos los datos técnicos para entregar las imágenes, mantener el servicio, resolver fallos y " +
-                "prevenir abusos. La app no requiere una cuenta ni utiliza herramientas de analítica. Los anuncios los " +
+                "prevenir abusos. La app no requiere una cuenta ni utiliza herramientas de analítica propias. Los anuncios los " +
                 "elige y entrega Google AdMob, sin datos de tu partida, como se explica en Anuncios. No vendemos datos del jugador. Las imágenes se solicitan mediante HTTPS " +
                 "y los archivos locales se guardan en el espacio interno de la app.",
         ),
@@ -139,7 +144,7 @@ object PrivacyPolicy {
         ),
         Section(
             "Vigencia y actualizaciones",
-            "Esta política está vigente desde el 21 de diciembre de 2026. Los datos descritos se tratan mientras el " +
+            "Esta política está vigente desde el 26 de diciembre de 2026. Los datos descritos se tratan mientras el " +
                 "juego esté disponible, con los plazos de conservación indicados en esta política, y la base de datos " +
                 "tiene la misma vigencia.\n\n" +
                 "Actualizaremos este texto cuando cambie el tratamiento de datos del juego. La fecha de actualización " +

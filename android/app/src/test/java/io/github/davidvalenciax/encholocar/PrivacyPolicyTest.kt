@@ -76,7 +76,7 @@ class PrivacyPolicyTest {
     fun `dice desde cuando esta vigente la politica y cuanto dura la base de datos`() {
         val section = PrivacyPolicy.sections.single { it.title == "Vigencia y actualizaciones" }.body
         listOf(
-            "vigente desde el 21 de diciembre de 2026", "mientras el juego esté disponible",
+            "vigente desde el 26 de diciembre de 2026", "mientras el juego esté disponible",
             "plazos de conservación",
         ).forEach { assertTrue("La sección de vigencia debe explicar $it: $section", it in section) }
     }
@@ -133,6 +133,27 @@ class PrivacyPolicyTest {
     }
 
     @Test
+    fun `dice todos los tipos de datos que recopila el SDK de anuncios`() {
+        // Los que declara Google para el formulario Seguridad de los datos (store/formularios-play.md)
+        val section = PrivacyPolicy.sections.single { it.title == "Anuncios" }.body
+        listOf(
+            "ubicación aproximada", "cuándo la abres", "los toques", "vídeos", "rendimiento", "fallos",
+            "app set ID", "no es el de publicidad", "otros identificadores del dispositivo",
+        ).forEach { assertTrue("La sección de anuncios debe decir $it: $section", it in section) }
+        // Quien no tiene analítica es el juego: el SDK de anuncios sí mide lo suyo
+        Regex("herramientas de analítica").findAll(text).forEach { m ->
+            assertTrue("Falta aclarar que son propias", text.startsWith(" propias", m.range.last + 1))
+        }
+    }
+
+    @Test
+    fun `dice que la partida se guarda en el dispositivo y no pasa a otro movil`() {
+        val section = PrivacyPolicy.sections.single { it.title == "Datos de partida y almacenamiento local" }.body
+        listOf("se guarda solo en tu dispositivo", "seguir donde lo dejaste", "si cambias de móvil, la partida empieza de cero")
+            .forEach { assertTrue("Debe explicar $it: $section", it in section) }
+    }
+
+    @Test
     fun `ya no dice que la app no tenga anuncios`() {
         listOf("no incluye anuncios", "no utiliza herramientas de analítica publicitaria").forEach {
             assertFalse("La política no debe decir $it", it in text)
@@ -155,6 +176,6 @@ class PrivacyPolicyTest {
 
     @Test
     fun `la fecha de actualizacion es la del ultimo cambio`() {
-        assertTrue(PrivacyPolicy.UPDATED, "21 de diciembre de 2026" in PrivacyPolicy.UPDATED)
+        assertTrue(PrivacyPolicy.UPDATED, "26 de diciembre de 2026" in PrivacyPolicy.UPDATED)
     }
 }

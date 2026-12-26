@@ -216,12 +216,19 @@ class MainActivity : ComponentActivity() {
     val startStage = if (BuildConfig.DEBUG) intent.getIntExtra("stage", 1).coerceAtLeast(1) else 1
     val devExtra = if (intent.hasExtra("dev")) intent.getBooleanExtra("dev", false) else null
     val devMode = devModeFor(BuildConfig.DEBUG, BuildConfig.DEV_MODE, devExtra)
+    // La partida guardada, para seguir donde se dejó. En modo dev o al elegir stage a mano no se
+    // lee ni se escribe: saltar niveles para probarlos no debe pisar la partida de verdad
+    val save = if (devMode || (BuildConfig.DEBUG && intent.hasExtra("stage"))) null else GameSave(this)
+    val saved = save?.load() ?: SavedGame(startStage)
     // En modo dev no hay anuncios: se trabaja en los niveles sin interrupciones
     ads = if (devMode) NoAds else adsFor(this)
     setContent {
       // Tema oscuro fijo: el juego tiene su propia paleta ([GameColors]), no la del sistema
       MyApplicationTheme(darkTheme = true, dynamicColor = false) {
-        EncholocarApp(startStage, devMode, admin = BuildConfig.DEBUG, ads = ads)
+        EncholocarApp(
+          saved.stage, devMode, admin = BuildConfig.DEBUG, ads = ads,
+          startProgress = saved.progress, onSave = { save?.save(it) },
+        )
       }
     }
   }
@@ -240,6 +247,9 @@ class MainActivity : ComponentActivity() {
  *
  * [ads]: el banner de arriba, el intersticial al pasar de nivel (cuando lo permite [Ads.Pacing],
  * con la hora de [now]) y el recompensado para seguir tras quedarse sin intentos.
+ *
+ * [startProgress] son las estrellas y la racha con las que se empieza, y [onSave] recibe la partida
+ * cada vez que cambia lo que hay que conservar al cerrar la app ([SavedGame]).
  */
 @Composable
 fun EncholocarApp(
@@ -249,12 +259,14 @@ fun EncholocarApp(
     loadLevel: suspend (Int) -> LevelSpec = ::loadLevelInBackground,
     ads: GameAds = NoAds,
     now: () -> Long = SystemClock::elapsedRealtime,
+    startProgress: Progress = Progress(),
+    onSave: (SavedGame) -> Unit = {},
 ) {
     // Stage pedido; el que se ve es el de `level`, que va detrás mientras se calcula el nuevo.
     // Se guardan con la actividad: si Android la recrea (cambio de tema o de idioma, la app
     // cerrada en segundo plano...) la partida sigue donde estaba, con sus estrellas
     var targetStage by rememberSaveable { mutableIntStateOf(startStage) }
-    val progress = rememberSaveable(stateSaver = ProgressSaver) { mutableStateOf(Progress()) }
+    val progress = rememberSaveable(stateSaver = ProgressSaver) { mutableStateOf(startProgress) }
     var level by remember { mutableStateOf(LevelManager.cached(targetStage)) }
     var adminOpen by remember { mutableStateOf(false) }
     var privacyOpen by rememberSaveable { mutableStateOf(false) }
@@ -314,6 +326,7 @@ fun EncholocarApp(
                         }
                     },
                     advance = ::advance,
+                    onSave = onSave,
                 ) {
                     targetStage = it.coerceAtLeast(1)
                 }
@@ -362,8 +375,9 @@ fun EncholocarApp(
             onChoose = { choice ->
                 reportOpen = false
                 val stage = (shown ?: return@ReportScreen).stage
-                // Se oculta al momento y el juego la quita; el aviso al backend va después
-                scope.launch {
+                // Se oculta al momento y el juego la quita; el aviso al backend va después. Siempre
+                // en el hilo principal: es el estado que se está pintando
+                scope.launch(Dispatchers.Main) {
                     AiBackground.hideReported(context, stage, choice)
                     assetsVersion++
                     reportMessage = ImageReport.result(AiBackground.sendReport(stage, choice))
@@ -400,6 +414,7 @@ private fun GameScreen(
     canContinue: Boolean,
     watchAdToContinue: (done: (rewarded: Boolean) -> Unit) -> Unit,
     advance: (Int) -> Unit,
+    onSave: (SavedGame) -> Unit,
     goTo: (Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -468,6 +483,12 @@ private fun GameScreen(
         }
         ball = Ball(world.start, Offset.Zero)
         trail = emptyList()
+    }
+
+    // Va después del efecto anterior y lee el estado aquí dentro: al llegar a un nivel nuevo,
+    // gameState ya es el suyo y no la victoria del anterior
+    LaunchedEffect(stage, gameState, progress) {
+        onSave(SavedGame(SavedGame.resumeStage(stage, gameState), progress))
     }
 
     // Si cambia la pantalla (multiventana, un plegable que se abre, la actividad recreada) el

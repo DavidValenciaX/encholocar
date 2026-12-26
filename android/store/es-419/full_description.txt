@@ -12,6 +12,7 @@ SIEMPRE HAY ALGO NUEVO
 • Rebotadores que lanzan la bola, portales que la llevan a otro sitio y obstáculos que no se quedan quietos.
 • Más adelante, figuras que giran y hasta un agujero que se mueve.
 • Un punto de control cada cinco niveles, para no volver al principio.
+• Tu partida se guarda en el dispositivo: sigue donde la dejaste.
 
 TRES ESTRELLAS POR NIVEL
 • Una por meter la bola.

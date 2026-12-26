@@ -61,6 +61,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -1501,6 +1502,30 @@ class EncholocarAppBackgroundTest {
     }
 
     @Test
+    fun `al reportar, el juego se actualiza y da las gracias desde el hilo principal`() {
+        // Desde otro hilo, el cambio se perdía a veces si coincidía con la pantalla pintándose, y
+        // el aviso no salía nunca (una de cada 70 veces, en los tests)
+        rule.setContent { MyApplicationTheme { EncholocarApp() } }
+        waitForBackground()
+        ahead(1).forEach(::waitForPrepared)
+        val main = Looper.getMainLooper().thread
+        val writes = CopyOnWriteArrayList<Pair<Thread, String>>()
+        val observer = Snapshot.registerGlobalWriteObserver { writes += Thread.currentThread() to "$it" }
+        try {
+            reportFromGame(ImageReport.Choice.TEXTURES)
+            rule.waitForText(ImageReport.SENT)
+        } finally {
+            observer.dispose()
+        }
+
+        // Los dos cambios del reporte: la versión de las imágenes (un entero) y el aviso. Las
+        // cargas de imágenes no cuentan: en los tests también vuelven por otro hilo
+        val report = writes.filter { (_, state) -> "MutableIntState" in state || ImageReport.SENT in state }
+        assertTrue("no se ha visto el aviso", report.any { ImageReport.SENT in it.second })
+        assertEquals(emptyList<Any>(), report.filter { it.first != main })
+    }
+
+    @Test
     fun `si el aviso no llega, la imagen queda oculta y se avisa con amabilidad`() {
         worker.reportFailure = okhttp3.mockwebserver.MockResponse().setResponseCode(500)
         rule.setContent { MyApplicationTheme { EncholocarApp() } }
@@ -1641,6 +1666,66 @@ class MainActivityTest {
     fun `el juego va siempre en vertical`() {
         val info = context.packageManager.getActivityInfo(ComponentName(context, MainActivity::class.java), 0)
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, info.screenOrientation)
+    }
+
+    @Test
+    fun `al cerrar la app tras ganar y volver a abrirla se sigue en el nivel siguiente con las estrellas`() {
+        val intent = Intent(context, MainActivity::class.java).putExtra("dev", false)
+        var stars = ""
+        ActivityScenario.launch<MainActivity>(intent).use {
+            rule.waitForText("Nivel 1")
+            val world = rule.worldFor(1)
+            rule.shoot(world, robustWinningShot(world))
+            rule.waitForText(Hud.WIN_TITLE)
+            stars = "★ " + (1..Stars.MAX).single { rule.onAllNodesWithText("★ $it").fetchSemanticsNodes().isNotEmpty() }
+        }
+
+        // Una actividad nueva, sin estado guardado: como quitar la app de recientes y abrirla
+        ActivityScenario.launch<MainActivity>(intent).use {
+            rule.waitForText("Nivel 2")
+            rule.onNodeWithText(stars).assertIsDisplayed()
+            rule.onNodeWithContentDescription("Intentos: 3").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `cerrar la app tras un game over no evita volver al checkpoint`() {
+        val best = Progress(best = mapOf(1 to 3, 7 to 2), streak = 4)
+        GameSave(context).save(SavedGame(8, best))
+        val intent = Intent(context, MainActivity::class.java).putExtra("dev", false)
+        ActivityScenario.launch<MainActivity>(intent).use {
+            rule.waitForText("Nivel 8")
+            val world = rule.worldFor(8)
+            rule.weakShot(world)
+            rule.waitForDescription("Intentos: 2")
+            rule.weakShot(world)
+            rule.waitForDescription("Intentos: 1")
+            assertEquals("a medio nivel se sigue en él", SavedGame(8, best), GameSave(context).load())
+            rule.weakShot(world)
+            rule.waitForText(Hud.GAME_OVER_TITLE)
+        }
+
+        assertEquals("sin racha, con sus estrellas", SavedGame(6, best.copy(streak = 0)), GameSave(context).load())
+        ActivityScenario.launch<MainActivity>(intent).use {
+            rule.waitForText("Nivel 6")
+            rule.onNodeWithText("★ 5").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `el modo dev y elegir stage a mano no pisan la partida guardada`() {
+        val saved = SavedGame(3, Progress(best = mapOf(1 to 2, 2 to 3), streak = 1))
+        GameSave(context).save(saved)
+        ActivityScenario.launch<MainActivity>(Intent(context, MainActivity::class.java).putExtra("dev", true)).use {
+            rule.waitForText("Nivel 1")
+            rule.onNodeWithText(NEXT_LEVEL_DEV).performClick()
+            rule.waitForText("Nivel 2")
+        }
+        assertEquals(saved, GameSave(context).load())
+
+        val intent = Intent(context, MainActivity::class.java).putExtra("dev", false).putExtra("stage", 5)
+        ActivityScenario.launch<MainActivity>(intent).use { rule.waitForText("Nivel 5") }
+        assertEquals(saved, GameSave(context).load())
     }
 
     @Test

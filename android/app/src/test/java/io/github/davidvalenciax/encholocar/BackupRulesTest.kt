@@ -9,8 +9,8 @@ import org.w3c.dom.Element
 
 /**
  * La app no entra en las copias de seguridad de Android ni en las transferencias entre
- * dispositivos: solo guarda en disco la caché de imágenes, que se vuelve a descargar, y así lo dice
- * la política de privacidad («Datos de partida y almacenamiento local»).
+ * dispositivos: ni la caché de imágenes, que se vuelve a descargar, ni la partida guardada
+ * ([GameSave]), que en otro móvil empieza de cero. Así lo dice la política de privacidad («Datos de partida y almacenamiento local»).
  */
 class BackupRulesTest {
     private val android = "http://schemas.android.com/apk/res/android"
