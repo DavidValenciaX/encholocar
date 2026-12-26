@@ -49,10 +49,10 @@ describe("cadena de modelos", () => {
     expect([empty.jobs.length, placeholder.jobs.length]).toEqual([0, 0]);
   });
 
-  it("si ninguno devuelve imagen, lanza el último error", async () => {
+  it("si ninguno devuelve imagen, el error dice qué le pasó a cada uno", async () => {
     const a = new FakeProvider("A", () => Promise.reject(new Error("límite")));
     const b = new FakeProvider("B", () => Promise.reject(new Error("sin saldo")));
-    await expect(runChain([a, b], job, approve())).rejects.toThrow(new NoImageError("B: sin saldo"));
+    await expect(runChain([a, b], job, approve())).rejects.toThrow(new NoImageError("A: límite; B: sin saldo"));
   });
 
   it("sin ningún modelo configurado, lo dice", async () => {
@@ -88,6 +88,40 @@ describe("revisión de cada imagen", () => {
     await expect(runChain([new FakeProvider("A", () => PNG)], job, reviewer)).rejects.toThrow(
       new NoImageError("A: rechazada por la revisión (text on the wall)"),
     );
+  });
+
+  it("un modelo con reintento genera otra imagen si se rechaza la primera", async () => {
+    const reviewer = new FakeReviewer((image) => ({ ok: image.bytes.at(-1) === 2, reason: "pumpkins" }));
+    let n = 0;
+    const first = new FakeProvider("A", () => pngWith(++n), "clave_falsa", true);
+    const backup = new FakeProvider("B", () => PNG);
+    const log: string[] = [];
+    const result = await runChain([first, backup], job, reviewer, (m) => log.push(m));
+    expect(result).toMatchObject({ provider: "A", bytes: pngWith(2) });
+    expect(backup.jobs).toHaveLength(0);
+    expect(log).toEqual(["A: rechazada por la revisión (pumpkins); genero otra con el mismo modelo"]);
+  });
+
+  it("solo reintenta una vez, y el error cuenta los dos rechazos y el fallo de la reserva", async () => {
+    let n = 0;
+    const reviewer = new FakeReviewer(() => ({ ok: false, reason: `motivo ${++n}` }));
+    const first = new FakeProvider("A", () => PNG, "clave_falsa", true);
+    const backup = new FakeProvider("B", () => Promise.reject(new Error("HTTP 402: Insufficient credits")));
+    await expect(runChain([first, backup], job, reviewer)).rejects.toThrow(
+      new NoImageError(
+        "A: rechazada por la revisión (motivo 1); A: rechazada por la revisión (motivo 2); B: HTTP 402: Insufficient credits",
+      ),
+    );
+    expect([first.jobs.length, backup.jobs.length]).toEqual([2, 1]);
+  });
+
+  it("el reintento es solo para rechazos: no si falla la petición, no llega una imagen o no se puede revisar", async () => {
+    const failing = new FakeProvider("A", () => Promise.reject(new Error("límite")), "clave_falsa", true);
+    const junk = new FakeProvider("B", () => new TextEncoder().encode("<html>"), "clave_falsa", true);
+    const unreviewed = new FakeProvider("C", () => PNG, "clave_falsa", true);
+    const reviewer = new FakeReviewer(() => Promise.reject(new Error("sin cuota")));
+    await expect(runChain([failing, junk, unreviewed], job, reviewer)).rejects.toThrow(NoImageError);
+    expect([failing.jobs.length, junk.jobs.length, unreviewed.jobs.length]).toEqual([1, 1, 1]);
   });
 
   it("si la revisión no se puede hacer, la imagen tampoco se usa", async () => {

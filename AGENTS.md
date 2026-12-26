@@ -341,7 +341,7 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
   personas ni animales.
 - **Para todas las edades, también niños.** El juego se publica para todos los públicos (política
   de Familias de Google Play). Ningún puesto, mural, luz ni madera nombra nada que dé miedo, ni
-  siquiera de Halloween (`BackgroundPromptsTest` y `prompts.test.ts` lo vigilan), y la revisión de
+  siquiera de Halloween, ni calabazas (la revisión las rechaza) (`BackgroundPromptsTest` y `prompts.test.ts` lo vigilan), y la revisión de
   imágenes (`review.ts`) rechaza todo lo que pueda asustar a un niño pequeño. La política de
   privacidad tiene su sección «Niños y menores de edad»: un SDK, un permiso o un dato nuevo que
   recoja algo del jugador obliga a revisarla. Los anuncios van con AdMob (certificado para Familias)
@@ -399,7 +399,7 @@ GitHub lo ejecuta `.github/workflows/backend.yml`, que además despliega al hace
 | --- | --- | --- |
 | `prompts.ts` | `prompts.test.ts`, `parity.test.ts` | Temas, ciclo de ambientación, texturas por material; paridad con la app. |
 | `sketch.ts`, `png.ts` | `sketch.test.ts` | Boceto del puesto y PNG válido (se decodifica y se comprueba cada CRC). |
-| `chain.ts` | `chain.test.ts` | Orden de modelos, claves vacías, reserva, respuestas que no son imagen, revisión de cada imagen. |
+| `chain.ts` | `chain.test.ts` | Orden de modelos, claves vacías, reserva, respuestas que no son imagen, revisión de cada imagen, reintento tras un rechazo, error con el fallo de cada modelo. |
 | `review.ts` | `review.test.ts` | Reglas de la revisión, petición al modelo de visión, lectura del veredicto, fallos. |
 | `reports.ts` | `reports.test.ts` | Reportes en R2: recuento, límite por imagen, imágenes que no existen, lista y descartar. |
 | `providers.ts` | `providers.test.ts` | Formulario de Workers AI y API asíncrona de BFL, con dobles. |
@@ -425,7 +425,9 @@ GitHub lo ejecuta `.github/workflows/backend.yml`, que además despliega al hace
   una generación de más, que es un coste aceptado.
 - **Ninguna imagen llega a los jugadores sin revisar.** `runChain` pasa cada imagen por el
   revisor (`review.ts`, Llama 4 Scout en Workers AI) antes de darla por buena: si la rechaza o no
-  puede revisarla, se descarta y se prueba con el siguiente modelo. `Images` lo recibe como
+  puede revisarla, se descarta y se prueba con el siguiente modelo. Con klein, que es barato, un
+  rechazo se reintenta antes una sola vez (`Provider.retryRejected`). Si ninguno puede, el error
+  del `502` lleva el fallo de todos los modelos, en orden. `Images` lo recibe como
   parámetro obligatorio, así que no hay forma de generar sin revisar. BFL va con
   `safety_tolerance: 0`.
 - **Un reporte nunca genera.** Las rutas de reporte solo apuntan en R2 (como mucho

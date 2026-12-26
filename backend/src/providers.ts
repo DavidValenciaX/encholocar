@@ -45,6 +45,8 @@ export function cloudflareProvider(ai: AiRunner | undefined): Provider {
   return {
     name: "FLUX.2 klein (Workers AI)",
     key: ai ? "binding" : "",
+    // Es barato y cada imagen sale distinta: la segunda suele pasar la revisión.
+    retryRejected: true,
     async request(job: Job) {
       const form = new FormData();
       form.append("prompt", job.prompt);

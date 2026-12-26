@@ -31,8 +31,9 @@ nunca salen del servidor.
 - **Ninguna imagen llega a los jugadores sin revisar.** Cada imagen nueva (también al regenerar)
   la mira un modelo de visión de Workers AI (Llama 4 Scout, `src/review.ts`) con las reglas de un
   juego para todos los públicos: nada sexual, violento, de odio o de drogas, y sin personas,
-  animales ni texto. Si la rechaza, se prueba con el siguiente modelo de imagen; si no se puede
-  revisar, la imagen tampoco se usa. FLUX 3 va además con `safety_tolerance: 0`, su moderación
+  animales ni texto. Si la rechaza, FLUX.2 klein genera otra (una sola vez) y, si tampoco vale, se
+  prueba con el siguiente modelo de imagen; si no se puede revisar, la imagen tampoco se usa. El
+  `detail` del `502` dice qué le pasó a cada modelo. FLUX 3 va además con `safety_tolerance: 0`, su moderación
   más estricta.
 - **Reportes** (`src/reports.ts`): se guardan en R2 junto a la imagen (`reports/<clave>.json`),
   con el recuento, el stage y el día del último; nada del jugador. Como mucho 100 por imagen, para

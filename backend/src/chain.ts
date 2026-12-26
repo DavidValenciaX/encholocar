@@ -19,6 +19,8 @@ export interface Provider {
   name: string;
   /** Vacía o con el marcador: el modelo se omite. */
   key: string;
+  /** Si la revisión rechaza su imagen, genera otra (una sola vez) antes de pasar al siguiente. */
+  retryRejected?: boolean;
   request(job: Job): Promise<Uint8Array>;
 }
 
@@ -45,9 +47,11 @@ export class NoImageError extends Error {}
  *  - sin clave configurada: se omite;
  *  - si la petición falla (sin saldo, límite, red...): pasa al siguiente, sin reintentar;
  *  - si lo que llega no es una imagen: pasa al siguiente;
- *  - si [reviewer] la rechaza, o no la puede revisar: la descarta y pasa al siguiente. Ninguna
- *    imagen sale de aquí sin revisar.
- * Si ninguno devuelve una imagen aprobada, lanza [NoImageError] con el último error.
+ *  - si [reviewer] la rechaza: la descarta y, si el modelo lleva `retryRejected`, le pide otra una
+ *    sola vez; si no, o si también se rechaza, pasa al siguiente;
+ *  - si [reviewer] no la puede revisar: la descarta y pasa al siguiente. Ninguna imagen sale de
+ *    aquí sin revisar.
+ * Si ninguno devuelve una imagen aprobada, lanza [NoImageError] con los errores de todos, en orden.
  */
 export async function runChain(
   providers: Provider[],
@@ -55,40 +59,48 @@ export async function runChain(
   reviewer: Reviewer,
   log: (msg: string) => void = () => {},
 ): Promise<Generated> {
-  let lastError = "No hay ningún modelo de imagen configurado";
+  const errors: string[] = [];
   for (const provider of providers) {
     if (!provider.key || provider.key === KEY_PLACEHOLDER) {
       log(`${provider.name}: sin clave; se omite`);
       continue;
     }
-    let bytes: Uint8Array;
-    try {
-      bytes = await provider.request(job);
-    } catch (e) {
-      lastError = `${provider.name}: ${e instanceof Error ? e.message : String(e)}`;
-      log(`${lastError}; paso al siguiente modelo`);
-      continue;
+    for (let retries = provider.retryRejected ? 1 : 0; ; retries--) {
+      const result = await attempt(provider, job, reviewer);
+      if ("generated" in result) return result.generated;
+      const error = `${provider.name}: ${result.problem}`;
+      errors.push(error);
+      if (!result.rejected || retries === 0) {
+        log(`${error}; paso al siguiente modelo`);
+        break;
+      }
+      log(`${error}; genero otra con el mismo modelo`);
     }
-    const contentType = imageType(bytes);
-    if (!contentType) {
-      lastError = `${provider.name}: la respuesta no es una imagen`;
-      log(`${lastError}; paso al siguiente modelo`);
-      continue;
-    }
-    const generated: Generated = { bytes, contentType, provider: provider.name };
-    let problem: string | null;
-    try {
-      const verdict = await reviewer.review(generated, job);
-      problem = verdict.ok ? null : `rechazada por la revisión (${verdict.reason})`;
-    } catch (e) {
-      problem = `no se pudo revisar (${e instanceof Error ? e.message : String(e)})`;
-    }
-    if (problem) {
-      lastError = `${provider.name}: ${problem}`;
-      log(`${lastError}; paso al siguiente modelo`);
-      continue;
-    }
-    return generated;
   }
-  throw new NoImageError(lastError);
+  throw new NoImageError(errors.join("; ") || "No hay ningún modelo de imagen configurado");
+}
+
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/** Una generación con su revisión: la imagen aprobada, o qué falló y si fue un rechazo. */
+async function attempt(
+  provider: Provider,
+  job: Job,
+  reviewer: Reviewer,
+): Promise<{ generated: Generated } | { problem: string; rejected: boolean }> {
+  let bytes: Uint8Array;
+  try {
+    bytes = await provider.request(job);
+  } catch (e) {
+    return { problem: messageOf(e), rejected: false };
+  }
+  const contentType = imageType(bytes);
+  if (!contentType) return { problem: "la respuesta no es una imagen", rejected: false };
+  const generated: Generated = { bytes, contentType, provider: provider.name };
+  try {
+    const verdict = await reviewer.review(generated, job);
+    return verdict.ok ? { generated } : { problem: `rechazada por la revisión (${verdict.reason})`, rejected: true };
+  } catch (e) {
+    return { problem: `no se pudo revisar (${messageOf(e)})`, rejected: false };
+  }
 }

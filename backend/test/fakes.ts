@@ -54,6 +54,7 @@ export class FakeProvider implements Provider {
     readonly name: string,
     private readonly answer: (job: Job) => Promise<Uint8Array> | Uint8Array,
     readonly key = "clave_falsa",
+    readonly retryRejected = false,
   ) {}
 
   async request(job: Job) {

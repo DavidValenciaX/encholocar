@@ -27,7 +27,7 @@ describe("prompts", () => {
 
   it("ningún puesto, mural, luz ni madera da miedo: el juego es para todas las edades", () => {
     const scary =
-      /\b(spooky|haunted|halloween|horror|creepy|eerie|ghosts?|skulls?|skeletons?|witch(es)?|monsters?|zombies?|vampires?|graveyards?|cemetery|twisted|carved pumpkins?|jack-o)\b/i;
+      /\b(spooky|haunted|halloween|horror|creepy|eerie|ghosts?|skulls?|skeletons?|witch(es)?|monsters?|zombies?|vampires?|graveyards?|cemetery|twisted|pumpkins?|jack-o)\b/i;
     for (let s = 1; s <= Math.max(...pieceCounts); s++) {
       expect(scene(s)).not.toMatch(scary);
       for (const material of ["wood", "rubber", "metal"] as const) expect(texture(material, s)).not.toMatch(scary);

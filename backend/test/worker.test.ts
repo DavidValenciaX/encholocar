@@ -80,11 +80,12 @@ describe("Worker", () => {
     expect(models).toHaveLength(2);
   });
 
-  it("si la revisión rechaza la imagen, no la guarda ni la sirve", async () => {
-    const { env: e, bucket } = env({}, { ok: false, reason: "a person in the mural" });
+  it("si la revisión rechaza la imagen, prueba otra vez con klein y no la guarda ni la sirve", async () => {
+    const { env: e, bucket, models } = env({}, { ok: false, reason: "a person in the mural" });
     const res = await worker.fetch(new Request("https://api.test/v1/stages/3/background"), e);
     expect(res.status).toBe(502);
     expect(JSON.stringify(await res.json())).toContain("a person in the mural");
+    expect(models).toEqual([CLOUDFLARE_MODEL, REVIEW_MODEL, CLOUDFLARE_MODEL, REVIEW_MODEL]);
     expect(bucket.objects.size).toBe(0);
   });
 
