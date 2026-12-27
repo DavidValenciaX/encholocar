@@ -15,13 +15,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.snapshots.ObserverHandle
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -37,6 +40,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import androidx.core.view.drawToBitmap
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -776,6 +780,57 @@ class EncholocarAppTest {
         rule.shoot(world, robustWinningShot(world), at = at)
         rule.waitForText(Hud.WIN_TITLE)
     }
+
+    /**
+     * Regresión: los chips del reto y del viento iban bajo la barra de arriba y en muchos niveles
+     * tapaban el agujero. Se miden en pantalla con el banner puesto (lo que menos sitio deja) y se
+     * comparan con todos los niveles que trae la app, en varios momentos si algo se mueve.
+     */
+    private fun assertHudClear(fontScale: Float = 1f) {
+        val stage = 40 // con viento y un reto de los largos; sin backend sale también el aviso del fondo
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
+                MyApplicationTheme { EncholocarApp(stage, ads = FakeAds(hasBanner = true)) }
+            }
+        }
+        rule.waitForText("Nivel $stage")
+        rule.waitForText("No se pudo pintar el puesto")
+        fun bounds(tag: String) = rule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val (shown, origin) = rule.worldBelowBanner(stage)
+        val bar = bounds(TOP_BAR_TAG).translate(-origin)
+        val info = bounds(SHOT_INFO_TAG).translate(-origin)
+        val menu = rule.onNodeWithText(PrivacyPolicy.OPEN).fetchSemanticsNode().boundsInRoot.translate(-origin)
+        assertTrue("dentro de la pantalla: $info", info.left >= 0 && info.bottom <= shown.screenH)
+        assertFalse("los chips no pisan el menú: $info $menu", info.overlaps(menu))
+        assertFalse("los chips no pisan la bola: $info", info.overlaps(Rect(shown.start, shown.ballRadius)))
+
+        assertEquals(LevelPack.STAGES, LevelPack.bundled.size)
+        LevelPack.bundled.forEach { (n, level) ->
+            val world = World.of(level, shown.screenW, shown.screenH)
+            for (frame in if (world.moves) 0..600 step 20 else 0..0) {
+                val now = world.at(frame)
+                val hole = Rect(now.hole, now.holeRadius * LevelManager.HOLE_RING)
+                assertFalse("nivel $n: la barra tapa el agujero ($bar, $hole)", bar.overlaps(hole))
+                assertFalse("nivel $n: los chips tapan el agujero ($info, $hole)", info.overlaps(hole))
+                val obstacles = now.obstacles + (now.pegs + now.bumpers).map { Rect(it.center, it.radius) } +
+                    now.slopes.flatMap { listOf(Rect(it.a, it.radius), Rect(it.b, it.radius)) } +
+                    now.shapes.flatMap { shape -> shape.points.map { Rect(it, 1f) } } +
+                    listOfNotNull(now.portal).flatMap { listOf(Rect(it.a, it.radius), Rect(it.b, it.radius)) }
+                obstacles.forEach { assertFalse("nivel $n: los chips tapan un obstáculo ($info, $it)", info.overlaps(it)) }
+            }
+        }
+    }
+
+    @Test
+    fun `el marcador no tapa el agujero ni los obstaculos en ningun nivel`() = assertHudClear()
+
+    @Test
+    @Config(qualifiers = "w360dp-h592dp-xhdpi")
+    fun `en un movil pequeno el marcador tampoco tapa el agujero ni los obstaculos`() = assertHudClear()
+
+    @Test
+    fun `con la letra grande el marcador tampoco tapa el agujero ni los obstaculos`() = assertHudClear(fontScale = 1.3f)
 
     @Test
     fun `sin anuncios no hay franja de banner`() {

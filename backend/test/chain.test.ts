@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { imageType, KEY_PLACEHOLDER, NoImageError, runChain, type Job } from "../src/chain";
+import { beforeEach, describe, expect, it } from "vitest";
+import { BUSY_WAITS_MS, imageType, KEY_PLACEHOLDER, NoImageError, runChain, type Job } from "../src/chain";
 import { approve, FakeProvider, FakeReviewer, JPEG, PNG, pngWith } from "./fakes";
 
 const job: Job = { prompt: "algo", sketch: null, square: true };
@@ -145,5 +145,61 @@ describe("revisión de cada imagen", () => {
     const reviewer = new FakeReviewer((image) => ({ ok: image.provider === "B", reason: "a dog" }));
     await runChain([new FakeProvider("A", () => PNG), new FakeProvider("B", () => PNG)], job, reviewer, (m) => log.push(m));
     expect(log).toEqual(["A: rechazada por la revisión (a dog); paso al siguiente modelo"]);
+  });
+});
+
+describe("Workers AI saturado", () => {
+  const BUSY = "3040: Capacity temporarily exceeded, please try again.";
+  /** Falla con [error] las primeras [times] veces y después responde. */
+  const failing = <T>(times: number, answer: T, error = BUSY) => {
+    let n = 0;
+    return () => (n++ < times ? Promise.reject(new Error(error)) : answer);
+  };
+  const waits: number[] = [];
+  const sleep = async (ms: number) => void waits.push(ms);
+  beforeEach(() => void (waits.length = 0));
+
+  it("espera unos segundos y vuelve a pedir la imagen al mismo modelo", async () => {
+    const model = new FakeProvider("A", failing(1, PNG));
+    const backup = new FakeProvider("B", () => JPEG);
+    const log: string[] = [];
+    const result = await runChain([model, backup], job, approve(), (m) => log.push(m), sleep);
+    expect(result.provider).toBe("A");
+    expect([model.jobs.length, backup.jobs.length]).toEqual([2, 0]);
+    expect(waits).toEqual([BUSY_WAITS_MS[0]]);
+    expect(log).toEqual([`A: ${BUSY}; reintento en ${BUSY_WAITS_MS[0]! / 1000} s`]);
+  });
+
+  it("si sigue saturado tras todas las esperas, pasa a la reserva y lo cuenta una sola vez", async () => {
+    const model = new FakeProvider("A", failing(99, PNG));
+    const backup = new FakeProvider("B", () => Promise.reject(new Error("sin saldo")));
+    await expect(runChain([model, backup], job, approve(), () => {}, sleep)).rejects.toThrow(
+      new NoImageError(`A: ${BUSY}; B: sin saldo`),
+    );
+    expect(model.jobs).toHaveLength(1 + BUSY_WAITS_MS.length);
+    expect(waits).toEqual(BUSY_WAITS_MS);
+  });
+
+  it("si lo saturado es la revisión, la repite sin volver a generar la imagen", async () => {
+    const model = new FakeProvider("A", () => PNG);
+    const reviewer = new FakeReviewer(failing(1, { ok: true, reason: "" }));
+    expect((await runChain([model], job, reviewer, () => {}, sleep)).provider).toBe("A");
+    expect([model.jobs.length, reviewer.reviewed.length]).toEqual([1, 2]);
+    expect(waits).toEqual([BUSY_WAITS_MS[0]]);
+  });
+
+  it("no espera por otros fallos, tampoco por la cuota diaria agotada", async () => {
+    const quota = "3036: you have used up your daily free allocation; limit exceeded";
+    for (const error of [quota, "HTTP 402: Insufficient credits"]) {
+      const model = new FakeProvider("A", failing(1, PNG, error));
+      await expect(runChain([model], job, approve(), () => {}, sleep)).rejects.toThrow(error);
+      expect(model.jobs).toHaveLength(1);
+    }
+    expect(waits).toEqual([]);
+  });
+
+  it("las esperas caben de sobra en los 150 s que aguanta la app", () => {
+    // Peor caso: klein dos veces (una rechazada) y la reserva, cada una con su revisión
+    expect(BUSY_WAITS_MS.reduce((a, b) => a + b, 0) * 6).toBeLessThan(60_000);
   });
 });

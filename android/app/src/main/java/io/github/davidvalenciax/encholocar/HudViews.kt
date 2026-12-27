@@ -48,10 +48,15 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.davidvalenciax.encholocar.ui.theme.GameColors
 import kotlinx.coroutines.delay
+
+/** Etiquetas de la barra de arriba y de los chips del tiro, para medirlos en los tests. */
+const val TOP_BAR_TAG = "barra"
+const val SHOT_INFO_TAG = "tiro"
 
 private val PanelShape = RoundedCornerShape(16.dp)
 private val ChipShape = RoundedCornerShape(50)
@@ -153,11 +158,11 @@ fun AttemptDots(attemptsLeft: Int, devMode: Boolean, modifier: Modifier = Modifi
     }
 }
 
-/** Píldora de información bajo la barra: reto, viento, estado del fondo... */
+/** Píldora de información del tiro: viento, estado del fondo... */
 @Composable
 fun InfoChip(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) {
     Row(
-        modifier.panel(ChipShape).padding(horizontal = 12.dp, vertical = 6.dp),
+        modifier.panel().padding(horizontal = 10.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
@@ -165,8 +170,9 @@ fun InfoChip(modifier: Modifier = Modifier, content: @Composable RowScope.() -> 
 }
 
 @Composable
-private fun ChipText(text: String, color: Color = GameColors.Text, bold: Boolean = false) =
-    Text(text, color = color, fontSize = 13.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium)
+private fun ChipText(text: String, color: Color = GameColors.Text, bold: Boolean = false, maxLines: Int = Int.MAX_VALUE) =
+    Text(text, color = color, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
+        maxLines = maxLines, overflow = TextOverflow.Ellipsis)
 
 /** Una entrada del [CornerMenu]: [icon] es decorativo, el lector de pantalla solo lee [label]. */
 data class CornerAction(val icon: String, val label: String, val onClick: () -> Unit)
@@ -194,19 +200,21 @@ fun CornerMenu(actions: List<CornerAction>, modifier: Modifier = Modifier) {
 }
 
 /**
- * El reto del nivel. Mientras la bola vuela ([bounces] no nulo) lleva al lado los rebotes del
- * tiro, en verde si con ellos ya se cumple.
+ * El reto del nivel, en dos líneas para que quepa entre el borde y la bola. Mientras la bola vuela
+ * ([bounces] no nulo) lleva arriba los rebotes del tiro, en verde si con ellos ya se cumple.
  */
 @Composable
 fun ChallengeChip(challenge: Challenge, bounces: Int?, modifier: Modifier = Modifier) {
-    InfoChip(modifier) {
-        ChipText("🎯 Reto", color = GameColors.Gold, bold = true)
-        ChipText(challenge.label)
-        if (bounces != null) {
-            val count = Hud.bounceCount(challenge, bounces)
-            Box(Modifier.width(1.dp).height(14.dp).background(GameColors.Outline))
-            ChipText(count.text, color = if (count.meetsChallenge) GameColors.Success else GameColors.TextMuted, bold = true)
+    Column(modifier.panel().padding(horizontal = 10.dp, vertical = 5.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            ChipText("🎯 Reto", color = GameColors.Gold, bold = true)
+            if (bounces != null) {
+                val count = Hud.bounceCount(challenge, bounces)
+                Box(Modifier.width(1.dp).height(14.dp).background(GameColors.Outline))
+                ChipText(count.text, color = if (count.meetsChallenge) GameColors.Success else GameColors.TextMuted, bold = true)
+            }
         }
+        ChipText(challenge.label)
     }
 }
 
@@ -225,7 +233,8 @@ fun WindChip(wind: Float, modifier: Modifier = Modifier) {
 fun StatusChip(text: String, busy: Boolean = false, error: Boolean = false, modifier: Modifier = Modifier) {
     InfoChip(modifier) {
         if (busy) CircularProgressIndicator(Modifier.size(12.dp), color = GameColors.TextMuted, strokeWidth = 1.5.dp)
-        ChipText(text, color = if (error) GameColors.Danger else GameColors.TextMuted)
+        // En debug el error trae el detalle técnico, que puede ser larguísimo (entero, en el registro)
+        ChipText(text, color = if (error) GameColors.Danger else GameColors.TextMuted, maxLines = 3)
     }
 }
 

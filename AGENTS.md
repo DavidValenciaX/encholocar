@@ -366,6 +366,10 @@ Un archivo nuevo de código lleva su archivo de tests con el mismo nombre más `
 - **Ninguna imagen sin revisar.** El backend revisa cada imagen nueva con un modelo de visión
   antes de guardarla (ver «Backend»). Si cambias qué se pinta (otro tipo de asset, otros temas),
   revisa también las reglas de `backend/src/review.ts`.
+- **Nada tapa el agujero.** Arriba solo va la barra (`TopBar`); el reto, el viento y los avisos de
+  estado van abajo a la izquierda, por debajo del mostrador y sin llegar a la bola. El test `el
+  marcador no tapa el agujero ni los obstaculos en ningun nivel` los mide en pantalla y los compara
+  con los 300 niveles que trae la app: un aviso nuevo que se quede fijo va en esa misma columna.
 - **Interfaz del juego.** El marcador y los avisos se pintan con las piezas de `HudViews.kt` y
   los colores de `GameColors`; sus textos salen de `Hud`. Al jugador se le habla de «nivel» (en el
   código sigue siendo `stage`), sin Toasts (los avisos pasajeros van en `GameBanner`) y sin
@@ -406,7 +410,7 @@ GitHub lo ejecuta `.github/workflows/backend.yml`, que además despliega al hace
 | --- | --- | --- |
 | `prompts.ts` | `prompts.test.ts`, `parity.test.ts` | Temas, ciclo de ambientación, texturas por material; paridad con la app. |
 | `sketch.ts`, `png.ts` | `sketch.test.ts` | Boceto del puesto y PNG válido (se decodifica y se comprueba cada CRC). |
-| `chain.ts` | `chain.test.ts` | Orden de modelos, claves vacías, reserva, respuestas que no son imagen, revisión de cada imagen, reintento tras un rechazo, error con el fallo de cada modelo. |
+| `chain.ts` | `chain.test.ts` | Orden de modelos, claves vacías, reserva, respuestas que no son imagen, revisión de cada imagen, reintento tras un rechazo o con Workers AI saturado, error con el fallo de cada modelo. |
 | `review.ts` | `review.test.ts` | Reglas de la revisión, petición al modelo de visión, lectura del veredicto, fallos. |
 | `reports.ts` | `reports.test.ts` | Reportes en R2: recuento, límite por imagen, imágenes que no existen, lista y descartar. |
 | `providers.ts` | `providers.test.ts` | Formulario de Workers AI y API asíncrona de BFL, con dobles. |
@@ -433,7 +437,9 @@ GitHub lo ejecuta `.github/workflows/backend.yml`, que además despliega al hace
 - **Ninguna imagen llega a los jugadores sin revisar.** `runChain` pasa cada imagen por el
   revisor (`review.ts`, Llama 4 Scout en Workers AI) antes de darla por buena: si la rechaza o no
   puede revisarla, se descarta y se prueba con el siguiente modelo. Con klein, que es barato, un
-  rechazo se reintenta antes una sola vez (`Provider.retryRejected`). Si ninguno puede, el error
+  rechazo se reintenta antes una sola vez (`Provider.retryRejected`). Si Workers AI está saturado
+  (error 3040, al generar o al revisar), se espera y se repite (`BUSY_WAITS_MS`); la cuota diaria
+  agotada (3036) no se reintenta. Si ninguno puede, el error
   del `502` lleva el fallo de todos los modelos, en orden. `Images` lo recibe como
   parámetro obligatorio, así que no hay forma de generar sin revisar. BFL va con
   `safety_tolerance: 0`.

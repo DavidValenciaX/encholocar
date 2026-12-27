@@ -36,7 +36,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -401,7 +403,6 @@ private val PacingSaver = Saver<Ads.Pacing, LongArray>(save = { it.toArray() }, 
  * intentos, si [canContinue] se ofrece una vez por nivel ver un anuncio ([watchAdToContinue]),
  * que si se ve entero devuelve los intentos sin volver al checkpoint.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GameScreen(
     level: LevelSpec,
@@ -716,36 +717,46 @@ private fun GameScreen(
             }
         }
         
-        // Marcador: una barra arriba y, debajo, chips con lo que afecta al tiro
-        Column(
-            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            TopBar(stage, progress.total, progress.streak, attemptsLeft, devMode)
-            Spacer(Modifier.height(8.dp))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                ChallengeChip(level.challenge, bounces = if (gameState == GameState.MOVING) ball.bounces else null)
-                WindChip(level.wind)
-                if (targetStage != stage) StatusChip(preparingLabel(targetStage), busy = true)
-                bgStatus?.let { StatusChip(it.text, busy = it.busy, error = it.error) }
-            }
-        }
+        // Marcador: solo la barra va arriba, porque justo debajo puede estar el agujero
+        TopBar(
+            stage, progress.total, progress.streak, attemptsLeft, devMode,
+            Modifier.statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).testTag(TOP_BAR_TAG),
+        )
 
         GameBanner(banner, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 132.dp))
 
-        // Panel del modo dev, abajo: ahí no tapa el agujero ni los obstáculos
-        if (devMode) {
+        // Lo que afecta al tiro, abajo a la izquierda, enfrente del menú: por debajo del mostrador
+        // (COUNTER_V) nunca hay agujero ni obstáculos. No pasa de la bola, que sale del centro
+        val density = LocalDensity.current
+        val chipsWidth = with(density) { (world.start.x - world.ballRadius).toDp() } - 16.dp
+        Column(
+            Modifier.align(Alignment.BottomStart)
+                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Column(
-                modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(12.dp)
-                    .clip(RoundedCornerShape(16.dp)).background(GameColors.Panel).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                Modifier.widthIn(max = chipsWidth.coerceAtLeast(0.dp)).testTag(SHOT_INFO_TAG),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text("Fallos: $misses", color = GameColors.Text, fontSize = 13.sp)
-                devInfo?.let { Text(it, color = GameColors.TextMuted, fontSize = 12.sp) }
-                // Para repasar la estructura de los niveles sin tener que ganarlos. Cuentan desde el
-                // stage pedido: varios toques seguidos avanzan varios stages aunque aún se estén calculando
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { goTo(targetStage - 1) }, enabled = targetStage > 1) { Text(PREV_LEVEL) }
-                    OutlinedButton(onClick = { goTo(targetStage + 1) }) { Text(NEXT_LEVEL_DEV) }
+                if (targetStage != stage) StatusChip(preparingLabel(targetStage), busy = true)
+                bgStatus?.let { StatusChip(it.text, busy = it.busy, error = it.error) }
+                WindChip(level.wind)
+                ChallengeChip(level.challenge, bounces = if (gameState == GameState.MOVING) ball.bounces else null)
+            }
+            if (devMode) {
+                Column(
+                    Modifier.clip(RoundedCornerShape(16.dp)).background(GameColors.Panel).padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text("Fallos: $misses", color = GameColors.Text, fontSize = 13.sp)
+                    devInfo?.let { Text(it, color = GameColors.TextMuted, fontSize = 12.sp) }
+                    // Para repasar la estructura de los niveles sin tener que ganarlos. Cuentan desde el
+                    // stage pedido: varios toques seguidos avanzan varios stages aunque aún se estén calculando
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { goTo(targetStage - 1) }, enabled = targetStage > 1) { Text(PREV_LEVEL) }
+                        OutlinedButton(onClick = { goTo(targetStage + 1) }) { Text(NEXT_LEVEL_DEV) }
+                    }
                 }
             }
         }

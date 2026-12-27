@@ -42,10 +42,37 @@ export function imageType(bytes: Uint8Array): string | null {
 
 export class NoImageError extends Error {}
 
+/** Cuánto se espera antes de cada reintento cuando Workers AI está saturado. */
+export const BUSY_WAITS_MS = [2_000, 5_000];
+
+/**
+ * ¿Es la saturación pasajera de Workers AI (código 3040)? La cuota diaria agotada (3036) también
+ * habla de un límite superado, pero no se arregla esperando unos segundos.
+ */
+const isBusy = (e: unknown) => /\b3040\b|capacity temporarily exceeded/i.test(messageOf(e));
+
+export type Sleep = (ms: number) => Promise<void>;
+const realSleep: Sleep = (ms) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Hace [call] y, mientras el modelo esté saturado, la repite tras cada espera de [BUSY_WAITS_MS]. */
+async function whileBusy<T>(call: () => Promise<T>, name: string, log: (msg: string) => void, sleep: Sleep): Promise<T> {
+  for (const wait of BUSY_WAITS_MS) {
+    try {
+      return await call();
+    } catch (e) {
+      if (!isBusy(e)) throw e;
+      log(`${name}: ${messageOf(e)}; reintento en ${wait / 1000} s`);
+      await sleep(wait);
+    }
+  }
+  return call();
+}
+
 /**
  * Recorre [providers] en orden:
  *  - sin clave configurada: se omite;
- *  - si la petición falla (sin saldo, límite, red...): pasa al siguiente, sin reintentar;
+ *  - si está saturado, él o el revisor: espera unos segundos y lo repite ([BUSY_WAITS_MS]);
+ *  - si la petición falla por otra cosa (sin saldo, cuota, red...): pasa al siguiente, sin reintentar;
  *  - si lo que llega no es una imagen: pasa al siguiente;
  *  - si [reviewer] la rechaza: la descarta y, si el modelo lleva `retryRejected`, le pide otra una
  *    sola vez; si no, o si también se rechaza, pasa al siguiente;
@@ -58,6 +85,7 @@ export async function runChain(
   job: Job,
   reviewer: Reviewer,
   log: (msg: string) => void = () => {},
+  sleep: Sleep = realSleep,
 ): Promise<Generated> {
   const errors: string[] = [];
   for (const provider of providers) {
@@ -66,7 +94,7 @@ export async function runChain(
       continue;
     }
     for (let retries = provider.retryRejected ? 1 : 0; ; retries--) {
-      const result = await attempt(provider, job, reviewer);
+      const result = await attempt(provider, job, reviewer, log, sleep);
       if ("generated" in result) return result.generated;
       const error = `${provider.name}: ${result.problem}`;
       errors.push(error);
@@ -87,10 +115,12 @@ async function attempt(
   provider: Provider,
   job: Job,
   reviewer: Reviewer,
+  log: (msg: string) => void,
+  sleep: Sleep,
 ): Promise<{ generated: Generated } | { problem: string; rejected: boolean }> {
   let bytes: Uint8Array;
   try {
-    bytes = await provider.request(job);
+    bytes = await whileBusy(() => provider.request(job), provider.name, log, sleep);
   } catch (e) {
     return { problem: messageOf(e), rejected: false };
   }
@@ -98,7 +128,7 @@ async function attempt(
   if (!contentType) return { problem: "la respuesta no es una imagen", rejected: false };
   const generated: Generated = { bytes, contentType, provider: provider.name };
   try {
-    const verdict = await reviewer.review(generated, job);
+    const verdict = await whileBusy(() => reviewer.review(generated, job), reviewer.name, log, sleep);
     return verdict.ok ? { generated } : { problem: `rechazada por la revisión (${verdict.reason})`, rejected: true };
   } catch (e) {
     return { problem: `no se pudo revisar (${messageOf(e)})`, rejected: false };
