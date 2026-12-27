@@ -95,6 +95,6 @@ Fuentes: [datos que declara AdMob](https://developers.google.com/admob/android/p
 | Icono | PNG de 512×512 | Hecho: `es-419/images/icon.png` |
 | Gráfico destacado | PNG sin transparencia o JPEG, 1024×500 | Hecho: `es-419/images/featureGraphic.png` |
 | Capturas de móvil | De 2 a 8; mejor 4 o más de 1080×1920 | Hecho: 8 de 1080×1920 en `es-419/images/phoneScreenshots/` |
-| Capturas de tablet | 4 recomendadas, 9:16 o 16:9, lados desde 1080 px | Pendiente |
+| Capturas de tablet | 4 recomendadas, 9:16 o 16:9, lados desde 1080 px | Hecho: 8 de 1440×2560 en `es-419/images/tenInchScreenshots/`; las mismas sirven para 7" y 10" |
 
 Sin «gratis», «el mejor», «n.º 1» ni «descarga ya» en las imágenes.
